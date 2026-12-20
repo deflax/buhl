@@ -189,11 +189,11 @@ def _cmd_serve(args):
             sys.exit(f"Error: {DISPLAY_NAME} server is already running for this user. "
                      "Connect with buhl (use --socket if needed).")
 
-        from vcpi.presentation.banner import STARTUP_BANNER
+        from vcpi.presentation.banner import DAEMON_STARTUP_BANNER
         from vcpi.presentation.turing_smart_screen import startup_screen
         from vcpi.server import run_server
 
-        print(f"\n{STARTUP_BANNER}\n", flush=True)
+        print(f"\n{DAEMON_STARTUP_BANNER}\n", flush=True)
 
         with native_output("daemon"):
             level = configure_logging()

@@ -14,9 +14,10 @@ The product and interactive client are named buhl. The daemon launcher and Pytho
 | `python -m vcpi cli` | Connects to a running headless server |
 | `./buhl --cli` | Opens the same prompt without full-screen setup panels |
 
-Server startup displays the buhl logo, source revision (if known), license, and
-project URL before initializing the host, regardless of `LOG_LEVEL`. The CLI
-shows the daemon’s project information when it connects.
+Server startup displays the classic `vcpi` wordmark, source revision (if known),
+license, and project URL before initializing the host, regardless of `LOG_LEVEL`.
+The CLI shows the `buhl` wordmark and the daemon’s project information when it
+connects.
 
 Both launchers install the application in editable mode when the environment is
 new, `requirements.txt` or `pyproject.toml` changes, or imports point to another

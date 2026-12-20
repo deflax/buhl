@@ -9,6 +9,21 @@ from vcpi.presentation.logo import LOGO
 from vcpi.resources import repo_root
 
 
+_DAEMON_LOGO = r"""
+                                 ███
+                                ░░░
+ █████ █████  ██████  ████████  ████
+░░███ ░░███  ███░░███░░███░░███░░███
+ ░███  ░███ ░███ ░░░  ░███ ░███ ░███
+ ░░███ ███  ░███  ███ ░███ ░███ ░███
+  ░░█████   ░░██████  ░███████  █████
+   ░░░░░     ░░░░░░   ░███░░░  ░░░░░
+                      ░███
+                      █████
+                     ░░░░░
+""".strip("\n")
+
+
 def _read_build_revision(root: Path, *, snapshot: bool) -> str | None:
     try:
         if snapshot:
@@ -32,7 +47,6 @@ def _build_startup_info(root: Path) -> tuple[str, str | None]:
     if revision and snapshot:
         label += " (image snapshot; may include local changes)"
     banner = (
-        f"{LOGO}\n\n"
         f"{DISPLAY_NAME} - Native VST3 host with Ableton Link tempo sync\n"
         f"Revision: {label}\n"
         "License: AGPL-3.0 (see LICENSE); no warranty.\n"
@@ -42,4 +56,6 @@ def _build_startup_info(root: Path) -> tuple[str, str | None]:
 
 
 # Capture the checkout the daemon loaded, not a later HEAD or the client's checkout.
-STARTUP_BANNER, SHORT_REVISION = _build_startup_info(repo_root())
+_STARTUP_INFO, SHORT_REVISION = _build_startup_info(repo_root())
+STARTUP_BANNER = f"{LOGO}\n\n{_STARTUP_INFO}"
+DAEMON_STARTUP_BANNER = f"{_DAEMON_LOGO}\n\n{_STARTUP_INFO}"
