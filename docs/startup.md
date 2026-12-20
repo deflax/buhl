@@ -410,7 +410,7 @@ On macOS and Linux, the daemon automatically shows a neon owl in a moonlit
 clearing when it finds a Turing/TURZX 3.5-inch Rev A screen (`1a86:5722`,
 `USB35INCHIPSV2`). The spirals in its eyes drift apart, then snap into sync.
 The buhl wordmark sits above the owl, and the orange tagline
-“Bass Under Heavy Load” sits beneath its branch.
+“Bass Under Hazy Loops” sits beneath its branch.
 The splash and dashboard are rotated 180° from standard landscape. If the screen
 is absent or disconnects, the daemon looks for it once a second and redraws
 the dashboard when it returns. No flag or separate driver setup is needed.

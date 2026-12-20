@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from math import cos, sin, tau
 from random import Random
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from vcpi.presentation.logo import LOGO, PIMPERNEL_ORANGE, logo_colour
 
@@ -15,6 +15,15 @@ _EYES = ((201, 140), (279, 134))
 _YELLOW, _GREEN, _PURPLE = (f"#{bytes(logo_colour(i, i, 3, 3)).hex()}" for i in range(3))
 _INK = "#10102b"
 _Point = tuple[float, float]
+
+# BASS UNDER HAZY LOOPS, in small block capitals to match the wordmark.
+_TAGLINE_ART = (
+    "██   █  ███ ███   █ █ █   █ ██  ███ ██    █ █  █  ███ █ █   █   ███ ███ ██  ███",
+    "█ █ █ █ █   █     █ █ ██  █ █ █ █   █ █   █ █ █ █   █ █ █   █   █ █ █ █ █ █ █",
+    "██  ███ ███ ███   █ █ █ █ █ █ █ ██  ██    ███ ███  █   █    █   █ █ █ █ ██  ███",
+    "█ █ █ █   █   █   █ █ █  ██ █ █ █   █ █   █ █ █ █ █    █    █   █ █ █ █ █     █",
+    "██  █ █ ███ ███   ███ █   █ ██  ███ █ █   █ █ █ █ ███  █    ███ ███ ███ █   ███",
+)
 
 
 def _scaled(*coords: float) -> tuple[int, ...]:
@@ -244,9 +253,16 @@ def owl_face(size: tuple[int, int]) -> Image.Image:
                     draw.rectangle((x, y, x + cell - 1, y + cell - 1), fill=colour)
                 else:
                     image.paste(colour, (x, y), shade)
-    draw.text((image.width // 2, 294 * _SCALE),
-              "Bass Under Heavy Load", font=ImageFont.load_default(18 * _SCALE),
-              anchor="mm", fill=PIMPERNEL_ORANGE)
+
+    cell = 3 * _SCALE
+    left = (image.width - max(map(len, _TAGLINE_ART)) * cell) // 2
+    top = 294 * _SCALE - len(_TAGLINE_ART) * cell // 2
+    for row, line in enumerate(_TAGLINE_ART):
+        y = top + row * cell
+        for column, block in enumerate(line):
+            if block == "█":
+                x = left + column * cell
+                draw.rectangle((x, y, x + cell - 1, y + cell - 1), fill=PIMPERNEL_ORANGE)
     return image.resize(size, Image.Resampling.LANCZOS)
 
 
