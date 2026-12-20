@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+import os
 import socket
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Event, Lock, Thread
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from vcpi._branding import DISPLAY_NAME
@@ -33,19 +36,21 @@ body { margin: 0; height: 100vh; height: 100dvh;
        background: #07090c; color: white; font: 1rem system-ui, sans-serif }
 main { height: 100% }
 img { width: 100%; height: 100%; display: block; object-fit: contain }
-#status, #fullscreen, #fullscreen-help { padding: .45em .8em; border-radius: .4em }
+#status, #fullscreen, #fullscreen-help, #terminal { padding: .45em .8em; border-radius: .4em }
 #status { position: fixed; bottom: .6rem; left: .6rem; background: #762f1b }
-#fullscreen-controls { position: fixed; top: .6rem; right: .6rem;
-                       max-width: calc(100% - 1.2rem); text-align: right }
-#fullscreen { min-height: 44px; background: #111b; color: white; border: 1px solid #aaa8 }
+#dashboard-controls { position: fixed; top: .6rem; right: .6rem;
+                      max-width: calc(100% - 1.2rem); text-align: right }
+#fullscreen, #terminal { min-height: 44px; background: #111b; color: white; border: 1px solid #aaa8 }
+#terminal { display: inline-flex; align-items: center }
 #fullscreen-help { max-width: 22rem; margin: .4rem 0 0;
                    background: #111; border: 1px solid #aaa8; text-align: left }
-:fullscreen #fullscreen-controls { display: none }
-:-webkit-full-screen #fullscreen-controls { display: none }
+:fullscreen #dashboard-controls { display: none }
+::-webkit-full-screen #dashboard-controls { display: none }
 </style></head>
 <body><main id="screen" aria-label="Dashboard"></main>
 <div id="status" role="status">Connecting to @brand@</div>
-<div id="fullscreen-controls">
+<div id="dashboard-controls">
+@terminal@
 <button id="fullscreen" type="button" aria-controls="fullscreen-help" hidden>Fullscreen</button>
 <p id="fullscreen-help" hidden>This browser can't make the dashboard fullscreen
 from this tab. On iPhone or iPad, open it in Safari, then choose
@@ -120,6 +125,29 @@ poll();
 </script></body></html>'''.replace(b"@brand@", DISPLAY_NAME.encode("ascii"))
 
 
+def _dashboard_page() -> bytes:
+    url = os.environ.get("VCPI_WEB_TERMINAL_URL", "")
+    if not url:
+        return _PAGE.replace(b"@terminal@", b"")
+    try:
+        parts = urlsplit(url)
+        allowed = (
+            url.isascii() and parts.hostname and parts.username is None
+            and (parts.scheme == "https" or (
+                parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1", "::1")))
+            and not any(ord(ch) <= 32 or ord(ch) == 127 or ch == "\\" for ch in url)
+        )
+        _ = parts.port  # Reject malformed or out-of-range ports.
+    except ValueError:
+        allowed = False
+    if not allowed:
+        logger.warning("Ignoring VCPI_WEB_TERMINAL_URL: use HTTPS or loopback HTTP without credentials")
+        return _PAGE.replace(b"@terminal@", b"")
+    link = (f'<a id="terminal" href="{escape(url)}" target="_blank" rel="noopener noreferrer">'
+            'Open terminal</a>')
+    return _PAGE.replace(b"@terminal@", link.encode())
+
+
 class _Handler(BaseHTTPRequestHandler):
     server: _Server
     timeout = 2.0
@@ -145,7 +173,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path == "/":
-            self._reply(200, _PAGE, "text/html; charset=utf-8")
+            self._reply(200, self.server.page, "text/html; charset=utf-8")
         elif (layout := _FRAME_ROUTES.get(self.path)) is not None:
             frame = self.server.snapshot(layout)
             if frame is None:
@@ -172,6 +200,7 @@ class _Handler(BaseHTTPRequestHandler):
 class _Server(HTTPServer):
     def __init__(self, address: tuple[str, int], snapshot: Callable[[int], _Frame | None]):
         self.snapshot = snapshot
+        self.page = _dashboard_page()
         self._clients: dict[socket.socket, float] = {}
         self._lock = Lock()
         self._pool = ThreadPoolExecutor(max_workers=_MAX_CLIENTS, thread_name_prefix="screen-http")

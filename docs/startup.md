@@ -303,10 +303,45 @@ and compact layouts.
 
 The display listens on all IPv4 interfaces. It has no login or encryption and
 anyone who can reach the port can see the dashboard. Use it on a trusted network
-and don't forward port 8420 to the Internet. This does not expose the Unix
-command socket or allow remote playback control. If port 8420 is already in
-use, the daemon logs a warning and continues without the web display.
+and don't forward port 8420 to the Internet. The dashboard itself does not
+expose the Unix command socket or accept playback commands. If port 8420 is
+already in use, the daemon logs a warning and continues without the web display.
 When running a modified build, see the [source-offer requirements](../README.md#license).
+
+### Optional browser terminal
+
+Use [ttyd](https://github.com/tsl0922/ttyd) to open the existing `buhl` client
+from the dashboard. The [Raspberry Pi image](../rpi-build/README.md#on-first-boot)
+already starts ttyd on loopback and sets up the dashboard link. The image
+guide covers [direct HTTPS access without SSH](../rpi-build/README.md#browser-terminal-without-ssh)
+and [SSH forwarding](../rpi-build/README.md#on-first-boot). For other installs,
+no terminal is exposed by default. Run ttyd as the same unprivileged user as the daemon,
+from the checkout:
+
+```bash
+ttyd --interface 127.0.0.1 --port 7681 --check-origin --writable --max-clients 2 \
+  -- ./buhl
+```
+
+If the daemon uses a custom socket, pass the same `--socket PATH` to `./buhl`.
+For the Raspberry Pi image service, use `./buhl --socket /run/vcpi/vcpi.sock`.
+Run the client directly, not a shell, and do not enable ttyd's URL arguments.
+The terminal still has the full `buhl` command set, including `shutdown`.
+
+For SSH access, start the daemon with `VCPI_WEB_TERMINAL_URL=http://127.0.0.1:7681/`
+in its environment (for a managed daemon, set it in the service environment
+and restart). On your browser's computer, forward both ports:
+
+```bash
+ssh -N -L 127.0.0.1:8420:127.0.0.1:8420 -L 127.0.0.1:7681:127.0.0.1:7681 user@buhl-host
+```
+
+Open `http://127.0.0.1:8420/` and select **Open terminal** to launch `buhl` in
+a new tab. For use without SSH, keep ttyd on loopback behind an authenticated
+HTTPS reverse proxy that supports WebSocket upgrades, and set
+`VCPI_WEB_TERMINAL_URL` to that public-facing HTTPS URL. The URL is visible to
+dashboard visitors; do not put credentials in it. Never expose the writable
+ttyd port directly to the network.
 
 ## Manual setup
 

@@ -12,6 +12,7 @@ at first boot or during normal use. SSH and Ableton Link use the local network.
 - [`vcpiadm`](../vcpiadm) (in the repository root) - updates an installed Pi and rolls back releases
 - `services/wifi-unblock.service` - unblocks rfkill and enables Wi-Fi at startup
 - `services/payload.service` - starts the buhl daemon on boot
+- `services/buhl-terminal.service` - starts the loopback-only browser terminal
 - `services/journald-console.conf` - mirrors journal logs to root console (tty1)
 - `userconf.txt.dist` - template for Raspberry Pi credentials
 - `wpa_supplicant.conf.dist` - template Wi-Fi config
@@ -87,8 +88,8 @@ working files in the destination directory and replaces the output only after
 the image is unmounted and detached. Use distinct output paths to keep the
 results of parallel builds.
 
-The local secrets/config files (`userconf.txt`, `wpa_supplicant.conf`) are kept
-inside `rpi-build/` and are gitignored.
+The local secrets/config files (`userconf.txt`, `wpa_supplicant.conf`,
+`web-auth.txt`) are kept inside `rpi-build/` and are gitignored.
 
 ## Script Options
 
@@ -121,9 +122,46 @@ SHA-256 before decompression. If a cached copy fails verification, check the
 digest and use `--refresh` to download it again. A failed download or checksum
 mismatch leaves the previous cache entry intact.
 
+### Browser terminal without SSH
+
+For direct access from your phone or computer on the same Wi-Fi, build the
+image with `WEB_HOST` set to the Pi's reserved LAN IP or a local hostname
+your devices already resolve. No public domain is needed. On Debian/Ubuntu,
+install `apache2-utils` for `htpasswd`. Pick a strong browser password
+separate from the Pi's SSH password:
+
+```bash
+(umask 077; htpasswd -nBC 12 pi > rpi-build/web-auth.txt)
+# Replace 192.168.1.50 with this Pi's reserved address.
+sudo WEB_HOST=192.168.1.50 ./rpi-build/prepare-image.sh "$IMAGE_URL" "$IMAGE_SHA256"
+```
+
+Set `WEB_AUTH_PATH` if the bcrypt login file lives elsewhere. Without
+`WEB_HOST`, the image keeps the loopback-only terminal and SSH tunnel setup.
+
+After flashing, copy `buhl-local-ca.crt` from the SD card's boot partition
+on a computer you trust. Install it as a trusted root on each device that
+will use the terminal. On iOS/iPadOS, after installing the certificate,
+also enable full trust in **Settings → General → About → Certificate Trust
+Settings**. Don't bypass certificate warnings or download this root from an
+unverified network source.
+
+Boot the Pi and open `https://192.168.1.50/` (use the exact `WEB_HOST` you
+built with). Sign in as `pi` with the browser password, then choose
+**Open terminal** and type at the `buhl>` prompt. You can also follow
+**Open terminal** from the read-only dashboard at `http://PI_IP:8420/`; it
+opens the same authenticated HTTPS terminal.
+
+No separate proxy or SSH tunnel is needed. Do not forward the HTTPS port
+to the Internet. Each build creates its own CA: use a separate image build
+per Pi, keep the image private, and remove old CA certificates from your
+devices when you retire or reflash a Pi.
+
 ## What Is Installed During Build
 
 - OS packages and Python dependencies are installed inside the image.
+- The ARM64 [ttyd release](https://github.com/tsl0922/ttyd/releases/tag/1.7.7) and
+  its license are checksum-verified and installed during the build.
 - The current local application checkout, including uncommitted source changes,
   is copied to `/home/pi/vcpi`; no remote clone is used.
   The startup banner reports its base commit if the builder has Git metadata. The
@@ -185,6 +223,20 @@ with `passwd` after your first login.
 from `/home/pi/vcpi/.venv` to run `vcpi serve --socket /run/vcpi/vcpi.sock`
 from `/home/pi/vcpi/src`, even if another checkout shares that environment.
 It does not install dependencies or build native code at boot.
+
+The image also starts `buhl-terminal.service` on boot. It runs `buhl` directly
+as `pi`, not a shell. With direct HTTPS enabled, ttyd uses a private Unix
+socket; otherwise it only listens on the Pi's loopback interface. For the
+loopback setup, replace `PI_IP` with the Pi's address and run this on the
+computer with your browser:
+
+```bash
+ssh -N -L 127.0.0.1:8420:127.0.0.1:8420 -L 127.0.0.1:7681:127.0.0.1:7681 pi@PI_IP
+```
+
+Keep that SSH session open, visit `http://127.0.0.1:8420/`, and click
+**Open terminal**. Type `help` at the `buhl>` prompt. No proxy or additional
+installation is needed with this SSH tunnel.
 
 Run `buhl` as `pi` from any directory. The installed command connects to
 `/run/vcpi/vcpi.sock` by default, matching `payload.service` regardless of your

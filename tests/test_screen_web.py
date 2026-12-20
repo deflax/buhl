@@ -1,5 +1,6 @@
 """Exercise the dashboard as seen by LAN clients, including daemon restarts."""
 
+import os
 import socket
 import time
 import unittest
@@ -83,11 +84,41 @@ class WebDisplayTests(unittest.TestCase):
             with self.subTest(validator=validator):
                 status, headers, body = request(display, tag=validator)
                 self.assertEqual((status, headers["ETag"], body), (304, tag, b""))
-
         frames.put((_SECOND, None))
         _, headers, svg = self.await_status(display, 200, tag=tag)
         self.assertNotEqual(headers["ETag"], tag)
         self.assertEqual(svg, _SECOND)
+
+    def test_terminal_link_is_opt_in_and_does_not_add_a_command_route(self):
+        with patch.dict(os.environ, {"VCPI_WEB_TERMINAL_URL": ""}):
+            display = self.start(lambda now: (_FIRST, None))
+        self.assertNotIn(b"Open terminal", request(display, "/")[2])
+        self.assertEqual(request(display, "/terminal/")[0], 404)
+
+        for url, href in (
+            ("http://127.0.0.1:7681/", b"http://127.0.0.1:7681/"),
+            ("https://control.example/tty/?a=1&b=2", b"https://control.example/tty/?a=1&amp;b=2"),
+        ):
+            with self.subTest(url=url), patch.dict(os.environ, {"VCPI_WEB_TERMINAL_URL": url}):
+                display = self.start(lambda now: (_FIRST, None))
+                page = request(display, "/")[2]
+                self.assertIn(b'href="' + href + b'"', page)
+                self.assertIn(b'target="_blank" rel="noopener noreferrer">Open terminal</a>', page)
+                self.assertEqual(request(display, "/terminal/")[0], 404)
+                self.assertEqual(request(display, "/terminal/", method="POST")[0], 405)
+                display.close()
+
+    def test_invalid_terminal_url_leaves_dashboard_available(self):
+        for url in ("http://control.example/", "//control.example/", "file:///tmp/terminal",
+                    "https://user@control.example/", "https://control.example:99999/",
+                    "http://127.0.0.1\\@control.example/"):
+            with self.subTest(url=url), patch.dict(os.environ, {"VCPI_WEB_TERMINAL_URL": url}):
+                with self.assertLogs(screen_web.logger, level="WARNING"):
+                    display = self.start(lambda now: (_FIRST, None))
+                status, _, page = request(display, "/")
+                self.assertEqual(status, 200)
+                self.assertNotIn(b"Open terminal", page)
+                display.close()
 
     def test_compact_and_wide_clients_receive_independent_frames_and_validators(self):
         compact, wide = "/screen.svg", "/screen-wide.svg"

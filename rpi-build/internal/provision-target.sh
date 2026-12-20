@@ -117,6 +117,16 @@ apt-get install -y --no-install-recommends \
   libasound2-dev libreadline-dev libportaudio2 portaudio19-dev jackd2 \
   libgl1 libegl1 libgles2 libglu1-mesa libsdl2-2.0-0 liblo7 libdbus-1-3
 
+if [[ -f /root/buhl.Caddyfile ]]; then
+  apt-get install -y --no-install-recommends caddy
+  install -d -m 0700 -o caddy -g caddy /var/lib/caddy/buhl
+  install -m 0640 -o root -g caddy /root/buhl.Caddyfile /etc/caddy/Caddyfile
+  rm /root/buhl.Caddyfile
+  # Provision the image's CA without starting a listener or changing system trust.
+  runuser -u caddy -- caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  cp /var/lib/caddy/buhl/pki/authorities/local/root.crt /boot/firmware/buhl-local-ca.crt
+fi
+
 for group in audio plugdev dialout sudo; do
   groupadd --force "$group"
 done
@@ -173,6 +183,11 @@ install -m 0755 /dev/stdin /usr/local/bin/buhl <<'EOF'
 #!/bin/sh
 exec /home/pi/vcpi/buhl --socket /run/vcpi/vcpi.sock "$@"
 EOF
+
+install -m 0755 /root/ttyd.aarch64 /usr/local/bin/ttyd
+install -Dm0644 /root/ttyd.LICENSE /usr/local/share/doc/ttyd/LICENSE
+rm /root/ttyd.aarch64 /root/ttyd.LICENSE
+runuser -u pi -- /usr/local/bin/ttyd --version
 
 # Run as the eventual service user, without needing a device, display or network.
 # Exercise the installed native extension, MIDI, mmap handoff and engine mixer.
