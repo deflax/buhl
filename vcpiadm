@@ -30,7 +30,7 @@ NATIVE_GLOB = "_vcpi_native*.so"
 PACKAGE_INPUTS = ("requirements.txt", "pyproject.toml")
 SNAPSHOT_SOURCE = (
     "src", "docs", "rpi-build/README.md", "build_native.py", *PACKAGE_INPUTS,
-    "vcpi", "buhl", "vcpid", "vcpiadm", "README.md", "LICENSE",
+    "vcpi", "buhl", "vcpiadm", "README.md", "LICENSE",
 )
 SOCKET = "/run/vcpi/vcpi.sock"
 CLIENT_COMMAND = Path("/usr/local/bin/buhl")
