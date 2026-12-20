@@ -29,7 +29,7 @@ NATIVE_GLOB = "_vcpi_native*.so"
 PACKAGE_INPUTS = ("requirements.txt", "pyproject.toml")
 SNAPSHOT_SOURCE = (
     "src", "docs", "rpi-build/README.md", "build_native.py", *PACKAGE_INPUTS,
-    "vcpi", "vcpid", "vcpiadm", "README.md", "LICENSE",
+    "vcpi", "buhl", "vcpid", "vcpiadm", "README.md", "LICENSE",
 )
 SOCKET = "/run/vcpi/vcpi.sock"
 STARTUP_TIMEOUT = 900
@@ -687,7 +687,7 @@ class Deployment:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                raise RuntimeError("Another vcpi update or manual launcher is active; stop any manual vcpid first") from None
+                raise RuntimeError("Another vcpi update or manual launcher is active; stop any manually launched daemon first") from None
             root = self.live.resolve()
             venv = root / ".venv"
             if not venv.is_dir():

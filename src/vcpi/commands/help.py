@@ -274,7 +274,7 @@ HELP_TOPICS = {
            "Samples about 200 ms. CPU 100% is one core; memory is MiB. Includes daemon descendants, not CLI client. Sort flags are mutually exclusive."),
     "debug": ("Read or set debug logging", "debug [on|off]",
               "mode: omitted reads logging state; on enables DEBUG; off restores INFO.",
-              "Applies to daemon and live/new workers until exit. Native output is hidden unless enabled. Startup: LOG_LEVEL=DEBUG ./vcpid."),
+              "Applies to daemon and live/new workers until exit. Native output is hidden unless enabled. Startup: LOG_LEVEL=DEBUG ./vcpi."),
     "quit": ("Exit the current CLI session", "quit", "No arguments or options.",
              "A socket client disconnects without stopping the daemon. Standalone CLI shuts down its host. Alias: exit. Related: shutdown."),
     "exit": ("Exit the current CLI session", "exit", "No arguments or options.",

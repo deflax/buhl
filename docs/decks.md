@@ -284,7 +284,7 @@ loop no longer fits the song, it stays armed rather than turning off.
 
 A clean daemon shutdown saves the current loop to the startup session; a
 named session only changes when explicitly saved. If startup drops a saved
-loop, start with `LOG_LEVEL=DEBUG ./vcpid` and check `deck-loop-restore` for
+loop, start with `LOG_LEVEL=DEBUG ./vcpi` and check `deck-loop-restore` for
 the saved and restored states and any loop error.
 
 On the Arturia BeatStep Pro in CONTROL mode, focus a deck with its step button
@@ -422,7 +422,7 @@ To diagnose a rejected grid, enable `debug on`, then run
 the selected song's cache and pauses it at its current position. Each fresh
 analysis emits a `beat-analysis` summary to the **daemon terminal**, prefixed
 with its worker (for example `[track 1]`); it is not printed in the client.
-Use `LOG_LEVEL=DEBUG ./vcpid` to include initial-load analysis. Cached loads
+Use `LOG_LEVEL=DEBUG ./vcpi` to include initial-load analysis. Cached loads
 do not rerun analysis or emit a summary. Output follows the existing native
 debug routing, so `debug off` discards it; buhl does not create a log file.
 When running under systemd, inspect the service's journal.

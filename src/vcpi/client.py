@@ -218,7 +218,7 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
 
 
 def connect(sock_path: str | Path | None = None, *, panels: bool = True):
-    """Connect to the vcpi server and run an interactive REPL."""
+    """Connect to the buhl server and run an interactive REPL."""
     path = Path(sock_path) if sock_path else DEFAULT_SOCK_PATH
 
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -227,7 +227,8 @@ def connect(sock_path: str | Path | None = None, *, panels: bool = True):
     except OSError as e:
         sock.close()
         if isinstance(e, FileNotFoundError):
-            print(terminal_literal(f"Error: socket {path} not found. Is the server running?"), file=sys.stderr)
+            print(terminal_literal(f"Error: socket {path} not found. "
+                                   f"Is the {DISPLAY_NAME} server running?"), file=sys.stderr)
         else:
             print(terminal_literal(f"Error: cannot connect to {path}: {e}"), file=sys.stderr)
         if isinstance(e, ConnectionRefusedError):

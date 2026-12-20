@@ -10,6 +10,8 @@ from typing import NamedTuple, TYPE_CHECKING
 
 import psutil
 
+from vcpi._branding import DISPLAY_NAME
+
 if TYPE_CHECKING:
     from vcpi.host import VcpiCore
 
@@ -128,7 +130,7 @@ def render_processes(host: VcpiCore, *, show_all: bool = False,
                          "  " + name,
                          "-", usage, "-", "-"))
     widths = [max(len(row[column]) for row in rows) for column in range(7)]
-    lines = ["vcpi processes and threads (CPU sampled over ~200 ms)"]
+    lines = [f"{DISPLAY_NAME} processes and threads (CPU sampled over ~200 ms)"]
     lines.extend("  ".join(value.ljust(widths[index]) if index < 4
                            else value.rjust(widths[index])
                            for index, value in enumerate(row)).rstrip()

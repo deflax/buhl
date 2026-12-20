@@ -55,7 +55,7 @@ def debug(ctx, arg):
     Changes last until the daemon exits; logs stay in its terminal/service log.
     Raw native/plugin output is discarded unless debug is on, then shown with
     [daemon], [audio], or [track N] prefixes. No per-process log files are kept.
-    For startup diagnostics, launch with LOG_LEVEL=DEBUG ./vcpid.
+    For startup diagnostics, launch with LOG_LEVEL=DEBUG ./vcpi.
     """
     mode = arg.strip().lower()
     if mode not in ("", "on", "off"):

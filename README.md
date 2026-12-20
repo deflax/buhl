@@ -8,8 +8,8 @@ audio engine, Python control plane, and Ableton
 Link tempo sync for hardware-centric live setups (for example Arturia BeatStep
 Pro + Akai MIDI Mix).
 
-Start buhl with `./vcpid` and connect with `./vcpi`. The launchers, Python
-package, and native module still use their `vcpi`-based names.
+Start the daemon with `./vcpi` and connect with `./buhl`. The Python package and
+native module still use their `vcpi`-based names.
 
 ## Setup
 
@@ -39,14 +39,14 @@ For build issues, see [macOS SDK troubleshooting](docs/startup.md#macos-sdk-trou
 
 ```bash
 # Terminal 1: prepare the environment, build native audio, and start the daemon
-./vcpid
+./vcpi
 
 # Terminal 2: connect the interactive client
-./vcpi
+./buhl
 ```
 
 Run both commands from the repo root. The launchers set up `.venv`, and
-`./vcpid` builds the native engine before starting the daemon.
+`./vcpi` builds the native engine before starting the daemon.
 
 After [installing plugdata](docs/plugins.md#plugdatapure-data-helpers), run
 these commands at the `buhl>` prompt to hear a bundled patch:
@@ -64,7 +64,7 @@ launches reopen the saved route. At the prompt, `help <command>` shows usage,
 daemon.
 
 Press **F2** at `buhl>` for [full-screen Audio Setup](docs/startup.md#audio-setup).
-Use `./vcpi --cli` if you want the prompt without setup panels.
+Use `./buhl --cli` if you want the prompt without setup panels.
 
 ## Documentation
 

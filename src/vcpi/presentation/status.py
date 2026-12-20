@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from vcpi._branding import DISPLAY_NAME
 from vcpi.deck_bank import current_song_label
 from vcpi.models import is_deck_track, is_empty_loop
 from vcpi.presentation.health import OutputHealth, output_health
@@ -217,7 +218,7 @@ def render_status(host: VcpiCore) -> str:
     rows.extend(track_failures)
 
     # -- render box ----------------------------------------------------------
-    title = "vcpi Status"
+    title = f"{DISPLAY_NAME} Status"
     key_width = max(len(k) for k, _ in rows)
     val_width = 0
     for i, (key, value) in enumerate(rows):

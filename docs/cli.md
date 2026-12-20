@@ -66,7 +66,7 @@ writable by other users. If the daemon rejects the directory, use `--socket`
 on both sides to select a trusted location. Custom sockets and the Raspberry Pi
 service socket support group access.
 
-When connected with `./vcpi` (or `python -m vcpi cli`), press `Tab` after a
+When connected with `./buhl` (or `python -m vcpi cli`), press `Tab` after a
 command or partial argument to show matching choices. Suggestions come from the
 daemon's shared command grammar and cached state, not a separate client-side
 command list. Tab does not execute commands, start audio, or read live plugin

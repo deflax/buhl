@@ -312,7 +312,7 @@ class HostShutdownTests(unittest.TestCase):
                   self.assertRaisesRegex(RuntimeError, "final snapshot failed")):
                 server.start()
             self.assertTrue(request.result.is_set())
-            self.assertIn("Shutting down vcpi", request.result_box[0])
+            self.assertIn("Shutting down buhl", request.result_box[0])
             self.assertTrue(request.result_box[1])
             self.assertFalse(server.sock_path.exists())
             self._assert_closed(host)
@@ -510,7 +510,7 @@ class ShutdownLifecycleTests(unittest.TestCase):
                             with socket.create_connection(web_address, timeout=1):
                                 pass
                             client.sendall(b"shutdown\n")
-                            self.assertIn("Shutting down vcpi", "\n".join(_read_response_lines(stream)))
+                            self.assertIn("Shutting down buhl", "\n".join(_read_response_lines(stream)))
                             self.assertEqual(stream.readline(), "")
                     self.assertTrue(entered.wait(1))
                     self.assertTrue(worker.is_alive())

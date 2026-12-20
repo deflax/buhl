@@ -6,7 +6,7 @@ from random import Random
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from vcpi.presentation.logo import logo_colour
+from vcpi.presentation.logo import LOGO, logo_colour
 
 EYE_BOX = (160, 96, 320, 176)  # Packet-aligned strip containing both eyes.
 LAST_FRAME = 13
@@ -193,7 +193,23 @@ def owl_face(size: tuple[int, int]) -> Image.Image:
     rng = Random(23)
     image = _forest(Image.new("RGB", (size[0] * _SCALE, size[1] * _SCALE), "#090f28"), rng)
     _perch(_Canvas(image), rng)
-    return _neon_owl(image).resize(size, Image.Resampling.LANCZOS)
+    image = _neon_owl(image)
+
+    # Keep the wordmark in the static frame, clear of the animated eye strip.
+    rows = LOGO.splitlines()
+    width = max(map(len, rows))
+    cell = 5 * _SCALE
+    left = (image.width - width * cell) // 2
+    top = 279 * _SCALE
+    draw = ImageDraw.Draw(image)
+    for row, line in enumerate(rows):
+        y = top + row * cell
+        for column, block in enumerate(line):
+            if block == "█":
+                x = left + column * cell
+                draw.rectangle((x, y, x + cell - 1, y + cell - 1),
+                               fill=logo_colour(column, row, width, len(rows)))
+    return image.resize(size, Image.Resampling.LANCZOS)
 
 
 def owl_eyes(eyes: Image.Image, frame: int) -> Image.Image:

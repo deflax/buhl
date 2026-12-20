@@ -4,7 +4,7 @@ Read this file first in new sessions. It is a durable map of the repo, not a ful
 
 ## Overview
 
-buhl has a Python control plane and C++ audio engine with Ableton Link tempo sync for hardware-centric live setups. The launchers and Python package still use `vcpi`: start the daemon with `./vcpid` (or `python -m vcpi serve`) and connect with `./vcpi` (or `python -m vcpi cli`). Direct Python startup requires an editable package installation.
+buhl has a Python control plane and C++ audio engine with Ableton Link tempo sync for hardware-centric live setups. Start the daemon with `./vcpi` (or `python -m vcpi serve`) and connect with `./buhl` (or `python -m vcpi cli`). Direct Python startup requires an editable package installation.
 
 ## Source of truth
 
@@ -25,8 +25,8 @@ buhl has a Python control plane and C++ audio engine with Ableton Link tempo syn
 ├── main.py        Top-level Python entry point
 ├── pyproject.toml Python package installation metadata
 ├── build_native.py Native engine build entry point
-├── vcpid          Server launcher
-├── vcpi           Client launcher
+├── vcpi           Server launcher
+├── buhl           Client launcher
 ├── README.md      Project overview
 └── docs/          Startup, commands, and operational reference
 ```
@@ -105,8 +105,8 @@ python -m pip install -e .
 python build_native.py
 
 # Run server / client
-./vcpid
 ./vcpi
+./buhl
 
 # Direct Python equivalents
 python -m vcpi serve

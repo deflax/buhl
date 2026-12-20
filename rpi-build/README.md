@@ -135,11 +135,11 @@ mismatch leaves the previous cache entry intact.
   On older images, run `sudo usermod -aG dialout pi` and restart `payload.service`
   to grant the daemon serial access.
 - Python venv is created at `/home/pi/vcpi/.venv`, including the launcher dependency
-  stamp so `./vcpi` does not run pip on first use.
-- The `vcpi` client command is installed in `/usr/local/bin` and uses the
+  stamp so `./buhl` does not run pip on first use.
+- The `buhl` client command is installed in `/usr/local/bin` and uses the
   checkout's launcher and virtualenv.
 - The standalone `vcpiadm` updater is installed in `/usr/local/bin` alongside
-  `vcpi`, outside the application directory so it remains available if an update fails.
+  `buhl`, outside the application directory so it remains available if an update fails.
 - Cardinal 26.02 ARM64 VST3 is installed at `/usr/local/lib/vst3/Cardinal.vst3`.
   The [official ARM64 archive](https://github.com/DISTRHO/Cardinal/releases/tag/26.02)
   is pinned to `b36b6d5b04e55bb808bc4b99ac3e08007b1dc48df7e75dbda25664ab974f7a98`.
@@ -157,7 +157,7 @@ mismatch leaves the previous cache entry intact.
   gain. The plugdata check imports `patches/sine.pd`, verifies a MIDI-selected
   tone, and checks silence after note-off. Native build dependencies are retained
   in the checkout-specific cache for offline incremental builds. Provisioning and
-  `./vcpid` use the same build-directory calculation at `/home/pi/vcpi`.
+  `./vcpi` use the same build-directory calculation at `/home/pi/vcpi`.
 - Temporary build-host DNS, service-start suppression and the copied QEMU
   interpreter are removed/restored before the output image is published.
 
@@ -186,9 +186,9 @@ from `/home/pi/vcpi/.venv` to run `vcpi serve --socket /run/vcpi/vcpi.sock`
 from `/home/pi/vcpi/src`, even if another checkout shares that environment.
 It does not install dependencies or build native code at boot.
 
-Run `vcpi` as `pi` from any directory. The installed command connects to
+Run `buhl` as `pi` from any directory. The installed command connects to
 `/run/vcpi/vcpi.sock` by default, matching `payload.service` regardless of your
-login shell's `XDG_RUNTIME_DIR`. Pass `vcpi --socket <path>` to connect to a
+login shell's `XDG_RUNTIME_DIR`. Pass `buhl --socket <path>` to connect to a
 different socket. If no route is saved, use `audio output` to find your device
 selector and replace `Your output device` in the examples:
 
@@ -240,7 +240,7 @@ means promotion failed; audio remains usable without realtime scheduling.
 See [selective realtime scheduling](../docs/audio.md#selective-realtime-scheduling) for all diagnostic states.
 
 The systemd allowance applies to the service, not to an SSH/login shell:
-starting `./vcpid` manually may still report `denied`. `ulimit -r` shows the
+starting `./vcpi` manually may still report `denied`. `ulimit -r` shows the
 shell's realtime-priority limit. Any manual-launch permission setup must allow
 the native child threads to request priority 20 without globally promoting
 Python/control threads. Do not use whole-process `chrt` as a substitute.
@@ -332,9 +332,9 @@ probe. Override the deadline for both deployment and recovery with, for example,
 `vcpiadm --startup-timeout 1800 <tag-or-commit>` (1–3600 seconds).
 A failed build or restart attempts to restore the previous revision and its
 files automatically. After a power loss, the service stays stopped while an
-update is pending, even if power failed during the startup check. The `vcpi`
-and `vcpid` launchers wait for active updates and refuse to start if recovery
-is pending. Stop a manually launched `vcpid` before updating. An already
+update is pending, even if power failed during the startup check. The `buhl`
+and `vcpi` launchers wait for active updates and refuse to start if recovery
+is pending. Stop a manually launched `vcpi` daemon before updating. An already
 connected client need not be closed. SSH in and rerun the same update:
 `vcpiadm` first restores the last running installation before trying the
 target again.
@@ -343,8 +343,11 @@ switch does not replace the previous rollback pointer. The `status` check
 confirms the daemon is serving
 requests, not that it restored your set or opened audio. After updating, check
 `status` and `journalctl -u payload` before relying on the new version live.
-Connect with `./vcpi` and check `Revision:` in the startup banner for the full
-commit SHA the daemon loaded, even if you deployed by tag.
+Connect with `buhl` and check `Revision:` in the startup banner for the full
+commit SHA the daemon loaded, even if you deployed by tag. If you updated an
+older image, use `/home/pi/vcpi/buhl --socket /run/vcpi/vcpi.sock`; its old
+`vcpi` command no longer opens the client. If you roll back to a revision before
+the rename, use `/home/pi/vcpi/vcpi --socket /run/vcpi/vcpi.sock` instead.
 
 On a first visit, local files in `patches/`, `samples/`, and any legacy checkout
 `sessions/` directory carry forward unless they conflict with new bundled files.

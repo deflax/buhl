@@ -240,7 +240,7 @@ still pause the output stream. Restoration deliberately stays paused until
 complete. If reopening fails, audio remains stopped; failed native teardown is
 terminal when callback quiescence cannot be established.
 
-For persistent underruns, restart the daemon with `./vcpid --buffer-size 1024` (or
+For persistent underruns, restart the daemon with `./vcpi --buffer-size 1024` (or
 `2048`), reconnect, and reopen your master route if it wasn't restored. Larger
 buffers provide more scheduling headroom at the cost of note-to-sound latency.
 
@@ -325,7 +325,7 @@ JSON reports use schema version `3`: whole-window process CPU rows are in
 `aggregate.cpu.processes`, and each track's native `wakeup_mode` appears in
 baseline/end snapshots and interval/aggregate audio rows. Renderer CPU
 sums/histograms and the signed `render_wall_minus_cpu_mean_ns` diagnostic remain.
-Restart the daemon through `./vcpid` after updating to rebuild the native engine;
+Restart the daemon through `./vcpi` after updating to rebuild the native engine;
 the benchmark rejects a daemon without CPU timing or explicit wakeup-mode support.
 
 Runs with stopped/replaced audio, changed track identities/configuration, worker
@@ -360,7 +360,7 @@ or latency improvement.
 Use `shutdown` in the buhl CLI before changing modes, then start the first run:
 
 ```bash
-VCPI_TRACK_WAKEUP=notify VCPI_MACOS_TRACK_REALTIME=1 ./vcpid
+VCPI_TRACK_WAKEUP=notify VCPI_MACOS_TRACK_REALTIME=1 ./vcpi
 ```
 
 Play the usual session and run in another terminal:
@@ -372,7 +372,7 @@ Play the usual session and run in another terminal:
 Use `shutdown` again, restart with polling, and replay the same workload:
 
 ```bash
-VCPI_TRACK_WAKEUP=poll VCPI_MACOS_TRACK_REALTIME=1 ./vcpid
+VCPI_TRACK_WAKEUP=poll VCPI_MACOS_TRACK_REALTIME=1 ./vcpi
 ```
 
 In the other terminal:
@@ -408,7 +408,7 @@ files. Only `0` and `1` are accepted on macOS.
 Shut down the current daemon with `shutdown`, then start the enabled run:
 
 ```bash
-VCPI_MACOS_TRACK_REALTIME=1 ./vcpid
+VCPI_MACOS_TRACK_REALTIME=1 ./vcpi
 ```
 
 Load/play your usual session and, in another terminal, measure it:
@@ -421,7 +421,7 @@ Use `shutdown` again (not `quit`), restart with promotion disabled, and replay t
 same session/pattern at the same buffer size and sample rate:
 
 ```bash
-VCPI_MACOS_TRACK_REALTIME=0 ./vcpid
+VCPI_MACOS_TRACK_REALTIME=0 ./vcpi
 ```
 
 In the other terminal:
@@ -563,7 +563,7 @@ there is no polling fallback. Rendezvous ports and semaphore rights are released
 when their transports are retired. Cleanup decrements the owned receive/send
 references explicitly rather than using deprecated blanket port destruction.
 
-Restart the daemon through `./vcpid` after updating so the native engine rebuilds
+Restart the daemon through `./vcpi` after updating so the native engine rebuilds
 and all audio processes use the new transport layout. Existing session files and
 one-block audio latency are unchanged. Use the same session and
 `python -m vcpi.benchmark --output event-driven.json` to compare against a saved

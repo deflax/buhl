@@ -187,7 +187,7 @@ def _cmd_serve(args):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             sys.exit(f"Error: {DISPLAY_NAME} server is already running for this user. "
-                     "Connect with vcpi (use --socket if needed).")
+                     "Connect with buhl (use --socket if needed).")
 
         from vcpi.presentation.banner import STARTUP_BANNER
         from vcpi.presentation.turing_smart_screen import startup_screen
@@ -237,14 +237,16 @@ def _cmd_cli(args):
 
 # -- main --------------------------------------------------------------------
 
-def _build_parser() -> argparse.ArgumentParser:
+def _build_parser(launcher: str | None = None) -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description=f"{DISPLAY_NAME} - Native VST3 Host + Ableton Link", allow_abbrev=False)
+        prog=launcher, description=f"{DISPLAY_NAME} - Native VST3 Host + Ableton Link",
+        allow_abbrev=False)
     sub = ap.add_subparsers(dest="command")
 
     # -- serve ---------------------------------------------------------------
     sp_serve = sub.add_parser(
         "serve",
+        prog=launcher,
         help="Run headless with a Unix socket control interface",
         description="Restore the host setup, reopen saved audio output, and serve commands.",
         epilog="Explicit options override saved settings; omitted options preserve them. "
@@ -261,6 +263,7 @@ def _build_parser() -> argparse.ArgumentParser:
     # -- cli -----------------------------------------------------------------
     sp_cli = sub.add_parser(
         "cli",
+        prog=launcher,
         help=f"Connect to a running {DISPLAY_NAME} server",
         description=f"Open an interactive command session with a running {DISPLAY_NAME} server.",
         epilog="Type help for commands; shutdown stops the server; quit disconnects.",
@@ -274,7 +277,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main():
-    ap = _build_parser()
+    ap = _build_parser(getattr(sys.modules["__main__"], "_vcpi_launcher", None))
 
     args = ap.parse_args()
     if args.command is None:

@@ -169,9 +169,9 @@ chown -R pi:pi "$PROJECT_DIR"
 # Keep both commands on PATH while the updater switches the checkout at /home/pi/vcpi.
 install -d -m 0755 /usr/local/bin
 install -m 0755 "$PROJECT_DIR/vcpiadm" /usr/local/bin/vcpiadm
-install -m 0755 /dev/stdin /usr/local/bin/vcpi <<'EOF'
+install -m 0755 /dev/stdin /usr/local/bin/buhl <<'EOF'
 #!/bin/sh
-exec /home/pi/vcpi/vcpi --socket /run/vcpi/vcpi.sock "$@"
+exec /home/pi/vcpi/buhl --socket /run/vcpi/vcpi.sock "$@"
 EOF
 
 # Run as the eventual service user, without needing a device, display or network.

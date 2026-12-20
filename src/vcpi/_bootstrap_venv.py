@@ -116,7 +116,7 @@ def _deployment_lock(root: Path, venv: Path):
 
 def _check_pending():
     if (Path.home() / ".vcpi-updates/pending").exists():
-        sys.exit("Interrupted vcpi update; run vcpiadm --rollback before launching")
+        sys.exit("Interrupted update; run vcpiadm --rollback before launching")
 
 
 def main():
@@ -140,9 +140,10 @@ def main():
             sys.exit(f"Cannot launch vcpi from {root / 'src'}")
         # The CLI releases the lease after importing its client. A manual
         # server must exclude deployment until it gives up the server lock.
+        launcher = "buhl" if sys.argv[1] == "cli" else "vcpi"
         with lease as lock:
             runpy.run_module("vcpi", run_name="__main__", alter_sys=True,
-                             init_globals={"_vcpi_deployment_lock": lock})
+                             init_globals={"_vcpi_deployment_lock": lock, "_vcpi_launcher": launcher})
         return 0
     if action not in ("cli", "serve"):
         sys.exit(f"Unknown launcher action: {action}")

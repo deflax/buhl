@@ -45,10 +45,11 @@ if __name__ == "__main__":
             for name in ("vcpi.py", "pip.py", "sitecustomize.py"):
                 (directory / name).write_text("raise SystemExit('shadow module executed')")
 
-        result = subprocess.run([ROOT / "vcpi", "--help"], cwd=work, env=env,
+        result = subprocess.run([ROOT / "buhl", "--help"], cwd=work, env=env,
                                 capture_output=True, text=True, timeout=5)
 
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.startswith("usage: buhl "), result.stdout)
         self.assertIn("--socket", result.stdout)
         self.assertTrue((site / "vcpi.pth").exists())
 
@@ -64,7 +65,7 @@ if __name__ == "__main__":
             shutil.copyfile(ROOT / name, stamp)
             stamps.append(stamp)
 
-        result = subprocess.run([ROOT / "vcpi", "--help"], cwd=work, env=env,
+        result = subprocess.run([ROOT / "buhl", "--help"], cwd=work, env=env,
                                 capture_output=True, text=True, timeout=5)
 
         self.assertNotEqual(result.returncode, 0)
@@ -78,7 +79,7 @@ if __name__ == "__main__":
         package = root / "src" / "vcpi"
         package.mkdir(parents=True)
         shutil.copy2(ROOT / "src/vcpi/_bootstrap_venv.py", package)
-        for name in ("vcpi", "vcpid", "requirements.txt", "pyproject.toml"):
+        for name in ("buhl", "vcpi", "requirements.txt", "pyproject.toml"):
             shutil.copy2(ROOT / name, root)
         return package
 
@@ -93,13 +94,13 @@ if __name__ == "__main__":
         package = self._checkout(work / "other")
         (package / "__init__.py").touch()
         (package / "__main__.py").write_text('print("client")\n')
-        result = subprocess.run([work / "other/vcpi"], env=env, capture_output=True, text=True, timeout=5)
+        result = subprocess.run([work / "other/buhl"], env=env, capture_output=True, text=True, timeout=5)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("vcpiadm --rollback", result.stderr)
         self.assertFalse((site / "vcpi.pth").exists())
 
         (live / ".venv").unlink()
-        result = subprocess.run([work / "other/vcpi"], env=env, capture_output=True, text=True, timeout=5)
+        result = subprocess.run([work / "other/buhl"], env=env, capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "client")
 
@@ -160,12 +161,12 @@ def connect(path, *, panels=True):
     probe = runpy.run_path(str(Path.home() / "try-update.py"))
     probe["try_update"]("allowed", "connected")
 """)
-        for launcher in ("vcpi", "vcpid"):
+        for launcher in ("buhl", "vcpi"):
             with self.subTest(launcher=launcher):
                 result = subprocess.run([root / launcher], env=env, capture_output=True, text=True, timeout=5)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 expected = ["before-import", "imported"]
-                if launcher == "vcpi":
+                if launcher == "buhl":
                     expected.append("connected")
                 self.assertEqual(result.stdout.splitlines(), expected)
                 result = subprocess.run([root / launcher], env={**env, "INTERRUPT": "1"},
@@ -204,9 +205,9 @@ from pathlib import Path
 import subprocess
 root = Path(__file__).parent
 (root / "src/vcpi" / ("_vcpi_native" + EXTENSION_SUFFIXES[0])).touch()
-subprocess.run([root.parent / "client/vcpi", "second"], check=True)
+subprocess.run([root.parent / "client/buhl", "second"], check=True)
 ''')
-        result = subprocess.run([work / "daemon/vcpid", "first"], cwd=work, env=env,
+        result = subprocess.run([work / "daemon/vcpi", "first"], cwd=work, env=env,
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), [
@@ -238,7 +239,7 @@ with (root / "builds").open("a") as log:
 
         def launch(name, venv):
             child = subprocess.Popen(
-                [root / "vcpid"], env={**env, "BUILDER": name, "VENV_DIR": str(venv)},
+                [root / "vcpi"], env={**env, "BUILDER": name, "VENV_DIR": str(venv)},
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
             self.addCleanup(child.communicate)
@@ -287,11 +288,11 @@ if __name__ == "__main__":
 """
         if action == "build":
             (root / "build_native.py").write_text(wrapper)
-            executable = root / "vcpid"
+            executable = root / "vcpi"
             lock_path = root / "build/.vcpi-native.lock"
         else:
             (site / "pip.py").write_text(wrapper)
-            executable = root / "vcpi"
+            executable = root / "buhl"
             lock_path = Path(env["VENV_DIR"]) / ".vcpi-bootstrap.lock"
         launcher = subprocess.Popen(
             [executable], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -376,14 +377,14 @@ else:
             self.addCleanup(lambda: child.poll() is None and child.kill())
             return child
 
-        daemon = launch("vcpid")
+        daemon = launch("vcpi")
         deadline = time.monotonic() + 3
         try:
             while not (root / "preparing").exists():
                 self.assertIsNone(daemon.poll())
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(0.01)
-            client = launch("vcpi")
+            client = launch("buhl")
             with self.assertRaises(subprocess.TimeoutExpired):
                 client.communicate(timeout=0.25)
         finally:

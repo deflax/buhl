@@ -552,7 +552,7 @@ Path(sys.prefix, "installed").write_text("target")
 
 
     def test_interrupted_publish_blocks_launchers_until_environment_recovery(self):
-        for path in ("vcpi", "vcpid", "src/vcpi/_bootstrap_venv.py"):
+        for path in ("buhl", "vcpi", "src/vcpi/_bootstrap_venv.py"):
             shutil.copy2(SCRIPT.parent / path, self.remote / path)
         self.base = self.commit("provisioned")
         self.install_checkout(legacy=True)
@@ -566,7 +566,7 @@ Path(sys.prefix, "installed").write_text("target")
         self.assert_revision(target)
 
         venv = self.install.live / ".venv"
-        for launcher in ("vcpi", "vcpid"):
+        for launcher in ("buhl", "vcpi"):
             result = subprocess.run(
                 [self.install.live / launcher], capture_output=True, text=True, timeout=5,
                 env={**os.environ, "HOME": str(self.home), "VENV_DIR": str(venv)},
@@ -580,7 +580,7 @@ Path(sys.prefix, "installed").write_text("target")
         self.assertTrue(self.install.can_start())
 
     def test_client_waits_for_failed_checkout_and_dependency_recovery(self):
-        for path in ("vcpi", "src/vcpi/_bootstrap_venv.py"):
+        for path in ("buhl", "src/vcpi/_bootstrap_venv.py"):
             shutil.copy2(SCRIPT.parent / path, self.remote / path)
         self.write(self.remote / "src/vcpi/__main__.py", """\
 from pathlib import Path
@@ -600,7 +600,7 @@ print(Path(__file__).with_name("version").read_text())
             publish(state, reverse=reverse)
             if not reverse:
                 client = subprocess.Popen(
-                    [self.install.live / "vcpi"],
+                    [self.install.live / "buhl"],
                     env={**os.environ, "HOME": str(self.home), "VENV_DIR": str(venv)},
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 )
@@ -984,6 +984,7 @@ script.chmod(0o755)
         self.write(self.root / ".vcpi-revision", self.base + "\n")
         self.write(self.root / "requirements.txt", "base-deps\n")
         self.write(self.root / "pyproject.toml", "[build-system]\n")
+        shutil.copy2(SCRIPT.parent / "buhl", self.root)
         self.write(self.root / "patches/voice.pd", "stock patch")
         self.write(self.root / "build/CMakeCache.txt", "image cache")
         self.provision()
@@ -991,6 +992,7 @@ script.chmod(0o755)
 
         self.install.update(self.remote.as_uri(), release)
         self.assert_revision(release)
+        self.assertFalse((self.root / "buhl").exists())
         snapshot = self.install.previous.read_text().strip()
         self.assertNotEqual(snapshot, self.base)
         self.install.rollback()
@@ -998,6 +1000,7 @@ script.chmod(0o755)
         self.assert_revision(snapshot)
         self.assertEqual(self.version(), "locally edited image")
         self.assertEqual(self.binary.read_text(), "locally edited image")
+        self.assertTrue(os.access(self.root / "buhl", os.X_OK))
         self.assertEqual((self.root / "patches/voice.pd").read_text(), "stock patch")
         self.assertEqual((self.root / "build/CMakeCache.txt").read_text(), "image cache")
         self.assertEqual(self.builds, ["new"])

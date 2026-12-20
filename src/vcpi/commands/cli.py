@@ -113,7 +113,7 @@ class HostCLI(cmd.Cmd):
             return
 
         self._shutdown_requested = True
-        self._print("  Shutting down vcpi...")
+        self._print(f"  Shutting down {DISPLAY_NAME}...")
 
         if self._owns_host:
             self.host.shutdown()

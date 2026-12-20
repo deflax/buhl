@@ -15,6 +15,7 @@ import logging
 import math
 from threading import RLock
 
+from vcpi._branding import DISPLAY_NAME
 from vcpi.deps import HAS_MIDO, mido
 from vcpi.midi import MidiInPort
 from vcpi.models import MIXER_TRIM_MAX_DB, ScreenPages, is_deck_track, is_empty_loop
@@ -28,7 +29,7 @@ from vcpi.deck_bank import DECK_LOOP_BARS_BY_LABEL, DECK_LOOP_SIZES, deck_loop_b
 
 
 logger = logging.getLogger(__name__)
-PROFILE_NOTE = "Expected vcpi profile; device template not verified."
+PROFILE_NOTE = f"Expected {DISPLAY_NAME} profile; device template not verified."
 SEQUENCE_TRACKS = (4, 5, 6)  # Zero-based indexes for SEQ1, SEQ2, and DRUM.
 FIRST_SLICE_PAD = 8
 PAD_ACTIONS = (

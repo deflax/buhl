@@ -8,11 +8,11 @@ The product is named buhl; the launchers and Python module still use `vcpi`.
 
 | Command | What it does |
 |---|---|
-| `./vcpid` | Starts headless server mode; creates `.venv` and synchronizes dependencies |
-| `./vcpi` | Connects interactive client mode; creates `.venv` and synchronizes dependencies |
+| `./vcpi` | Starts headless server mode; creates `.venv` and synchronizes dependencies |
+| `./buhl` | Connects interactive client mode; creates `.venv` and synchronizes dependencies |
 | `python -m vcpi serve` | Starts headless server with Unix socket control |
 | `python -m vcpi cli` | Connects to a running headless server |
-| `./vcpi --cli` | Opens the same prompt without full-screen setup panels |
+| `./buhl --cli` | Opens the same prompt without full-screen setup panels |
 
 Server startup displays the buhl logo, source revision (if known), license, and
 project URL before initializing the host, regardless of `LOG_LEVEL`. The CLI
@@ -31,7 +31,7 @@ other checkout reinstalls the package during startup. The daemon’s audio worke
 also load the native extension from that checkout. Use separate environments for
 checkouts that require different versions of dependencies.
 Direct Python startup requires the [manual setup](#manual-setup) below.
-`./vcpid` builds the native extension incrementally before starting the daemon.
+`./vcpi` builds the native extension incrementally before starting the daemon.
 
 Default socket path (server and client):
 
@@ -41,11 +41,11 @@ $XDG_RUNTIME_DIR/vcpi/vcpi.sock
 # root fallback: /run/vcpi/vcpi.sock
 ```
 
-To connect from another machine, SSH into the host and run `./vcpi` there.
+To connect from another machine, SSH into the host and run `./buhl` there.
 
 ## Terminal setup panels
 
-`./vcpi` opens the normal `buhl>` prompt. The shortcut bar groups pages by
+`./buhl` opens the normal `buhl>` prompt. The shortcut bar groups pages by
 color, and the function keys switch directly from any panel:
 
 | Group | Shortcuts |
@@ -68,7 +68,7 @@ history and completion as Command.
 both in Command and in panels. **Esc** dismisses the suggestions. With `--cli`,
 the same row appears directly above the prompt.
 Pressing **Enter** on an empty Command prompt leaves the shortcut bar in place.
-Use `./vcpi --cli` to disable panels. Redirected input or output also uses the
+Use `./buhl --cli` to disable panels. Redirected input or output also uses the
 plain client with no panels.
 
 ### Audio Setup
@@ -341,7 +341,7 @@ If headers such as `TargetConditionals.h` or `assert.h` are missing, run
 `xcrun --sdk macosx --show-sdk-path` and check that the reported SDK exists.
 After an Xcode or command-line tools update, repair the active developer
 directory with `xcode-select` if needed and unset any obsolete `SDKROOT`.
-Rerun `./vcpid`; stale cached SDK paths refresh automatically, and you do not
+Rerun `./vcpi`; stale cached SDK paths refresh automatically, and you do not
 need to delete downloaded dependencies.
 
 ## Command history
@@ -393,13 +393,13 @@ multiple values or repeated occurrences to open several inputs. Sample rate and
 buffer size come from startup options/defaults, not the session.
 
 ```bash
-./vcpid --sample-rate 48000 --buffer-size 512 --bpm 128 --no-link
-./vcpid --midi-input "Pad Controller" --midi-input "Keyboard MIDI" --output "USB Audio"
+./vcpi --sample-rate 48000 --buffer-size 512 --bpm 128 --no-link
+./vcpi --midi-input "Pad Controller" --midi-input "Keyboard MIDI" --output "USB Audio"
 ```
 
 Only one server instance per user is allowed, even if you pass a different
 socket path. If a server is already running (e.g. via systemd `payload.service`),
-`./vcpid` will refuse to start. Connect to the running instance with `./vcpi`
+`./vcpi` will refuse to start. Connect to the running instance with `./buhl`
 instead. The server lock is released when the process exits, even after a crash.
 
 ## USB startup screen
@@ -407,6 +407,7 @@ instead. The server lock is released when the process exits, even after a crash.
 On macOS and Linux, the daemon automatically shows a neon owl in a moonlit
 forest when it finds a Turing/TURZX 3.5-inch Rev A screen (`1a86:5722`,
 `USB35INCHIPSV2`). The spirals in its eyes drift apart, then snap into sync.
+The buhl wordmark sits below the owl.
 The splash and dashboard are rotated 180° from standard landscape. If the screen
 is absent or disconnects, the daemon looks for it once a second and redraws
 the dashboard when it returns. No flag or separate driver setup is needed.
@@ -518,8 +519,8 @@ buhl.
 For a custom socket, pass the same path to both launchers:
 
 ```bash
-./vcpid --socket /tmp/my-buhl.sock
 ./vcpi --socket /tmp/my-buhl.sock
+./buhl --socket /tmp/my-buhl.sock
 ```
 
 The daemon replaces a stale socket only. It refuses to overwrite a regular
@@ -537,7 +538,7 @@ file, symlink, or a socket that is already accepting connections.
 ## Logging
 
 Startup logging level is controlled by environment variable `LOG_LEVEL`.
-Core and `./vcpid` defaults are `INFO` if unset, showing activity messages,
+Core and `./vcpi` defaults are `INFO` if unset, showing activity messages,
 warnings, and errors without DEBUG noise. The Raspberry Pi `payload.service`
 explicitly sets `LOG_LEVEL=INFO`. An explicit `LOG_LEVEL=WARNING` hides INFO.
 
@@ -566,7 +567,7 @@ warnings, and errors continue to appear. Long or unterminated lines may be split
 prefixed fragments. Existing service-journal retention is managed by systemd,
 not by buhl.
 
-To see runtime startup diagnostics, use `LOG_LEVEL=DEBUG ./vcpid` before the
+To see runtime startup diagnostics, use `LOG_LEVEL=DEBUG ./vcpi` before the
 daemon starts. The launcher's native CMake configure and build output always
 streams with `[build]` prefixes, regardless of `LOG_LEVEL`, including on the
 first launch. Failed builds report the failing command and stop startup.
@@ -574,7 +575,7 @@ first launch. Failed builds report the failing command and stop startup.
 Examples:
 
 ```bash
-LOG_LEVEL=INFO ./vcpid
+LOG_LEVEL=INFO ./vcpi
 LOG_LEVEL=WARNING python -m vcpi serve
 ```
 

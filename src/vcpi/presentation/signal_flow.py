@@ -7,6 +7,7 @@ from pathlib import Path
 from textwrap import wrap
 from typing import NamedTuple
 
+from vcpi._branding import DISPLAY_NAME
 from vcpi.controllers.akai_midimix import midimix_bindings
 from vcpi.controllers.beatstep_pro import PROFILE_NOTE, SEQUENCE_TRACKS
 from vcpi.controllers.midi_input import (
@@ -238,7 +239,7 @@ def build_audio_snapshot(host) -> dict:
         section["parent"] = "audio"
     sections.append(sections.pop(0))  # show audio lists tracks before the engine.
     sections.append(output_summary)
-    return {"title": "vcpi Audio", "sections": sections}
+    return {"title": f"{DISPLAY_NAME} Audio", "sections": sections}
 
 
 def build_audio_diagnostics(host) -> list[dict]:
@@ -708,7 +709,7 @@ def _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings):
     sections.append(_section("master", "Master bus", ["Field", "Value", "State / route"], master_rows, states=master_states))
     for index, effect in enumerate(master_effects, 1):
         sections.append(_effect_section(f"masterfx{index}", f"Master FX {index}", effect))
-    return {"title": "vcpi Signal Flow (cached)", "sections": sections}
+    return {"title": f"{DISPLAY_NAME} Signal Flow (cached)", "sections": sections}
 
 
 def render_flow_snapshot(snapshot: dict, section_id: str | None = None) -> str:
