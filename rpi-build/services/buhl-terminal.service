@@ -1,0 +1,16 @@
+[Unit]
+Description=buhl browser terminal (local only)
+After=payload.service
+
+[Service]
+User=pi
+Group=pi
+WorkingDirectory=/home/pi
+Environment=TTYD_INTERFACE=127.0.0.1
+ExecStart=/usr/local/bin/ttyd --interface ${TTYD_INTERFACE} --port 7681 --check-origin --writable --max-clients 2 --base-path /terminal -- /usr/local/bin/buhl
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

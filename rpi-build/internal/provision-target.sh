@@ -118,13 +118,11 @@ apt-get install -y --no-install-recommends \
   libgl1 libegl1 libgles2 libglu1-mesa libsdl2-2.0-0 liblo7 libdbus-1-3
 
 if [[ -f /root/buhl.Caddyfile ]]; then
+  source "$(dirname -- "${BASH_SOURCE[0]}")/web-access.sh"
   apt-get install -y --no-install-recommends caddy
-  install -d -m 0700 -o caddy -g caddy /var/lib/caddy/buhl
-  install -m 0640 -o root -g caddy /root/buhl.Caddyfile /etc/caddy/Caddyfile
-  rm /root/buhl.Caddyfile
   # Provision the image's CA without starting a listener or changing system trust.
-  runuser -u caddy -- caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-  cp /var/lib/caddy/buhl/pki/authorities/local/root.crt /boot/firmware/buhl-local-ca.crt
+  web_install_gateway /root/buhl.Caddyfile
+  rm /root/buhl.Caddyfile
 fi
 
 for group in audio plugdev dialout sudo; do

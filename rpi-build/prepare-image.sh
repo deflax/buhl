@@ -1,34 +1,8 @@
 #!/bin/bash
 
-# Cache by the full URL, including its query string, not by a display name.
-# Verify the working copy, not a cache path that could change before use.
-# Publish a new cache entry only after the download passes verification.
-cache_archive() {
-  local dir=$1 url=$2 refresh=$3 expected=$4 work=$5 label=$6 suffix=$7 digest cached tmp download=0
-  shift 7
-  mkdir -p -- "$dir" || return 1
-  digest=$(printf '%s' "$url" | sha256sum) || return 1
-  cached="$dir/${digest%% *}.$suffix"
-  if [[ $refresh == 1 || ! -f $cached ]]; then
-    download=1
-    echo "Downloading $label: $cached" >&2
-    curl --globoff -fL "$@" --output "$work" -- "$url" || return 1
-  else
-    cp -- "$cached" "$work" || return 1
-  fi
-  digest=$(sha256sum < "$work") || return 1
-  if [[ ${digest%% *} != "${expected,,}" ]]; then
-    echo "ERROR: $label archive SHA-256 mismatch; check the digest or use --refresh" >&2
-    return 1
-  fi
-  if ((download)); then
-    tmp=$(mktemp -- "$cached.part.XXXXXXXX") || return 1
-    if ! cp -- "$work" "$tmp" || ! mv -fT -- "$tmp" "$cached"; then
-      rm -f -- "$tmp"
-      return 1
-    fi
-  fi
-}
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/internal/archives.sh"
+source "$SCRIPT_DIR/internal/web-access.sh"
 
 select_cardinal() {
   local pinned_version=26.02
@@ -53,70 +27,6 @@ stage_cardinal() {
   cache_archive "$CACHE_DIR/cardinal/${CARDINAL_SHA256,,}" "$CARDINAL_URL" "$REFRESH_CACHE" \
     "$CARDINAL_SHA256" "$MOUNT_DIR/root/Cardinal.tar.gz" Cardinal tar.gz \
     --retry 6 --retry-delay 2 --retry-all-errors
-}
-
-stage_ttyd() {
-  local cache="$CACHE_DIR/ttyd"
-  cache_archive "$cache" https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.aarch64 \
-    "$REFRESH_CACHE" b38acadd89d1d396a0f5649aa52c539edbad07f4bc7348b27b4f4b7219dd4165 \
-    "$MOUNT_DIR/root/ttyd.aarch64" ttyd bin --retry 6 --retry-delay 2 --retry-all-errors &&
-  cache_archive "$cache" https://raw.githubusercontent.com/tsl0922/ttyd/40e79c706be14029b391f369bee6613c31667abb/LICENSE \
-    "$REFRESH_CACHE" 8b7e100f8311cb428c57609164d93099bada2599f948359045d1ac876a7a625b \
-    "$MOUNT_DIR/root/ttyd.LICENSE" "ttyd license" txt --retry 6 --retry-delay 2 --retry-all-errors
-}
-
-web_login_hash() {
-  local host=$1 file=$2
-  local label='[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?'
-  local pattern="^($label\\.)*$label\$"
-  local bcrypt='^pi:\$2[aby]\$1[0-4]\$[./a-zA-Z0-9]{53}$'
-  local -a lines
-  if [[ ${#host} -gt 253 || ! $host =~ $pattern ]]; then
-    echo "ERROR: WEB_HOST must be a hostname or reserved IPv4 address without a port" >&2
-    return 1
-  fi
-  if ! [[ -f $file ]] || ! mapfile -t lines < "$file" ||
-     [[ ${#lines[@]} != 1 || ! ${lines[0]} =~ $bcrypt ]]; then
-    echo "ERROR: WEB_AUTH_PATH must contain one pi bcrypt login (use htpasswd -nBC 12 pi)" >&2
-    return 1
-  fi
-  printf '%s\n' "${lines[0]#pi:}"
-}
-
-web_caddyfile() {
-  local host=$1 hash=$2
-  cat <<EOF
-{
-	admin off
-	auto_https disable_redirects
-	skip_install_trust
-	storage file_system {
-		root /var/lib/caddy/buhl
-	}
-	pki {
-		ca local {
-			name "buhl ($host)"
-		}
-	}
-}
-
-https://$host {
-	tls internal
-	basicauth bcrypt "buhl" {
-		pi $hash
-	}
-	handle /terminal/* {
-		reverse_proxy unix//run/buhl-terminal/ttyd.sock {
-			header_up -Authorization
-		}
-	}
-	handle {
-		reverse_proxy 127.0.0.1:8420 {
-			header_up -Authorization
-		}
-	}
-}
-EOF
 }
 
 # Keep the verified archive and loop backing file private to this build, on
@@ -230,7 +140,6 @@ if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return; fi
 
 set -euo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_DIR=$(dirname "$SCRIPT_DIR")
 WORK_DIR=""
 MOUNT_DIR=""
@@ -318,7 +227,8 @@ WIFI_PROFILE=$(wifi_profile "$WPA_CONF_PATH")
 WIFI_COUNTRY=$(wifi_country "$WPA_CONF_PATH")
 WEB_HOST=${WEB_HOST:-}
 if [[ -n $WEB_HOST || -n ${WEB_AUTH_PATH:-} ]]; then
-  WEB_HASH=$(web_login_hash "$WEB_HOST" "${WEB_AUTH_PATH:-$SCRIPT_DIR/web-auth.txt}")
+  web_validate_host "$WEB_HOST"
+  WEB_HASH=$(web_login_hash "${WEB_AUTH_PATH:-$SCRIPT_DIR/web-auth.txt}")
 fi
 IMAGE_URL="$1"
 IMAGE_SHA256="$2"
@@ -359,6 +269,8 @@ mkdir -p "$MOUNT_DIR/home/pi/vcpi"
 tar -C "$REPO_DIR" --exclude='__pycache__' --exclude='*.egg-info' \
   --exclude='_vcpi_native*.so' -cf - \
   src patches docs rpi-build/README.md \
+  rpi-build/internal/{archives,web-access}.sh \
+  rpi-build/services/buhl-terminal.service \
   build_native.py pyproject.toml requirements.txt vcpi buhl vcpiadm README.md \
   LICENSE | tar -C "$MOUNT_DIR/home/pi/vcpi" -xf -
 if [ -e "$REPO_DIR/.git" ] && revision=$(git -C "$REPO_DIR" rev-parse --verify HEAD 2>/dev/null); then
@@ -390,12 +302,13 @@ if ! chroot "$MOUNT_DIR" /bin/true; then
   exit 1
 fi
 stage_cardinal
-stage_ttyd
+stage_ttyd "$CACHE_DIR" "$REFRESH_CACHE" "$MOUNT_DIR/root"
 if [[ -n $WEB_HOST ]]; then
   web_caddyfile "$WEB_HOST" "$WEB_HASH" | install -m 0600 /dev/stdin "$MOUNT_DIR/root/buhl.Caddyfile"
   unset WEB_HASH
 fi
 install -m 0644 "$SCRIPT_DIR/internal/provision-target.sh" "$MOUNT_DIR/root/provision-target.sh"
+install -m 0644 "$SCRIPT_DIR/internal/web-access.sh" "$MOUNT_DIR/root/web-access.sh"
 touch "$MOUNT_DIR/root/.vcpi-image-build"
 VCPI_IMAGE_BUILD=1 \
 VCPI_USERCONF="$USERCONF_LINE" \
@@ -403,7 +316,7 @@ CARDINAL_SHA256="$CARDINAL_SHA256" \
 PLUGDATA_URL="${PLUGDATA_URL:-}" \
 CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-2}" \
   chroot "$MOUNT_DIR" /bin/bash /root/provision-target.sh
-rm "$MOUNT_DIR/root/provision-target.sh" "$MOUNT_DIR/root/.vcpi-image-build"
+rm "$MOUNT_DIR/root/provision-target.sh" "$MOUNT_DIR/root/web-access.sh" "$MOUNT_DIR/root/.vcpi-image-build"
 restore_chroot
 
 install -m 0644 "$SCRIPT_DIR/services/payload.service" "$MOUNT_DIR/lib/systemd/system/payload.service"
@@ -414,14 +327,7 @@ install -m 0644 "$SCRIPT_DIR/services/journald-console.conf" "$MOUNT_DIR/etc/sys
 # No provisioning, time synchronization or network-online wait on first boot.
 systemctl --root="$MOUNT_DIR" enable payload.service buhl-terminal.service ssh.service wifi-unblock.service
 if [[ -n $WEB_HOST ]]; then
-  printf '[Service]\nEnvironment=VCPI_WEB_TERMINAL_URL=https://%s/terminal/\n' "$WEB_HOST" |
-    install -Dm0644 /dev/stdin "$MOUNT_DIR/etc/systemd/system/payload.service.d/terminal-https.conf"
-  # In HTTPS mode only Caddy can reach ttyd; leave no TCP bypass on loopback.
-  printf '[Service]\nGroup=caddy\nRuntimeDirectory=buhl-terminal\nRuntimeDirectoryMode=0750\nUMask=0007\nEnvironment=TTYD_INTERFACE=/run/buhl-terminal/ttyd.sock\n' |
-    install -Dm0644 /dev/stdin "$MOUNT_DIR/etc/systemd/system/buhl-terminal.service.d/https.conf"
-  # Caddy's admin API is disabled; configuration changes require a restart.
-  printf '[Service]\nExecReload=\n' |
-    install -Dm0644 /dev/stdin "$MOUNT_DIR/etc/systemd/system/caddy.service.d/buhl.conf"
+  web_systemd_overrides "$MOUNT_DIR" "$WEB_HOST"
   systemctl --root="$MOUNT_DIR" enable caddy.service
 fi
 systemctl --root="$MOUNT_DIR" disable NetworkManager-wait-online.service systemd-time-wait-sync.service
