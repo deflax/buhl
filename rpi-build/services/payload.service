@@ -1,5 +1,5 @@
 [Unit]
-Description=vcpi headless host
+Description=buhl headless host
 After=sound.target
 
 [Service]

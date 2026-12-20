@@ -200,15 +200,16 @@ def owl_face(size: tuple[int, int]) -> Image.Image:
     width = max(map(len, rows))
     cell = 5 * _SCALE
     left = (image.width - width * cell) // 2
-    top = 279 * _SCALE
-    draw = ImageDraw.Draw(image)
+    top = 24 * _SCALE
+    draw = ImageDraw.Draw(image, "RGBA")
     for row, line in enumerate(rows):
         y = top + row * cell
         for column, block in enumerate(line):
-            if block == "█":
+            if block in "█░":
                 x = left + column * cell
+                colour = logo_colour(column, row, width, len(rows))
                 draw.rectangle((x, y, x + cell - 1, y + cell - 1),
-                               fill=logo_colour(column, row, width, len(rows)))
+                               fill=(*colour, 255 if block == "█" else 85))
     return image.resize(size, Image.Resampling.LANCZOS)
 
 

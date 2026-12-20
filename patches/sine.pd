@@ -13,7 +13,7 @@
 #X obj 40 440 *~ 0.6;
 #X obj 40 480 dac~ 1 2;
 #X text 40 25 MIDI SINE - monophonic with newest-note priority;
-#X text 350 100 All MIDI channels - select routing in vcpi.;
+#X text 350 100 All MIDI channels - select routing in buhl.;
 #X text 350 140 Velocity controls amplitude / 5 ms fades.;
 #X text 350 180 Full-velocity peak 0.6 before host gain.;
 #X text 350 220 No GUI controls or external abstractions required.;

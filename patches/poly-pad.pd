@@ -600,7 +600,7 @@
 #X obj 40 530 dac~ 1 2;
 #X text 40 30 POLYPHONIC PAD - 8 voices with oldest-note stealing;
 #X text 40 60 Stereo detuned saws + sine body / soft low-pass / slow fade;
-#X text 40 90 All MIDI channels - route the desired channel in vcpi.;
+#X text 40 90 All MIDI channels - route the desired channel in buhl.;
 #X text 430 480 Knobs: cutoff Hz / attack ms / release ms.;
 #X text 430 510 Automation updates all eight voices.;
 #X text 40 590 Vanilla Pd sound - plugdata [param] exposes host controls.;

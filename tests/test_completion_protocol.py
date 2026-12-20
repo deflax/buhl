@@ -104,7 +104,7 @@ class CompletionProtocolTests(unittest.TestCase):
     def test_root_and_arguments_share_framed_stream_with_normal_commands(self):
         self.assertRegex("\n".join(self.banner), r"(?m)^Revision: \S")
         self.assertIn("License: AGPL-3.0 (see LICENSE); no warranty.", self.banner)
-        self.assertIn("Source: https://github.com/deflax/vcpi", self.banner)
+        self.assertIn("Source: https://github.com/deflax/buhl", self.banner)
         root = self._complete(Document(""))
         self.assertIn("seq ", [item.text for item in root])
         self.assertIn("status ", [item.text for item in self._complete(Document("sta"))])

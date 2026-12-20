@@ -325,6 +325,8 @@ class FlowTests(unittest.TestCase):
         self.track.source_type = "deck"
         self.track.path = "session:previous"
         self.track.plugin.path_to_plugin_file = self.track.path
+        self.track.plugin.info_type = "Deck"
+        self.track.plugin.manufacturer_name = "vcpi"
         self.track.deck = {
             "bank_path": "session:current",
             "track_id": "first", "requested_track_id": "second",
@@ -336,6 +338,7 @@ class FlowTests(unittest.TestCase):
         cli = HostCLI(self.host, stdout=output, owns_host=False)
         cli.onecmd("show 1")
         text = output.getvalue()
+        self.assertRegex(text, r"Vendor\s*\|\s*buhl")
         self.assertIn("Playlist locator", text)
         self.assertEqual(text.count("session:current"), 1)
         self.assertNotIn("session:previous", text)

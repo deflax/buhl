@@ -148,6 +148,7 @@ class SummaryTests(unittest.TestCase):
         with redirect_stdout(output):
             print_summary(report)
         text = output.getvalue()
+        self.assertEqual(text.splitlines()[0], "buhl benchmark: INVALID")
         self.assertIn(r"track 1 (Bass\nline) [worker\x1b]", text)
         self.assertIn(r"Track 1 Bass\nline:", text)
         self.assertIn(r"INVALID: failed\rnext", text)

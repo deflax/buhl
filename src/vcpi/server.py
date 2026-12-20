@@ -48,6 +48,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from vcpi._branding import DISPLAY_NAME
 from vcpi.host import VcpiCore
 from vcpi.commands.audio_setup import AUDIO_SETUP_REQUEST, audio_setup_request
 from vcpi.commands.cli import Confirmation, HostCLI
@@ -75,6 +76,7 @@ END_OF_RESPONSE = "\x00"
 CONFIRMATION_REQUEST = "\x04"
 MAX_CLIENTS = 16
 MAX_REQUEST_BYTES = 64 * 1024  # Includes the terminating newline.
+_SHUTDOWN_REPLY = f"  Shutting down {DISPLAY_NAME}...\n"
 
 
 logger = logging.getLogger(__name__)
@@ -271,7 +273,7 @@ class VcpiServer:
                     req = self._cmd_queue.get_nowait()
                 except queue.Empty:
                     break
-                req.result_box[:] = ["  Shutting down vcpi...\n", True]
+                req.result_box[:] = [_SHUTDOWN_REPLY, True]
                 req.result.set()
 
         self._close_listener()
@@ -306,7 +308,7 @@ class VcpiServer:
         box: list[str | bool | None] = [None, False]
         with self._shutdown_lock:
             if self._shutdown_done:
-                return "  Shutting down vcpi...\n", True
+                return _SHUTDOWN_REPLY, True
             self._cmd_queue.put(_CommandRequest(line, client_id, evt, box, reply_sent=reply_sent))
         _ = evt.wait()
         output, shutdown = box[0], box[1]

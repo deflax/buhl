@@ -474,6 +474,20 @@ class ShutdownLifecycleTests(unittest.TestCase):
         self.assertIsNone(engine.failure)
         self.assertEqual(engine._process.exitcode, 0)
 
+    def test_commands_during_shutdown_get_the_buhl_reply(self):
+        host = SimpleNamespace(shutdown=Mock())
+        with tempfile.TemporaryDirectory() as directory:
+            server = VcpiServer(host, Path(directory) / "vcpi.sock")
+            request = _CommandRequest("status", "client", threading.Event(), [None, False])
+            server._cmd_queue.put(request)
+
+            server.shutdown()
+
+            self.assertTrue(request.result.is_set())
+            self.assertEqual(request.result_box, ["  Shutting down buhl...\n", True])
+            reply = server._submit_command("status", "late client", threading.Event())
+            self.assertEqual(reply, ("  Shutting down buhl...\n", True))
+
     def test_client_gets_shutdown_reply_before_cleanup_and_socket_removal(self):
         entered, release, listening = (threading.Event() for _ in range(3))
         cleanup_threads = []

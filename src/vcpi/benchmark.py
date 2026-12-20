@@ -21,6 +21,7 @@ import time
 
 import psutil
 
+from vcpi._branding import DISPLAY_NAME
 from vcpi.models import MIXER_EQ_BANDS
 from vcpi.paths import DEFAULT_SOCK_PATH, connect_socket
 from vcpi.presentation.status import format_realtime
@@ -457,7 +458,7 @@ def run_benchmark(args) -> dict:
 
 
 def print_summary(report):
-    print("vcpi benchmark: " + ("VALID" if report["valid"] else "INVALID"))
+    print(f"{DISPLAY_NAME} benchmark: " + ("VALID" if report["valid"] else "INVALID"))
     aggregate = report["aggregate"]
     if aggregate is not None:
         cpu, audio = aggregate["cpu"], aggregate["audio"]

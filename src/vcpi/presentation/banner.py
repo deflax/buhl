@@ -36,8 +36,7 @@ def _build_startup_info(root: Path) -> tuple[str, str | None]:
         f"{DISPLAY_NAME} - Native VST3 host with Ableton Link tempo sync\n"
         f"Revision: {label}\n"
         "License: AGPL-3.0 (see LICENSE); no warranty.\n"
-        "Redistribution is permitted under the license.\n"
-        "Source: https://github.com/deflax/vcpi"
+        "Source: https://github.com/deflax/buhl"
     )
     return banner, revision[:7] if revision else None
 

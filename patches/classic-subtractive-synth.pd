@@ -92,7 +92,7 @@
 #X text 650 140 Velocity-sensitive envelope - no output~ or adsr files.;
 #X text 650 180 Attack 5 ms / decay 150 ms / sustain 65% / release 180 ms.;
 #X text 650 220 Default cutoff: 300 Hz + envelope * 2000 Hz.;
-#X text 650 260 All MIDI channels - select routing in vcpi.;
+#X text 650 260 All MIDI channels - select routing in buhl.;
 #X text 650 300 Standalone Pd: enable DSP and select a MIDI input.;
 #N canvas 160 160 900 430 controls 0;
 #X obj 40 40 loadbang;

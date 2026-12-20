@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from vcpi._branding import DISPLAY_NAME
+
 if TYPE_CHECKING:
     from vcpi.audio_state import PluginSnapshot
 
@@ -22,7 +24,7 @@ def plugin_metadata_rows(plugin: PluginSnapshot, *, include_path: bool = True) -
     # -- gather metadata -----------------------------------------------------
     name = _metadata_text(plugin.name, "Unknown")
     descriptive = _metadata_text(plugin.descriptive_name)
-    vendor = _metadata_text(plugin.manufacturer_name)
+    vendor = DISPLAY_NAME if plugin.info_type == "Deck" else _metadata_text(plugin.manufacturer_name)
     category = _metadata_text(plugin.category)
     version = _metadata_text(plugin.version)
     identifier = _metadata_text(plugin.identifier)

@@ -87,7 +87,7 @@ def _supervise_writer(command, options):
                 time.sleep(0.05)
     except OSError as error:
         code = 1
-        print(f"vcpi bootstrap: {error}", file=sys.stderr, flush=True)
+        print(f"Launcher setup: {error}", file=sys.stderr, flush=True)
     finally:
         os._exit(code if code >= 0 else 1)
 
@@ -136,11 +136,11 @@ def main():
         # especially during the native build. Spawned audio owners inherit this
         # search path and resolve vcpi._vcpi_native in the same package.
         sys.path.insert(0, str(root / "src"))
+        launcher = "buhl" if sys.argv[1] == "cli" else "vcpi"
         if not _matches_checkout(root):
-            sys.exit(f"Cannot launch vcpi from {root / 'src'}")
+            sys.exit(f"Cannot launch {launcher} from {root / 'src'}")
         # The CLI releases the lease after importing its client. A manual
         # server must exclude deployment until it gives up the server lock.
-        launcher = "buhl" if sys.argv[1] == "cli" else "vcpi"
         with lease as lock:
             runpy.run_module("vcpi", run_name="__main__", alter_sys=True,
                              init_globals={"_vcpi_deployment_lock": lock, "_vcpi_launcher": launcher})
