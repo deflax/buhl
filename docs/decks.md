@@ -202,7 +202,7 @@ wrapping and takes a fresh loop start at the next shared downbeat.
 The daemon logs at INFO when a deck wraps to the start of the song or back to
 the start of an armed loop. Fast repeats between updates are counted together.
 For a pitch wobble at the seam, run `debug on` in the client and look for
-`[track N] deck-loop-wrap` in the **vcpid terminal**. The trace shows the
+`[track N] deck-loop-wrap` in the **daemon terminal**. The trace shows the
 shared and source beats, phase error, and speed at the seam. `wait_frames`
 counts output frames spent waiting for the loop-start buffer. The `after_*`
 fields summarize the first 350 ms after the wrap: buffer waits, peak signed
@@ -353,7 +353,7 @@ read cached state without waiting for analysis or reading files. Empty `error`
 or `sync_error` fields are normal when no error is present.
 
 Queen Mary DSP analyzes the entire selected file off the render thread, using
-complex-domain spectral onset detection and tempo tracking. vcpi fits a constant
+complex-domain spectral onset detection and tempo tracking. buhl fits a constant
 tempo and phase from supported stable beat regions; the old energy-envelope
 detectors are no longer used. Analysis normalizes its private input to 22.05 kHz
 with a 512-frame FFT and 256-frame hop; this never resamples or filters the
@@ -420,11 +420,11 @@ leaves playback manual.
 To diagnose a rejected grid, enable `debug on`, then run
 `track 1 deck reanalyze` (replace `1` with the mixer track). Reanalysis bypasses
 the selected song's cache and pauses it at its current position. Each fresh
-analysis emits a `beat-analysis` summary to the **vcpid terminal**, prefixed
+analysis emits a `beat-analysis` summary to the **daemon terminal**, prefixed
 with its worker (for example `[track 1]`); it is not printed in the client.
 Use `LOG_LEVEL=DEBUG ./vcpid` to include initial-load analysis. Cached loads
 do not rerun analysis or emit a summary. Output follows the existing native
-debug routing, so `debug off` discards it; vcpi does not create a log file.
+debug routing, so `debug off` discards it; buhl does not create a log file.
 When running under systemd, inspect the service's journal.
 
 The summary includes the source path, `reason`, tracker-window counts,

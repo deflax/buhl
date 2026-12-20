@@ -294,7 +294,7 @@ and inspect controller connections, clock and global bindings.
 The same controller maps are available in [F3 → Hardware Controllers](startup.md#hardware-controllers).
 
 Controller views describe **configured expectations**, not mappings read from the
-hardware. The physical controller template must match vcpi's map; vcpi does not
+hardware. The physical controller template must match buhl's map; buhl does not
 verify or upload it. MIDI Mix uses a fixed CC/note map and accepts all channels;
 BeatStep uses its configured application profile.
 

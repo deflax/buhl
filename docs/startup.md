@@ -4,6 +4,8 @@
 
 ## Startup Modes
 
+The product is named buhl; the launchers and Python module still use `vcpi`.
+
 | Command | What it does |
 |---|---|
 | `./vcpid` | Starts headless server mode; creates `.venv` and synchronizes dependencies |
@@ -187,7 +189,7 @@ Use **Ctrl+R** after plugging in hardware to see the current port choices.
 
 The view shows active and saved connections. Tab to the binding list to inspect
 a control's MIDI message, current target, cached value, and why it may be
-inactive. The binding map reflects what vcpi expects; editing a port doesn't
+inactive. The binding map reflects what buhl expects; editing a port doesn't
 change the controller's mapping. Press **Esc** or **Ctrl+T** to return to
 generic MIDI routing.
 
@@ -283,7 +285,7 @@ The previous loop keeps playing until the new take is ready.
 
 ## Web display
 
-Open `http://<vcpi-host-ip>:8420` from a phone, tablet, or computer on the same
+Open `http://<host-ip>:8420` from a phone, tablet, or computer on the same
 network. The daemon starts this read-only display automatically, even without
 a USB screen. It shows the same dashboard page and follows the same `screen`
 commands and controller activity. The vector display switches automatically to
@@ -345,7 +347,7 @@ need to delete downloaded dependencies.
 ## Command history
 
 The interactive client saves commands to `~/.config/vcpi/history` as you enter
-them. History survives client disconnects and `vcpid` restarts and is shared by
+them. History survives client disconnects and daemon restarts and is shared by
 clients running as the same user. Use **Up/Down** to browse previous commands or
 **Ctrl-R** to search them. Piped/non-interactive commands are not saved.
 
@@ -372,7 +374,7 @@ These flags apply when starting the host server (`python -m vcpi serve`).
 | `--autosave-interval <seconds>` | `60` | Periodic session save interval; `0` disables periodic saves |
 | `--no-restore` | off | Skip restoring the automatic session at startup |
 
-When running `serve`, vcpi reopens saved master, cue and direct outputs by endpoint and
+When running `serve`, buhl reopens saved master, cue and direct outputs by endpoint and
 channel pair. An explicit `--output` overrides only the master, without opening
 the saved master first. Without a saved or explicit route, audio stays stopped;
 use `audio output` and `set master .out <endpoint> <left> <right>`.
@@ -504,7 +506,7 @@ are shown in dB.
 The daemon turns off the display on clean shutdown. A missing screen is skipped
 quietly, and an inaccessible screen does not block startup. If a previous
 program left the screen garbled, unplug it and plug it back in before starting
-vcpi.
+buhl.
 
 ## Server and client socket flags
 
@@ -516,8 +518,8 @@ vcpi.
 For a custom socket, pass the same path to both launchers:
 
 ```bash
-./vcpid --socket /tmp/my-vcpi.sock
-./vcpi --socket /tmp/my-vcpi.sock
+./vcpid --socket /tmp/my-buhl.sock
+./vcpi --socket /tmp/my-buhl.sock
 ```
 
 The daemon replaces a stale socket only. It refuses to overwrite a regular
@@ -558,11 +560,11 @@ Song selection logs include the committed playlist index and song title.
 Raw native/plugin stdout and stderr (including ALSA/JACK probing and plugin
 print statements) are discarded unless DEBUG is enabled. With `debug on`, they
 stream to the daemon terminal with `[daemon]`, `[audio]`, or `[track N]` prefixes.
-There are no vcpi per-process log files or replay buffers. `debug off` stops
-streaming and discards subsequent raw output; structured vcpi activity messages,
+There are no per-process log files or replay buffers. `debug off` stops
+streaming and discards subsequent raw output; structured activity messages,
 warnings, and errors continue to appear. Long or unterminated lines may be split into bounded
 prefixed fragments. Existing service-journal retention is managed by systemd,
-not by vcpi.
+not by buhl.
 
 To see runtime startup diagnostics, use `LOG_LEVEL=DEBUG ./vcpid` before the
 daemon starts. The launcher's native CMake configure and build output always

@@ -89,7 +89,7 @@ the [controller views](cli.md#visualization-commands). Run
 
 The dedicated controller is automatically discovered after startup when exactly
 one matching input is present. `--beatstep-input` or `midi beatstep <port>`
-selects a specific input. If the startup input is unavailable, vcpi waits for
+selects a specific input. If the startup input is unavailable, buhl waits for
 the exact name, even across session saves and restarts. After a successful
 connection, it can follow a unique ALSA client number change on replug.
 `midi beatstep stop` releases held notes/nudges and disables reconnection
@@ -111,7 +111,7 @@ rewriting occurs. Other hardware templates may send different messages.
 
 SEQ1, SEQ2, and DRUM keep [Arturia's default channels](https://support.arturia.com/hc/en-us/article_attachments/4428077505938/QuickStart_Using-your-Beatstep-Pro-with-Ableton.pdf#page=3).
 The [Arturia manual (§2.2)](https://dl.arturia.net/products/beatstep-pro/manual/beatstep-pro_Manual_2_0_EN.pdf#page=23)
-defaults CONTROL's USER channel to 1, which overlaps SEQ1. For vcpi, enter
+defaults CONTROL's USER channel to 1, which overlaps SEQ1. For buhl, enter
 CONTROL mode, hold CHAN, and press step 16 to set USER to channel 16.
 
 If your template differs, use MIDI Control Center to match these assignments.
@@ -161,7 +161,7 @@ Non-deck banks contain thirteen exposed **source-plugin** controls, assigned in
 order to rotaries 3–7 and 9–16; they do not target inserts. Both mappings skip
 settings, MIDI helpers, unused slots and plugdata's global `volume`. Unsupported
 controls retain their ordinals rather than shifting later controls into their
-slots. Numeric controls without a finite, ordered range remain inactive; vcpi
+slots. Numeric controls without a finite, ordered range remain inactive; buhl
 does not invent bounds or send NaN values. Bank selection is remembered per
 track generation, resets for a replacement source, and clamps to available banks
 when control metadata changes.
@@ -228,7 +228,7 @@ connection, expected profile and mappings. `show midi beatstep` shows only the
 BeatStep Pro group, including fixed note routes and mappings for the current focus:
 unassigned, unsupported, empty and disconnected slots, ranges, modes and
 unavailable reasons. Hardware sequencers retain their fixed routing,
-independently of focus and generic `.midi_in` routes, and do not control vcpi
+independently of focus and generic `.midi_in` routes, and do not control buhl
 sequence banks.
 
 Use the BeatStep Pro's INT sync mode to supply its own clock. Received MIDI
@@ -243,7 +243,7 @@ focused deck's CONTROL play/pause pad or `set <track> play true|false`.
 
 Set the K2 to MIDI channel **15** and **All Controls** latching (option 5 in
 the [Xone:K2 User Guide](https://www.allen-heath.com/content/uploads/2023/06/XoneK2_UG_AP8509_3.pdf)).
-Select the **red** layer. Amber and green do not control vcpi.
+Select the **red** layer. Amber and green do not control buhl.
 
 Run `midi xonek2 input <input-name>` for controls and `midi xonek2 leds <output-name>`
 for LEDs, using names from the corresponding direction. Do not open the same K2
@@ -455,13 +455,13 @@ sets location in sixteenth-note units. `clock align` supplies a manual
 downbeat when no position message is available. MMC Play/Deferred Play resumes
 without claiming a known downbeat; MMC Stop/Pause stops the shared transport.
 
-Once BeatStep clock is locked, vcpi smooths the tempo estimate and filters
+Once BeatStep clock is locked, buhl smooths the tempo estimate and filters
 short-term MIDI tick arrival jitter before it reaches decks and sequencers.
 Sustained tempo changes still pass through; MIDI Start and Song Position
 Pointer still apply immediately.
 
 Link is a collaborative tempo/phase session, not a hardware master/slave bus.
-With Link selected, vcpi follows peer phase and shared transport changes. With
-BeatStep Pro selected and Link enabled, vcpi publishes received tempo, phase and
+With Link selected, buhl follows peer phase and shared transport changes. With
+BeatStep Pro selected and Link enabled, buhl publishes received tempo, phase and
 transport to Link. Setting BPM with `clock` changes the timeline, but an external
 authority may replace that tempo; select `internal` for independent tempo control.

@@ -1,7 +1,7 @@
 # Raspberry Pi Image Build Tools
 
 Builds a fully provisioned **64-bit Raspberry Pi OS (Bookworm or newer)** image
-that auto-starts vcpi. Internet is required on the build machine, not on the Pi
+that auto-starts buhl. Internet is required on the build machine, not on the Pi
 at first boot or during normal use. SSH and Ableton Link use the local network.
 
 ## Files
@@ -224,12 +224,12 @@ from the historical realtime checks below.
 
 ## Selective Realtime Scheduling
 
-On Linux, vcpi attempts `SCHED_FIFO` priority **20** on the native output
+On Linux, buhl attempts `SCHED_FIFO` priority **20** on the native output
 callback thread and priority **10** on each native track DSP thread. Python and
 process-control threads keep normal `SCHED_OTHER` scheduling. The Pi unit runs
 as `pi` and sets only `LimitRTPRIO=20`: this finite permission allowance is
 inherited by its child processes; it does not promote the whole daemon or its
-children. It does not set `CPUSchedulingPolicy`, run vcpi as root, or add
+children. It does not set `CPUSchedulingPolicy`, run buhl as root, or add
 `CAP_SYS_NICE`.
 
 Use `status` or `show audio` to inspect output and track realtime state,
@@ -248,7 +248,7 @@ These FIFO priorities and systemd permissions are Linux-specific. On macOS,
 native track threads instead request Mach `THREAD_TIME_CONSTRAINT_POLICY` at
 startup; `configured` records acceptance of that request, not continued live
 policy (the kernel can later demote the thread). Output callback scheduling is
-left to CoreAudio and reported as `backend-managed`; vcpi does not change it.
+left to CoreAudio and reported as `backend-managed`; buhl does not change it.
 
 Scheduling does not change the buffer size, existing one-block track handoff
 latency, or track polling/wakeup mechanism, and does not guarantee dropout-free
@@ -284,8 +284,8 @@ sudo install -m 0755 ~/vcpiadm /usr/local/bin/vcpiadm
 ```bash
 # On the Pi (replace <tag-or-commit> with a tag name or full commit SHA):
 vcpiadm <tag-or-commit>
-# To use a different Git remote:
-vcpiadm --repo https://github.com/<owner>/vcpi.git <tag-or-commit>
+# To use a different Git remote (replace <git-remote-url> with its URL):
+vcpiadm --repo "<git-remote-url>" <tag-or-commit>
 # Return to the previously running revision:
 vcpiadm --rollback
 ```
@@ -367,7 +367,7 @@ conflict is reported rather than silently overwriting one. Installations
 already managed by an older updater keep their current checkout path and
 build cache; the new rollback history starts with that checkout.
 
-The updater replaces vcpi application code, not Raspberry Pi OS, system
+The updater replaces buhl application code, not Raspberry Pi OS, system
 services, or system-installed plugins. Rebuild and flash a new image if you
 need changes to those parts of the deployment.
 
@@ -378,7 +378,7 @@ need changes to those parts of the deployment.
 systemctl status payload.service --no-pager
 sudo journalctl -b -u payload.service --no-pager
 
-# follow vcpi service logs live
+# follow buhl daemon logs live
 journalctl -u payload -f
 ```
 
@@ -386,7 +386,7 @@ On a connected display, service logs are also mirrored to the root console
 on `tty1` during startup.
 
 If SSH accepts the password but immediately prints `This account is currently
-not available`, check the login shell for `pi`. Older vcpi images could leave an
+not available`, check the login shell for `pi`. Older images could leave an
 existing `pi` account with a disabled shell. Rebuild with the current builder,
 or run `sudo usermod --shell /bin/bash pi` from another admin login. If no login
 works, power the Pi off, mount the card's Linux root partition on another Linux

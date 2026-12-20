@@ -30,7 +30,7 @@ operations. Python API entry points constructing `VcpiCore` must use the usual
 
 Use the selector printed by `audio input` or `audio output`. Quote names with spaces. The list
 includes the backend and channel capacity. Use `backend::name` to distinguish
-matching names across backends. If a selector is ambiguous, vcpi does not guess.
+matching names across backends. If a selector is ambiguous, buhl does not guess.
 Discovery refreshes these lists without stopping playback.
 
 Channel numbers start at **1 on each endpoint**, and their order determines left
@@ -247,7 +247,7 @@ buffers provide more scheduling headroom at the cost of note-to-sound latency.
 ### Audio benchmarking
 
 Start the daemon, load your usual session, start audio, and run the benchmark
-from a second terminal using the Python environment where vcpi is installed:
+from a second terminal using the Python environment where `vcpi` is installed:
 
 ```bash
 python -m vcpi.benchmark --output baseline.json
@@ -257,7 +257,7 @@ The defaults allow 30 seconds of warmup, then measure for 300 seconds with
 one-second CPU sampling intervals. For a shorter run or a non-default socket:
 
 ```bash
-python -m vcpi.benchmark --socket /tmp/my-vcpi.sock \
+python -m vcpi.benchmark --socket /tmp/my-buhl.sock \
   --warmup 5 --duration 60 --interval 1 --output baseline.json
 ```
 
@@ -357,7 +357,7 @@ Polling reproduces the idle-wait approach on the current engine, not the entire
 historical implementation. It is a diagnostic comparison, not an assumed CPU
 or latency improvement.
 
-Use `shutdown` in the vcpi CLI before changing modes, then start the first run:
+Use `shutdown` in the buhl CLI before changing modes, then start the first run:
 
 ```bash
 VCPI_TRACK_WAKEUP=notify VCPI_MACOS_TRACK_REALTIME=1 ./vcpid
@@ -459,7 +459,7 @@ this policy `THREAD_TIME_CONSTRAINT`, not FIFO: it has no numeric FIFO priority.
 The period and constraint are one audio block (`buffer_size / sample_rate`),
 with a nominal computation budget of half that period and preemption enabled.
 The output callback remains **CoreAudio-managed**;
-vcpi does not change its scheduling policy. Python and process-control threads
+buhl does not change its scheduling policy. Python and process-control threads
 are not promoted.
 
 For a controlled macOS comparison, set `VCPI_MACOS_TRACK_REALTIME=0` before
@@ -487,8 +487,8 @@ the thread, so this state does not establish continued realtime scheduling.
 | `pending` | Scheduling setup has not completed; on Linux output, the first callback has not attempted promotion yet. |
 | `active` | Linux: the live thread has `SCHED_FIFO` at exactly the requested priority. |
 | `configured` | macOS track: Mach accepted the time-constraint request at startup; continued live policy is not monitored. |
-| `disabled` | macOS track: promotion was explicitly skipped; vcpi leaves OS scheduling unchanged. |
-| `backend-managed` | macOS output: the stream is started and scheduling is managed by CoreAudio, not changed or verified by vcpi. |
+| `disabled` | macOS track: promotion was explicitly skipped; buhl leaves OS scheduling unchanged. |
+| `backend-managed` | macOS output: the stream is started and scheduling is managed by CoreAudio, not changed or verified by buhl. |
 | `denied` | The initial scheduling request failed. Linux reports actual policy/priority and errno; macOS reports the Mach error code and message. Rendering continues. |
 | `degraded` | Linux: promotion succeeded initially, but the live policy/priority no longer matches the request. |
 | `unavailable` | Scheduling information for the live thread is unavailable. |

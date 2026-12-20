@@ -6,8 +6,8 @@ audio engine, Python control plane, and Ableton
 Link tempo sync for hardware-centric live setups (for example Arturia BeatStep
 Pro + Akai MIDI Mix).
 
-The repository, Python package, and native engine keep the `vcpi` name.
-Start buhl with `./vcpid` and connect with `./vcpi`.
+Start buhl with `./vcpid` and connect with `./vcpi`. The launchers, Python
+package, and native module still use their `vcpi`-based names.
 
 ## Setup
 
@@ -93,7 +93,7 @@ the fetched sources; `aalink` retains its GPL-3.0 license. Separately installed
 VST3 plugins retain their respective licenses. Both the AGPLv3 project license
 and the GPLv3 text for dependencies are retained in [LICENSE](LICENSE).
 
-If you modify vcpi and let users interact with it remotely over a network,
+If you modify buhl and let users interact with it remotely over a network,
 AGPLv3 requires offering those users the corresponding source for the version
 you run, including your modifications. An upstream source link alone does not
 cover unpublished local changes.

@@ -1,10 +1,10 @@
-# vcpi Agent Guide
+# buhl Agent Guide
 
 Read this file first in new sessions. It is a durable map of the repo, not a full spec.
 
 ## Overview
 
-`vcpi` has a Python control plane and C++ audio engine with Ableton Link tempo sync for hardware-centric live setups. Start the daemon with `./vcpid` (or `python -m vcpi serve`) and connect with `./vcpi` (or `python -m vcpi cli`). Direct Python startup requires an editable package installation.
+buhl has a Python control plane and C++ audio engine with Ableton Link tempo sync for hardware-centric live setups. The launchers and Python package still use `vcpi`: start the daemon with `./vcpid` (or `python -m vcpi serve`) and connect with `./vcpi` (or `python -m vcpi cli`). Direct Python startup requires an editable package installation.
 
 ## Source of truth
 

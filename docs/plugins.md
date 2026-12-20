@@ -111,9 +111,9 @@ Pure Data or plugdata and keep those settings matched across the eight voices.
 The pad's output is 6 dB louder than the original example while retaining
 headroom for chords. Reload it with `track 1 pd poly-pad` after updating
 the file; a running instance or saved session can still contain the older patch.
-In standalone Pure Data, enable DSP and configure a MIDI input; vcpi handles
+In standalone Pure Data, enable DSP and configure a MIDI input; buhl handles
 audio processing when hosted in plugdata. The patch itself accepts all MIDI
-channels, so use vcpi's routing to select which channel reaches the track.
+channels, so use buhl's routing to select which channel reaches the track.
 
 ### Colundi
 
@@ -133,7 +133,7 @@ and MIDI note 78 is 440 Hz. The steps are uneven and do not repeat by octave.
 | Bass | 21 | 96–127 | A deep, gated bass with octave body and a short pluck |
 
 Select a preset with the radio control in Pure Data or plugdata, or send
-MIDI CC 20 or 21 from a controller on the routed channel when using vcpi.
+MIDI CC 20 or 21 from a controller on the routed channel when using buhl.
 A preset change affects only new notes. Bell, Wood, Glass, and Skin ring
 out after note-off. All presets pick their partials from the same absolute
 Colundi pitches.
@@ -215,7 +215,7 @@ Restoring an older session can bring back its embedded, pre-automation patch.
 Both monophonic patches accept note-on/note-off on all MIDI channels and replace
 the current note when a newer note arrives. Releasing a stolen older note does
 not stop the newer one. Use `set <track> .midi_in <channel>` for external MIDI routing,
-or `seq link <bank> <track>` for vcpi's internal sequencer. Reload a patch after
+or `seq link <bank> <track>` for buhl's internal sequencer. Reload a patch after
 updating its file; previously saved sessions retain their embedded old version.
 
 ## Plugin Commands
@@ -348,7 +348,7 @@ slot fails before any engine mutation. MIDI CC input, raw cached parameters, and
 chunks are unchanged. Controller mappings select from the controls group, skipping
 settings, MIDI parameters, and unused slots. Exclusions beyond those groups belong
 to each controller profile, not the shared parameter inventory.
-The MIDI Mix profile skips plugdata's global `volume`: its fader controls vcpi's
+The MIDI Mix profile skips plugdata's global `volume`: its fader controls buhl's
 track gain. The separate plugdata volume remains accessible through `get`/`set`.
 The focused BeatStep Pro profile also skips plugdata's global `volume` when
 mapping source-plugin and insert-effect controls; rotary 1 controls track gain
