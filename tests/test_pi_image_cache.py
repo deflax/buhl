@@ -284,5 +284,33 @@ class PiWifiTests(unittest.TestCase):
                     self.assertEqual(profile["wifi"].getboolean("hidden", fallback=False), hidden)
 
 
+@unittest.skipUnless(shutil.which("bash"), "requires bash")
+class PiWebLoginTests(unittest.TestCase):
+    def test_htpasswd_stdout_and_file_formats_allow_only_one_login(self):
+        helper = BUILDER.parent / "internal/web-access.sh"
+        bcrypt = "$2y$12$" + "A" * 53
+        record = f"pi:{bcrypt}"
+        with tempfile.TemporaryDirectory() as directory:
+            login = Path(directory) / "web-auth.txt"
+            for content, accepted in (
+                (record + "\n", True),
+                (record + "\n\n", True),  # htpasswd -n adds a blank line.
+                (record + f"\nother:{bcrypt}\n", False),
+                ("", False),
+            ):
+                with self.subTest(accepted=accepted, lines=len(content.splitlines())):
+                    login.write_text(content)
+                    result = subprocess.run(
+                        ("bash", "-c", 'source "$1"; web_login_hash "$2"', "bash", helper, login),
+                        capture_output=True, text=True, timeout=5,
+                    )
+                    if accepted:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(result.stdout.strip(), bcrypt)
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(result.stdout, "")
+
+
 if __name__ == "__main__":
     unittest.main()

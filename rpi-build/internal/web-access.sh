@@ -15,8 +15,9 @@ web_validate_host() {
 web_login_hash() {
   local file=$1 bcrypt='^pi:\$2[aby]\$1[0-4]\$[./a-zA-Z0-9]{53}$'
   local -a lines
+  # htpasswd -n prints an extra newline after the login record.
   if ! [[ -f $file ]] || ! mapfile -t lines < "$file" ||
-     [[ ${#lines[@]} != 1 || ! ${lines[0]} =~ $bcrypt ]]; then
+     [[ ! ${lines[0]:-} =~ $bcrypt || ${#lines[@]} -gt 2 || -n ${lines[1]:-} ]]; then
     echo "ERROR: WEB_AUTH_PATH must contain one pi bcrypt login (use htpasswd -nBC 12 pi)" >&2
     return 1
   fi

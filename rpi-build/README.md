@@ -125,15 +125,16 @@ mismatch leaves the previous cache entry intact.
 ### Browser terminal without SSH
 
 For direct access from your phone or computer on the same Wi-Fi, build the
-image with `WEB_HOST` set to the Pi's reserved LAN IP or a local hostname
-your devices already resolve. No public domain is needed. On Debian/Ubuntu,
-install `apache2-utils` for `htpasswd`. Pick a strong browser password
+image with `WEB_HOST` set to a local hostname your devices can resolve,
+such as `buhl.local`. A hostname keeps the URL valid when DHCP changes the
+Pi's address. No public domain is needed. On Debian/Ubuntu, install
+`apache2-utils` for `htpasswd`. Pick a strong browser password
 separate from the Pi's SSH password:
 
 ```bash
 (umask 077; htpasswd -nBC 12 pi > rpi-build/web-auth.txt)
-# Replace 192.168.1.50 with this Pi's reserved address.
-sudo WEB_HOST=192.168.1.50 ./rpi-build/prepare-image.sh "$IMAGE_URL" "$IMAGE_SHA256"
+# Replace buhl.local with this Pi's actual local hostname.
+sudo WEB_HOST=buhl.local ./rpi-build/prepare-image.sh "$IMAGE_URL" "$IMAGE_SHA256"
 ```
 
 Set `WEB_AUTH_PATH` if the bcrypt login file lives elsewhere. Without
@@ -146,7 +147,7 @@ also enable full trust in **Settings → General → About → Certificate Trust
 Settings**. Don't bypass certificate warnings or download this root from an
 unverified network source.
 
-Boot the Pi and open `https://192.168.1.50/` (use the exact `WEB_HOST` you
+Boot the Pi and open `https://buhl.local/` (use the exact `WEB_HOST` you
 built with). Sign in as `pi` with the browser password, then choose
 **Open terminal** and type at the `buhl>` prompt. You can also follow
 **Open terminal** from the read-only dashboard at `http://PI_IP:8420/`; it
