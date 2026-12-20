@@ -409,7 +409,8 @@ instead. The server lock is released when the process exits, even after a crash.
 On macOS and Linux, the daemon automatically shows a neon owl in a moonlit
 forest when it finds a Turing/TURZX 3.5-inch Rev A screen (`1a86:5722`,
 `USB35INCHIPSV2`). The spirals in its eyes drift apart, then snap into sync.
-The shadowed buhl block wordmark sits above the owl, matching the terminal banner.
+The shadowed buhl block wordmark sits above the owl with the tagline
+“Bass Under Hazy Lights.”
 The splash and dashboard are rotated 180° from standard landscape. If the screen
 is absent or disconnects, the daemon looks for it once a second and redraws
 the dashboard when it returns. No flag or separate driver setup is needed.

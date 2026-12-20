@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from math import cos, sin, tau
 from random import Random
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 from vcpi.presentation.logo import LOGO, PIMPERNEL_ORANGE, logo_colour
 
@@ -244,6 +244,9 @@ def owl_face(size: tuple[int, int]) -> Image.Image:
                     draw.rectangle((x, y, x + cell - 1, y + cell - 1), fill=colour)
                 else:
                     image.paste(colour, (x, y), shade)
+    draw.text((image.width // 2, top + len(rows) * cell + 15 * _SCALE),
+              "Bass Under Hazy Lights", font=ImageFont.load_default(15 * _SCALE),
+              anchor="mm", fill="#f4e3ff", stroke_width=_SCALE, stroke_fill=_INK)
     return image.resize(size, Image.Resampling.LANCZOS)
 
 
