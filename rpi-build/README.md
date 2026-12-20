@@ -177,7 +177,7 @@ There is no wait for Internet connectivity or time synchronization. Wi-Fi and SS
 are enabled for local access. The builder does not configure a firewall.
 
 Connect with `ssh pi@<pi-ip>`. If you copied `userconf.txt.dist` to `userconf.txt`
-without changing it, the password is `vcpi`. If you set a custom password at
+without changing it, the password is `buhl`. If you set a custom password at
 build time, use that instead. If you used the template password, change it
 with `passwd` after your first login.
 
