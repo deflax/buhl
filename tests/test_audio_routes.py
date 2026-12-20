@@ -1,5 +1,6 @@
 """Endpoint identity resolution must never substitute another device."""
 
+import io
 import json
 import threading
 import unittest
@@ -8,6 +9,7 @@ from unittest.mock import Mock, patch
 
 from vcpi.audio.routes import AudioRoute, directional_catalog, resolve_input, resolve_output
 from vcpi.commands.audio_setup import audio_setup_request
+from vcpi.commands.cli import HostCLI
 from vcpi.host import VcpiCore
 from vcpi.models import InstrumentTrack, NUM_TRACKS
 
@@ -305,9 +307,13 @@ class RouteReplacementTests(unittest.TestCase):
             outputs.set_output(0, 'USB', (4, 3))
             self.assertEqual(self.delays, {-2: 5})
             worker.close.assert_not_called()
+            with patch('vcpi.audio.cue._probe_devices', return_value=[self.engine.audio_devices[0]]):
+                self.assertEqual({row['selector'] for row in outputs.devices('output', refresh=True)},
+                                 {'USB', 'DAC'})
 
             worker.error = 'device disconnected'
             self.engine.audio_devices = [endpoint('USB', 'ALSA', 5)]
+            self.assertEqual([row['selector'] for row in outputs.devices('output')], ['USB'])
             self.engine.request.reset_mock()
             with patch('vcpi.audio.cue._probe_devices', return_value=self.engine.audio_devices):
                 outputs.retry_pending()
@@ -363,6 +369,45 @@ class RouteReplacementTests(unittest.TestCase):
                                          for request in self.engine.request.call_args_list])
         outputs.set_input(0, None)
         self.assertIsNone(outputs.loop_capture_path(0))
+
+    def test_cli_and_picker_keep_live_duplex_endpoint_when_scans_miss_it(self):
+        outputs = self.host.outputs
+        self.engine.audio_devices[0]["max_input_channels"] = 12
+        self.engine.buffer_size = 64
+        self.engine.tracks[0] = InstrumentTrack("Loop", "", SimpleNamespace(input_channels=0), source_type="loop")
+        outputs.set_input(0, "USB", (9, 10))
+        capture = json.dumps({"direction": "input", "target": 1})
+        master = json.dumps({"direction": "output", "target": "master"})
+        stdout = io.StringIO()
+        cli = HostCLI(self.host, stdout=stdout, owns_host=False)
+        output_only = dict(self.engine.audio_devices[0], max_input_channels=0)
+        discovered = dict(endpoint("USB", "JACK", 7), max_input_channels=0)
+        self.engine.request.reset_mock()
+
+        with patch("vcpi.audio.cue._probe_devices", side_effect=[
+                [output_only], [discovered], [discovered], [discovered]]):
+            cli.onecmd("audio input")
+            cli.onecmd("audio output")
+            self.assertIn("USB (ALSA; input channels 1–12)", stdout.getvalue())
+            self.assertIn("ALSA::USB (ALSA; output channels 1–4)", stdout.getvalue())
+            self.assertIn("JACK::USB (JACK; output channels 1–4)", stdout.getvalue())
+            self.assertNotIn("DAC", stdout.getvalue())
+            self.assertEqual(audio_setup_request(self.host, capture)["devices"], [
+                {"name": "USB", "hostapi_name": "ALSA", "selector": "USB", "channels": 12},
+            ])
+            self.assertEqual({row["selector"]: row["channels"]
+                              for row in audio_setup_request(self.host, master)["devices"]},
+                             {"ALSA::USB": 4, "JACK::USB": 4})
+        self.engine.request.assert_not_called()
+
+        # Apply through the same cached catalog, including unused channels.
+        reply = audio_setup_request(self.host, json.dumps({
+            "direction": "input", "target": 1, "selector": "USB", "channels": [11, 12],
+        }))
+        self.assertEqual(reply["route"]["channels"], [11, 12])
+        outputs.pause()
+        self.assertEqual(outputs.devices("input"), [])
+        self.assertEqual([row["selector"] for row in outputs.devices("output")], ["USB"])
 
     def test_setup_lists_only_loaded_outputs_and_eligible_inputs(self):
         plugin = SimpleNamespace(input_channels=2)

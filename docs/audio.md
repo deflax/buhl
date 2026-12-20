@@ -32,6 +32,8 @@ Use the selector printed by `audio input` or `audio output`. Quote names with sp
 includes the backend and channel capacity. Use `backend::name` to distinguish
 matching names across backends. If a selector is ambiguous, buhl does not guess.
 Discovery refreshes these lists without stopping playback.
+If a scan misses an endpoint buhl already has open, the CLI and Audio Setup picker
+still list it with its last known channel capacity.
 
 Channel numbers start at **1 on each endpoint**, and their order determines left
 and right. An interface with four output channels can carry both routes:

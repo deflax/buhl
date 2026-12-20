@@ -231,6 +231,21 @@ class HeadphoneCueTests(unittest.TestCase):
         host._stop_deck_clock()
         return host
 
+    def test_hotplugged_cue_stays_selectable_only_while_open(self):
+        outputs = self.host.outputs
+        master = self.engine.audio_devices[0]
+        headphones = endpoint(10, "New headphones")
+        with patch.object(cue, "_probe_devices", return_value=[master, headphones]):
+            self.command("audio output")
+        outputs.start_cue("New headphones")
+
+        with patch.object(cue, "_probe_devices", return_value=[master]):
+            self.assertIn("'New headphones' (ALSA; output channels 1–4)", self.command("audio output"))
+        outputs.start_cue("New headphones", (3, 4))
+        self.assertEqual(outputs.cue.snapshot().route.channels, (3, 4))
+        outputs.stop_cue()
+        self.assertEqual([row["selector"] for row in outputs.devices("output")], ["Pi DAC"])
+
     def test_start_follows_shared_focus_until_disarm_and_reopen(self):
         self.host.track_focus.select(3)
         self.command('set cue .out "Xone K2" 1 2')

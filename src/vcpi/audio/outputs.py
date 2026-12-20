@@ -74,6 +74,7 @@ class OutputRouting:
         self._output_delays = {}
         self._rejected_pair = None
         self._audio_catalog = None
+        self._retained_audio_catalog = {}
         self._audio_probe_lock = threading.Lock()
         self._outputs_paused = False
         self._audio_recovery_stop = threading.Event()
@@ -316,16 +317,58 @@ class OutputRouting:
         return (self.master_route.name
                 if self.route_is_active(self.master_route, running=self.engine.running) else None)
 
+    def _open_endpoint_keys(self):
+        primary = self._primary[0] if self._primary is not None else None
+        keys = {key for key, sink in self._secondary.items() if sink.error is None}
+        if primary is not None and self.engine.running:
+            keys.add((primary["hostapi_name"], primary["name"]))
+        # A cue on its own device isn't tracked in _secondary.
+        cue = self.cue.snapshot().route
+        if cue is not None and cue.endpoint != primary:
+            key = self._endpoint_key(cue)
+            if key not in self._secondary:
+                keys.add(key)
+        return keys
+
+    @staticmethod
+    def _catalog_key(device):
+        return device["hostapi_name"], device["name"]
+
+    def _device_rows(self, direction, open_keys):
+        scanned = self.engine.audio_devices if self._audio_catalog is None else self._audio_catalog
+        retained = self._retained_audio_catalog.get(direction)
+        if not retained or not open_keys:
+            return scanned
+        capacity = f"max_{direction}_channels"
+        missing = open_keys - {self._catalog_key(row) for row in scanned if row[capacity]}
+        if not missing:
+            return scanned
+        return [*scanned, *(row for row in retained if self._catalog_key(row) in missing)]
+
+    def _refresh_device_catalog(self):
+        previous = self._audio_catalog
+        with self._audio_probe_lock:
+            # Share a scan that finished while this caller waited for the probe.
+            if self._audio_catalog is not previous:
+                return
+            scanned = cue_audio._probe_devices()
+            with self.transaction:
+                open_keys = self._open_endpoint_keys()
+                # ALSA may omit a busy PCM or one of its directions. Keep its
+                # known capacity only while buhl still owns that endpoint.
+                self._retained_audio_catalog = {
+                    direction: [row for row in self._device_rows(direction, open_keys)
+                                if row[f"max_{direction}_channels"] and self._catalog_key(row) in open_keys]
+                    for direction in ("input", "output")
+                } if open_keys else {}
+                self._audio_catalog = scanned
+
     def devices(self, direction, *, refresh=False):
         """List endpoints; refresh in isolation without stopping playback."""
         if refresh:
-            previous = self._audio_catalog
-            with self._audio_probe_lock:
-                # Share a scan that finished while this caller waited for the probe.
-                if self._audio_catalog is previous:
-                    self._audio_catalog = cue_audio._probe_devices()
-        catalog = self._audio_catalog
-        return directional_catalog(self.engine.audio_devices if catalog is None else catalog, direction)
+            self._refresh_device_catalog()
+        with self.transaction:
+            return directional_catalog(self._device_rows(direction, self._open_endpoint_keys()), direction)
 
     def start_recovery(self):
         """Check for missing outputs without blocking MIDI or deck timing."""
@@ -361,7 +404,7 @@ class OutputRouting:
                 return
         # Probe in isolation, without holding the route lock over device discovery.
         try:
-            catalog = self.devices("output", refresh=True)
+            self._refresh_device_catalog()
         except (OSError, RuntimeError, ValueError) as exc:
             logger.debug("[Audio] Device discovery failed: %s", exc)
             return
@@ -371,7 +414,7 @@ class OutputRouting:
                 return
             master = self.master_route if self.engine.running else None
             cue = self.cue.snapshot().route
-            errors = self._restore_available_outputs(catalog, automatic=True)
+            errors = self._restore_available_outputs(self.devices("output"), automatic=True)
             for role, old, active in (
                 ("master", master, self.master_route),
                 ("cue", cue, self.cue.snapshot().route),
