@@ -1,4 +1,4 @@
-"""Moonlit forest, neon owl, and phase-locking spirals for the USB splash."""
+"""Moonlit clearing, neon owl, and phase-locking spirals for the USB splash."""
 
 from collections.abc import Sequence
 from math import cos, sin, tau
@@ -76,16 +76,11 @@ class _Canvas:
             self.oval(x + dx * radius, y + dy * radius, radius * 0.075, radius * 0.075, _YELLOW)
 
 
-def _forest(image: Image.Image, rng: Random) -> Image.Image:
-    canvas = _Canvas(image)
-    for x, y, lean in ((25, -10, 52), (85, -8, 24), (132, -3, 10), (312, -10, -15),
-                       (387, -12, -32), (462, -9, -53)):
-        canvas.shape(((x - 12, 340), (x + 4, 195), (x - 4, 86), (x + lean, y),
-                      (x + lean + 14, y), (x + 14, 108), (x + 23, 223), (x + 26, 340)), "#111e3c")
-        canvas.line(((x + 7, 167), (x + lean * 0.78, 123), (x + lean * 1.65, 106)), "#111e3c", 5)
-
+def _clearing(image: Image.Image, rng: Random) -> Image.Image:
     glow = Image.new("RGB", image.size)
     light = _Canvas(glow)
+    light.oval(228, 320, 275, 117, "#101d30")
+    light.oval(142, 41, 195, 86, "#0e0a1e")
     light.oval(226, 160, 104, 88, "#102e1d")
     light.oval(375, 66, 27, 24, "#4c4125")
     lights = [(rng.randrange(12, 469), rng.randrange(18, 296), rng.uniform(0.7, 2.3),
@@ -100,32 +95,37 @@ def _forest(image: Image.Image, rng: Random) -> Image.Image:
             canvas.line(((x - 4, y), (x + 4, y)), colour)
             canvas.line(((x, y - 4), (x, y + 4)), colour)
 
-    # The crescent is a cutout so the forest still shows through its dark side.
+    # Leave the night sky visible through the crescent's cutout.
     moon = Image.new("L", image.size)
     stamp = ImageDraw.Draw(moon)
     stamp.ellipse(_scaled(353, 47, 398, 92), fill=255)
     stamp.ellipse(_scaled(368, 39, 405, 80), fill=0)
     image.paste("#fff0ab", mask=moon)
 
-    # Framing vines and leaves continue to both edges of the wide panel.
+    # Keep the canopy open while leaving the small blossoms above the vines.
+    midpoint = image.height / (2 * _SCALE)
     for side in (-1, 1):
         edge = 0 if side == 1 else 480
         for y, length, radius, petal in (
             (18, 130, 5, "#a85c3c"), (63, 81, 6, "#7957a2"), (161, 67, 7, "#b45638"),
             (233, 108, 6, "#aa8f41"), (303, 85, 5, "#8c513e"),
         ):
-            canvas.line(((edge, y), (edge + side * length * 0.58, y + 9),
-                         (edge + side * length, y + 27)), "#165364", 3)
-            for i in range(1, 6):
-                x = edge + side * length * i / 6
-                stem = y + 26 * (i / 6) ** 1.5
-                for dy in (-1, 1):
-                    canvas.leaf(x, stem, side * rng.uniform(8, 27), dy * rng.uniform(10, 25),
-                                rng.choice(("#257647", "#329152", "#3c6b59", "#674491", "#56b975")))
-            x, stem = edge + side * length, y + 27
-            canvas.leaf(x, stem, side * 16, 8, "#326a4b")
-            canvas.leaf(x, stem, side * 9, -15, "#3d8055")
-            canvas.bloom(x, stem, radius, petal, side * y)
+            tip_x, tip_y = edge + side * length, y + 27
+            if y >= midpoint:
+                canvas.line(((edge, y), (edge + side * length * 0.58, y + 9),
+                             (tip_x, tip_y)), "#165364", 3)
+                for i in range(1, 6):
+                    x = edge + side * length * i / 6
+                    stem = y + 26 * (i / 6) ** 1.5
+                    for direction in (-1, 1):
+                        dx = side * rng.uniform(8, 27)
+                        dy = direction * rng.uniform(10, 25)
+                        colour = rng.choice(("#257647", "#329152", "#3c6b59", "#674491", "#56b975"))
+                        if stem + dy >= midpoint:
+                            canvas.leaf(x, stem, dx, dy, colour)
+                canvas.leaf(tip_x, tip_y, side * 16, 8, "#326a4b")
+                canvas.leaf(tip_x, tip_y, side * 9, -15, "#3d8055")
+            canvas.bloom(tip_x, tip_y, radius, petal, side * y)
     return image
 
 
@@ -217,7 +217,7 @@ def _neon_owl(image: Image.Image) -> Image.Image:
 
 def owl_face(size: tuple[int, int]) -> Image.Image:
     rng = Random(23)
-    image = _forest(Image.new("RGB", (size[0] * _SCALE, size[1] * _SCALE), "#000000"), rng)
+    image = _clearing(Image.new("RGB", (size[0] * _SCALE, size[1] * _SCALE), "#0b1021"), rng)
     _perch(_Canvas(image), rng)
     image = _neon_owl(image)
 
@@ -244,9 +244,9 @@ def owl_face(size: tuple[int, int]) -> Image.Image:
                     draw.rectangle((x, y, x + cell - 1, y + cell - 1), fill=colour)
                 else:
                     image.paste(colour, (x, y), shade)
-    draw.text((image.width // 2, top + len(rows) * cell + 15 * _SCALE),
-              "Bass Under Hazy Lights", font=ImageFont.load_default(15 * _SCALE),
-              anchor="mm", fill="#f4e3ff", stroke_width=_SCALE, stroke_fill=_INK)
+    draw.text((image.width // 2, 294 * _SCALE),
+              "Bass Under Heavy Load", font=ImageFont.load_default(18 * _SCALE),
+              anchor="mm", fill=PIMPERNEL_ORANGE)
     return image.resize(size, Image.Resampling.LANCZOS)
 
 

@@ -1,6 +1,6 @@
 # buhl
 
-![buhl splash screen: a neon owl in a moonlit forest beneath the words “Bass Under Hazy Lights”](docs/images/buhl-splash.png)
+![buhl splash screen: a neon owl perched above the orange words “Bass Under Heavy Load”](docs/images/buhl-splash.png)
 
 buhl hosts Cardinal/VCV and plugdata/Pure Data patches alongside audio decks
 and [live loop tracks](docs/cli.md#loop-tracks), with VST3 effects, a native C++
