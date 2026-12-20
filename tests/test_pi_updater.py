@@ -122,8 +122,10 @@ class PiUpdaterTests(unittest.TestCase):
         self.installs = []
         self.fail_build = None
         self.real_build = False
+        self.client_command = self.home / "usr/local/bin/buhl"
         services = patch.dict(self.script, run=self.run_command, run_installer=self.run_command, service=self.service,
-                              wait_for_status=lambda timeout: None, ensure_service_guard=lambda **kw: None)
+                              wait_for_status=lambda timeout: None, ensure_service_guard=lambda **kw: None,
+                              CLIENT_COMMAND=self.client_command)
         services.start()
         self.addCleanup(services.stop)
 
@@ -179,6 +181,9 @@ class PiUpdaterTests(unittest.TestCase):
 
     def run_command(self, *args, cwd=None, **options):
         if args == ("sudo", "-v"):
+            return
+        if args[:2] == ("sudo", "install"):
+            subprocess.run(args[1:], check=True, capture_output=True)
             return
         if args[0] == "cmake":
             subprocess.run(args, cwd=cwd, check=True, capture_output=True)
@@ -285,6 +290,40 @@ sys.exit(worker.exitcode)
         self.assertEqual(self.installs, ["base-deps\n"])
         for name in self.script["PACKAGE_INPUTS"]:
             self.assertEqual((self.root / ".venv" / f".vcpi-{name}").read_bytes(), (self.root / name).read_bytes())
+
+    def test_update_installs_buhl_on_path_and_repairs_it_without_a_restart(self):
+        self.install_checkout(legacy=True)
+        launcher = self.remote / "buhl"
+        self.write(launcher, '#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        launcher.chmod(0o755)
+        target = self.commit("buhl client")
+
+        self.install.update(self.remote.as_uri(), target)
+        self.assert_revision(target)
+        output = subprocess.check_output(
+            ("buhl", "--cli", "--socket", "/tmp/custom socket"), cwd=self.home, text=True,
+            env={**os.environ, "PATH": str(self.client_command.parent) + os.pathsep + os.environ["PATH"]})
+        self.assertEqual(output.splitlines(), [
+            "--socket", "/run/vcpi/vcpi.sock", "--cli", "--socket", "/tmp/custom socket",
+        ])
+
+        self.client_command.unlink()
+        self.actions.clear()
+        self.install.update(self.remote.as_uri(), target)
+        self.assertTrue(os.access(self.client_command, os.X_OK))
+        self.assertEqual(self.actions, [])
+
+    def test_update_keeps_existing_buhl_command(self):
+        launcher = self.remote / "buhl"
+        self.write(launcher, "#!/bin/sh\nexit 0\n")
+        launcher.chmod(0o755)
+        target = self.commit("buhl client")
+        self.install_checkout()
+        self.write(self.client_command, "#!/bin/sh\necho custom client\n")
+        self.client_command.chmod(0o755)
+
+        self.install.update(self.remote.as_uri(), target)
+        self.assertEqual(subprocess.check_output((self.client_command,), text=True), "custom client\n")
 
     def test_select_tag_and_sha_then_restore_each_revision_offline(self):
         self.install_checkout(legacy=True)
@@ -684,6 +723,9 @@ script.chmod(0o755)
     def test_unhealthy_revision_restores_session_and_keeps_previous_rollback(self):
         self.install_checkout()
         working = self.commit("working")
+        launcher = self.remote / "buhl"
+        self.write(launcher, "#!/bin/sh\nexit 0\n")
+        launcher.chmod(0o755)
         broken = self.commit("broken")
 
         def status(timeout):
@@ -698,6 +740,7 @@ script.chmod(0o755)
                 self.install.update(self.remote.as_uri(), broken)
             self.assert_revision(working)
             self.assertEqual(self.session.read_text(), "working session")
+            self.assertFalse(self.client_command.exists())
             self.install.rollback()
 
         self.assert_revision(self.base)

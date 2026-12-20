@@ -14,6 +14,7 @@ from pathlib import Path
 import pwd
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import socket
@@ -32,6 +33,7 @@ SNAPSHOT_SOURCE = (
     "vcpi", "buhl", "vcpid", "vcpiadm", "README.md", "LICENSE",
 )
 SOCKET = "/run/vcpi/vcpi.sock"
+CLIENT_COMMAND = Path("/usr/local/bin/buhl")
 STARTUP_TIMEOUT = 900
 PROBE_TIMEOUT = 2
 SERVICE_GUARD = "/usr/bin/python3 -I /usr/local/bin/vcpiadm --can-start"
@@ -99,6 +101,16 @@ def run_installer(*args, cwd, **options):
 
 def service(action):
     run("sudo", "systemctl", action, "payload.service")
+
+
+def install_client_command(live):
+    launcher = live / "buhl"
+    if not os.access(launcher, os.X_OK) or os.path.lexists(CLIENT_COMMAND):
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        wrapper = Path(tmp) / "buhl"
+        wrapper.write_text(f'#!/bin/sh\nexec {shlex.quote(str(launcher))} --socket {SOCKET} "$@"\n')
+        run("sudo", "install", "-Dm0755", wrapper, CLIENT_COMMAND)
 
 
 def ensure_service_guard(*, recovering=False):
@@ -912,6 +924,9 @@ class Deployment:
             target = (resolve_revision(root, repo, revision) if (root / ".git").exists()
                       else import_image(root, repo, revision))
             self.switch(root, target)
+            # This is outside the daemon transaction: a failed install can be
+            # retried at the same revision without restarting a healthy host.
+            install_client_command(self.live)
 
     def rollback(self):
         with self.transaction() as root:

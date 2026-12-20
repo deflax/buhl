@@ -290,6 +290,11 @@ vcpiadm --repo "<git-remote-url>" <tag-or-commit>
 vcpiadm --rollback
 ```
 
+The current updater installs `buhl` in `/usr/local/bin` after a successful
+update to a revision that includes the client, unless that command already
+exists. It uses the service socket by default. If command installation fails,
+rerun the same update to retry without restarting the daemon.
+
 On older images, the installed updater adds systemd drop-ins as needed before
 switching or recovering. Both earlier stock `-m vcpi` commands are upgraded
 to select the installed checkout. Custom launch commands are left intact.
@@ -344,10 +349,9 @@ confirms the daemon is serving
 requests, not that it restored your set or opened audio. After updating, check
 `status` and `journalctl -u payload` before relying on the new version live.
 Connect with `buhl` and check `Revision:` in the startup banner for the full
-commit SHA the daemon loaded, even if you deployed by tag. If you updated an
-older image, use `/home/pi/vcpi/buhl --socket /run/vcpi/vcpi.sock`; its old
-`vcpi` command no longer opens the client. If you roll back to a revision before
-the rename, use `/home/pi/vcpi/vcpi --socket /run/vcpi/vcpi.sock` instead.
+commit SHA the daemon loaded, even if you deployed by tag. If you roll back to
+a revision before the rename, use
+`/home/pi/vcpi/vcpi --socket /run/vcpi/vcpi.sock` instead.
 
 On a first visit, local files in `patches/`, `samples/`, and any legacy checkout
 `sessions/` directory carry forward unless they conflict with new bundled files.
