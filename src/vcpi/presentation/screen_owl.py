@@ -201,15 +201,23 @@ def owl_face(size: tuple[int, int]) -> Image.Image:
     cell = 5 * _SCALE
     left = (image.width - width * cell) // 2
     top = 24 * _SCALE
-    draw = ImageDraw.Draw(image, "RGBA")
+    draw = ImageDraw.Draw(image)
+    # Render the light-shade glyph as dots, not a solid translucent block.
+    shade = Image.new("L", (cell, cell))
+    dots = ImageDraw.Draw(shade)
+    for dx, dy in ((0, 1), (3, 0), (1, 3), (4, 2), (3, 4)):
+        px, py = _scaled(dx, dy)
+        dots.rectangle((px, py, px + _SCALE - 1, py + _SCALE - 1), fill=255)
     for row, line in enumerate(rows):
         y = top + row * cell
         for column, block in enumerate(line):
             if block in "█░":
                 x = left + column * cell
                 colour = logo_colour(column, row, width, len(rows))
-                draw.rectangle((x, y, x + cell - 1, y + cell - 1),
-                               fill=(*colour, 255 if block == "█" else 85))
+                if block == "█":
+                    draw.rectangle((x, y, x + cell - 1, y + cell - 1), fill=colour)
+                else:
+                    image.paste(colour, (x, y), shade)
     return image.resize(size, Image.Resampling.LANCZOS)
 
 
