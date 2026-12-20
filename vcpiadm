@@ -24,7 +24,7 @@ import tempfile
 import time
 
 
-DEFAULT_REPO = "https://github.com/deflax/vcpi.git"
+DEFAULT_REPO = "https://github.com/deflax/buhl.git"
 ASSET_DIRS = ("patches", "samples", "sessions")
 NATIVE_GLOB = "_vcpi_native*.so"
 PACKAGE_INPUTS = ("requirements.txt", "pyproject.toml")
