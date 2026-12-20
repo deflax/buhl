@@ -51,7 +51,8 @@ color, and the function keys switch directly from any panel:
 | Group | Shortcuts |
 |---|---|
 | Yellow — Setup | **F1** Command, **F2** Audio, **F3** MIDI, **F4** Tracks |
-| Green — Performance | **F5** Mixer, **F6** Track Parameters, **F7** Decks, **F8** Loop Recorder |
+| Green — Mixing & parameters | **F5** Mixer, **F6** Track Parameters |
+| Pimpernel Orange — Decks & loops | **F7** Decks, **F8** Loop Recorder |
 | Purple — Less-used panels | **F9** Clock & Transport, **F10** Sequencer, **F11** Signal Check, **F12** Sessions |
 
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt

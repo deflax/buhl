@@ -1,4 +1,7 @@
-"""Product wordmark and its color gradient."""
+"""Product wordmark, color gradient, and splash accent."""
+
+PIMPERNEL_ORANGE = "#FF6333"
+
 
 # The light-shade cells follow the README logo's down-left shadow.
 LOGO = r"""

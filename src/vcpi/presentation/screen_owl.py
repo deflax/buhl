@@ -6,7 +6,7 @@ from random import Random
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from vcpi.presentation.logo import LOGO, logo_colour
+from vcpi.presentation.logo import LOGO, PIMPERNEL_ORANGE, logo_colour
 
 EYE_BOX = (160, 96, 320, 176)  # Packet-aligned strip containing both eyes.
 LAST_FRAME = 13
@@ -63,6 +63,18 @@ class _Canvas:
                     (mx + dy * 0.20, my - dx * 0.20)), colour)
         self.line(((x, y), (mx, my), (x + dx * 0.86, y + dy * 0.86)), "#1c5269", 0.5)
 
+    def bloom(self, x: float, y: float, radius: float, colour: str, phase: float) -> None:
+        # Five broad petals, a violet eye and a small cluster of yellow anthers.
+        points = []
+        for i in range(5):
+            for offset, scale in ((-0.5, 0.53), (-0.27, 0.94), (0, 1), (0.27, 0.94)):
+                a = phase + (i + offset) * tau / 5
+                points.append((x + radius * scale * cos(a), y + radius * scale * sin(a)))
+        self.shape(points, colour)
+        self.oval(x, y, radius * 0.28, radius * 0.28, "#6e285d")
+        for dx, dy in ((-0.10, 0.03), (0.05, -0.10), (0.11, 0.09)):
+            self.oval(x + dx * radius, y + dy * radius, radius * 0.075, radius * 0.075, _YELLOW)
+
 
 def _forest(image: Image.Image, rng: Random) -> Image.Image:
     canvas = _Canvas(image)
@@ -98,7 +110,10 @@ def _forest(image: Image.Image, rng: Random) -> Image.Image:
     # Framing vines and leaves continue to both edges of the wide panel.
     for side in (-1, 1):
         edge = 0 if side == 1 else 480
-        for y, length in ((18, 130), (63, 81), (161, 67), (233, 108), (303, 85)):
+        for y, length, radius, petal in (
+            (18, 130, 5, "#a85c3c"), (63, 81, 6, "#7957a2"), (161, 67, 7, "#b45638"),
+            (233, 108, 6, "#aa8f41"), (303, 85, 5, "#8c513e"),
+        ):
             canvas.line(((edge, y), (edge + side * length * 0.58, y + 9),
                          (edge + side * length, y + 27)), "#165364", 3)
             for i in range(1, 6):
@@ -107,6 +122,10 @@ def _forest(image: Image.Image, rng: Random) -> Image.Image:
                 for dy in (-1, 1):
                     canvas.leaf(x, stem, side * rng.uniform(8, 27), dy * rng.uniform(10, 25),
                                 rng.choice(("#257647", "#329152", "#3c6b59", "#674491", "#56b975")))
+            x, stem = edge + side * length, y + 27
+            canvas.leaf(x, stem, side * 16, 8, "#326a4b")
+            canvas.leaf(x, stem, side * 9, -15, "#3d8055")
+            canvas.bloom(x, stem, radius, petal, side * y)
     return image
 
 
@@ -118,12 +137,19 @@ def _perch(canvas: _Canvas, rng: Random) -> None:
     for x in range(9, 480, 12):
         y = 287 - 38 * max(0, 1 - abs(x - 232) / 179) - 0.045 * x
         canvas.oval(x, y + rng.uniform(1, 7), rng.uniform(2, 6), 1.5, "#447752")
-    for x in (100, 368, 430):
-        side = -1 if x == 100 else 1
-        y = 274
-        canvas.line(((x, y), (x + side * 13, y - 22), (x + side * 22, y - 38)), "#4b8e4b", 2)
-        canvas.leaf(x + side * 12, y - 21, -side * 19, -17, "#4caa5d")
-        canvas.leaf(x + side * 15, y - 26, side * 24, -10, "#86c467")
+    for x, y, dx, dy, radius, petal in (
+        (52, 285, -18, -32, 7, "#ac68e2"),
+        (100, 274, -24, -45, 12, PIMPERNEL_ORANGE),
+        (153, 259, -18, -34, 8, _YELLOW),
+        (336, 258, 16, -35, 10, PIMPERNEL_ORANGE),
+        (380, 272, 13, -33, 7, "#ac68e2"),
+        (430, 270, 22, -45, 12, PIMPERNEL_ORANGE),
+    ):
+        mx, my = x + dx * 0.65, y + dy * 0.55
+        canvas.line(((x, y), (mx, my), (x + dx, y + dy)), "#4b8e4b", 2)
+        canvas.leaf(mx, my, -dx, -17, "#4caa5d")
+        canvas.leaf(mx, my, dx, -9, "#86c467")
+        canvas.bloom(x + dx, y + dy, radius, petal, dx)
 
 
 def _neon_owl(image: Image.Image) -> Image.Image:
@@ -191,7 +217,7 @@ def _neon_owl(image: Image.Image) -> Image.Image:
 
 def owl_face(size: tuple[int, int]) -> Image.Image:
     rng = Random(23)
-    image = _forest(Image.new("RGB", (size[0] * _SCALE, size[1] * _SCALE), "#090f28"), rng)
+    image = _forest(Image.new("RGB", (size[0] * _SCALE, size[1] * _SCALE), "#000000"), rng)
     _perch(_Canvas(image), rng)
     image = _neon_owl(image)
 
