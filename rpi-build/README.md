@@ -78,16 +78,16 @@ From inside this folder, with the same variables:
 sudo ./prepare-image.sh "$IMAGE_URL" "$IMAGE_SHA256"
 ```
 
-Output image path:
+Default output image path (using the build host's local time at startup):
 
 ```text
-rpi-build/vcpi.img
+rpi-build/buhl-YYYYMMDDHHMM.img
 ```
 
 Set `OUTPUT_IMAGE` to choose another destination. Each build stages its private
 working files in the destination directory and replaces the output only after
-the image is unmounted and detached. Use distinct output paths to keep the
-results of parallel builds.
+the image is unmounted and detached. Use distinct `OUTPUT_IMAGE` paths if
+starting multiple builds in the same minute and you want to keep every image.
 
 The local secrets/config files (`userconf.txt`, `wpa_supplicant.conf`,
 `webconf.txt`) are kept inside `rpi-build/` and are gitignored.

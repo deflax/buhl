@@ -210,7 +210,7 @@ trap cleanup EXIT
 
 USERCONF_PATH="${USERCONF_PATH:-$SCRIPT_DIR/userconf.txt}"
 WPA_CONF_PATH="${WPA_CONF_PATH:-$SCRIPT_DIR/wpa_supplicant.conf}"
-OUTPUT_IMAGE="${OUTPUT_IMAGE:-$SCRIPT_DIR/vcpi.img}"
+OUTPUT_IMAGE="${OUTPUT_IMAGE:-$SCRIPT_DIR/buhl-$(date +%Y%m%d%H%M).img}"
 # Space for Debian packages, Python wheels and the JUCE build, retained as free
 # space in the final filesystem. The Pi can expand further on first boot.
 IMAGE_EXTRA_GIB="${IMAGE_EXTRA_GIB:-8}"
