@@ -41,7 +41,7 @@ from prompt_toolkit.styles import Style
 from rich.console import Console
 from rich.text import Text
 
-from vcpi._branding import DISPLAY_NAME
+from vcpi._branding import DISPLAY_NAME, SERVER_NAME
 from vcpi.commands.audio_setup import AUDIO_SETUP_REQUEST
 from vcpi.commands.clock_panel import CLOCK_PANEL_REQUEST
 from vcpi.commands.deck_panel import DECK_PANEL_REQUEST
@@ -218,7 +218,7 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
 
 
 def connect(sock_path: str | Path | None = None, *, panels: bool = True):
-    """Connect to the buhl server and run an interactive REPL."""
+    """Connect to the vcpi server and run an interactive REPL."""
     path = Path(sock_path) if sock_path else DEFAULT_SOCK_PATH
 
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -228,7 +228,7 @@ def connect(sock_path: str | Path | None = None, *, panels: bool = True):
         sock.close()
         if isinstance(e, FileNotFoundError):
             print(terminal_literal(f"Error: socket {path} not found. "
-                                   f"Is the {DISPLAY_NAME} server running?"), file=sys.stderr)
+                                   f"Is the {SERVER_NAME} server running?"), file=sys.stderr)
         else:
             print(terminal_literal(f"Error: cannot connect to {path}: {e}"), file=sys.stderr)
         if isinstance(e, ConnectionRefusedError):

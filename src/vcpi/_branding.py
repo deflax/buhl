@@ -1,3 +1,4 @@
-"""Public product name, independent of package and launcher names."""
+"""Public names for the client and server."""
 
 DISPLAY_NAME = "buhl"
+SERVER_NAME = "vcpi"
