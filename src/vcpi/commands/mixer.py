@@ -133,10 +133,7 @@ def _panel_snapshot(host, target):
     running = engine.running
     with engine.state_lock:
         gain = engine.master_gain
-        strips = [
-            {"target": "master", "name": "Master", "peak": engine.master_peak if running else 0},
-            {"target": "cue", "name": "Cue", "peak": 0, "armed": cue.armed, "ready": cue.route is not None},
-        ]
+        strips = []
         for index, track in enumerate(engine.tracks):
             strips.append({
                 "target": index + 1,
@@ -145,6 +142,10 @@ def _panel_snapshot(host, target):
                 "muted": track.muted if track is not None else False,
                 "solo": track.solo if track is not None else False,
             })
+        strips.extend((
+            {"target": "cue", "name": "Cue", "peak": 0, "armed": cue.armed, "ready": cue.route is not None},
+            {"target": "master", "name": "Master", "peak": engine.master_peak if running else 0},
+        ))
         if target == "master":
             parameters = [_panel_control(MASTER_CONTROL, "Master level", gain, CONTROLS)]
             generation = None
