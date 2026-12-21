@@ -232,27 +232,19 @@ def owl_face(size: tuple[int, int]) -> Image.Image:
 
     # Keep the wordmark in the static frame, clear of the animated eye strip.
     rows = LOGO.splitlines()
-    width = max(map(len, rows))
+    width = len(rows[0])
     cell = 5 * _SCALE
     left = (image.width - width * cell) // 2
     top = 24 * _SCALE
     draw = ImageDraw.Draw(image)
-    # Render the light-shade glyph as dots, not a solid translucent block.
-    shade = Image.new("L", (cell, cell))
-    dots = ImageDraw.Draw(shade)
-    for dx, dy in ((0, 1), (3, 0), (1, 3), (4, 2), (3, 4)):
-        px, py = _scaled(dx, dy)
-        dots.rectangle((px, py, px + _SCALE - 1, py + _SCALE - 1), fill=255)
+    draw.rectangle((left, top, left + width * cell - 1, top + len(rows) * cell - 1), fill="black")
     for row, line in enumerate(rows):
         y = top + row * cell
         for column, block in enumerate(line):
-            if block in "█░":
+            if block == "█":
                 x = left + column * cell
                 colour = logo_colour(column, row, width, len(rows))
-                if block == "█":
-                    draw.rectangle((x, y, x + cell - 1, y + cell - 1), fill=colour)
-                else:
-                    image.paste(colour, (x, y), shade)
+                draw.rectangle((x, y, x + cell - 1, y + cell - 1), fill=colour)
 
     cell = 3 * _SCALE
     left = (image.width - max(map(len, _TAGLINE_ART)) * cell) // 2
