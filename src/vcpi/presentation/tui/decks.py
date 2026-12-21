@@ -11,6 +11,7 @@ from textual.widgets.option_list import Option
 
 from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.presentation.tui.deck_timeline import DeckTimeline
+from vcpi.presentation.tui.loop_recorder import LoopRecorderControls
 
 
 _SongRow = tuple[int, str, float | None, str]
@@ -36,6 +37,7 @@ class DeckControls(Vertical):
     DeckControls #deck-header { height: 1; }
     DeckControls #deck-header Label { width: 1fr; }
     DeckControls #deck-playlist-toggle { width: 17; }
+    DeckControls #loop-toggle { width: 16; }
     DeckControls .deck-heading { height: 1; }
     DeckControls #deck-playlist { height: auto; max-height: 7; }
     DeckControls .deck-actions { height: 1; }
@@ -54,6 +56,7 @@ class DeckControls(Vertical):
         self._playlist_toggle = Button("Show Playlist", id="deck-playlist-toggle",
                                        classes="panel-action panel-view-toggle")
         self._playlist_toggle.display = False
+        self._recorder = LoopRecorderControls()
         self._heading = Label("Deck", classes="panel-heading", markup=False)
         self._song_id = Static(classes="deck-heading", markup=False)
         self._timeline = DeckTimeline(id="deck-timeline")
@@ -67,7 +70,7 @@ class DeckControls(Vertical):
         self._status = Static(id="deck-status", markup=False)
 
     def compose(self) -> ComposeResult:
-        yield Horizontal(self._heading, self._playlist_toggle, id="deck-header")
+        yield Horizontal(self._heading, self._playlist_toggle, self._recorder.toggle, id="deck-header")
         yield self._loaded
         yield self._transport
         yield self._requested
@@ -76,10 +79,13 @@ class DeckControls(Vertical):
         yield self._playlist
         yield Horizontal(self._play, self._cue, self._cue_set, classes="deck-actions")
         yield self._status
+        yield self._recorder
 
     def focus_first(self) -> bool:
         if self._rows:
             self._playlist_toggle.focus()
+        elif self._recorder.toggle.display:
+            self._recorder.toggle.focus()
         elif self.display and not self._play.disabled:
             self._play.focus()
         else:
@@ -102,6 +108,9 @@ class DeckControls(Vertical):
             self._apply("select", event.option.id, slot=slot)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button is self._recorder.toggle:
+            self._recorder.toggle_details()
+            return
         if event.button is self._playlist_toggle:
             self._set_playlist_open(not self._playlist.display)
             return
@@ -110,6 +119,9 @@ class DeckControls(Vertical):
         deck = self._deck
         if deck and deck["loaded"] and not deck["switching"] and not deck["failed"]:
             self._apply(event.button.id, deck["loaded"])
+
+    def show_recorder(self, target: dict[str, Any] | None) -> None:
+        self._recorder.show_target(target)
 
     def show_deck(self, deck: dict[str, Any] | None) -> None:
         if deck == self._deck:

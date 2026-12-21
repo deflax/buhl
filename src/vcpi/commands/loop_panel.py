@@ -1,18 +1,15 @@
-"""Preview the focused loop input and request a take from the shared recorder."""
+"""Preview capture and request a take for the selected loop track in Params."""
 
-import json
 from typing import TYPE_CHECKING
 
 from vcpi.loop_recording import valid_loop_tempo
-from vcpi.models import NUM_TRACKS
 from vcpi.presentation.health import stream_health
 from vcpi.presentation.status import format_audio_route
 
 if TYPE_CHECKING:
     from vcpi.host import VcpiCore
 
-LOOP_PANEL_REQUEST = "\x02loop"
-_RECORD = {"action", "track", "revision", "generation", "capture"}
+RECORD_FIELDS = {"action", "track", "generation", "capture"}
 
 
 def _blocker(host: "VcpiCore", index: int, track, route, running: bool) -> str | None:
@@ -35,8 +32,9 @@ def _blocker(host: "VcpiCore", index: int, track, route, running: bool) -> str |
     return None
 
 
-def _record(host: "VcpiCore", request: dict) -> str:
-    index = request["track"] - 1
+def record_loop(host: "VcpiCore", index: int, request: dict) -> None:
+    if type(request["generation"]) is not int or not isinstance(request["capture"], str):
+        raise ValueError("Expected the displayed loop track and capture input.")
     # Keep route recovery and track publication out of the gap between checking
     # the displayed destination and resolving the actual capture ring in start().
     with host.outputs.transaction, host.engine.state_lock:
@@ -48,43 +46,24 @@ def _record(host: "VcpiCore", request: dict) -> str:
             raise ValueError("The capture input changed. Check the input before recording.")
         if blocker := _blocker(host, index, track, route, stream_health(host.engine).running):
             raise ValueError(blocker)
-        return host.loop_recorder.start(expected_focus=(index, request["revision"]))
+        host.loop_recorder.start(index=index)
 
 
-def loop_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
-    request = json.loads(payload)
-    message, error = None, False
-    if request != {}:
-        if (not isinstance(request, dict) or request.keys() != _RECORD or request["action"] != "record"
-                or any(type(request[key]) is not int for key in ("track", "revision", "generation"))
-                or not 1 <= request["track"] <= NUM_TRACKS or not isinstance(request["capture"], str)):
-            raise ValueError("Expected the displayed loop track and capture input.")
-        try:
-            message = _record(host, request)
-        except (ValueError, RuntimeError) as exc:
-            message, error = str(exc), True
-
-    index, revision = host.track_focus.snapshot()
-    with host.engine.state_lock:
-        track = host.engine.tracks[index]
-        running = stream_health(host.engine).running
-        route = host.outputs.input_preferences.get(index)
-        target = {
-            "track": index + 1, "revision": revision,
-            "name": track.name if track is not None else None,
-            "generation": track.generation if track is not None else None,
-            "capture": format_audio_route(route),
-            "capture_status": host.outputs.input_status(index, running=running) if route else "not configured",
-        }
-        blocker = _blocker(host, index, track, route, running)
+def loop_controls_snapshot(host: "VcpiCore", index: int, track) -> dict[str, object] | None:
+    if track is None or track.source_type != "loop":
+        return None
+    running = stream_health(host.engine).running
+    route = host.outputs.input_preferences.get(index)
+    blocker = _blocker(host, index, track, route, running)
     recorder = host.loop_recorder
-    progress = recorder.progress
     return {
-        "target": target,
-        "progress": None if progress is None else {
-            "track": progress.track, "phase": progress.phase, "bars_left": progress.bars_left,
-        },
-        "queued": recorder.queued_track,
-        "action": None if blocker else "queue" if progress else "record",
-        "blocker": blocker, "status": recorder.status, "message": message, "error": error,
+        "track": index + 1, "generation": track.generation, "capture": format_audio_route(route),
+        "capture_status": host.outputs.input_status(index, running=running) if route else "not configured",
+        "action": None if blocker else "queue" if recorder.progress is not None else "record",
+        "blocker": blocker, "result": recorder.status if recorder.progress is None else None,
     }
+
+
+def active_take_status(host: "VcpiCore") -> str | None:
+    recorder = host.loop_recorder
+    return recorder.status if recorder.progress is not None or recorder.queued_track is not None else None

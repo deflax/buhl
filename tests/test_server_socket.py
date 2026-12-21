@@ -187,7 +187,8 @@ class DeckSocketTests(unittest.TestCase):
             state_lock=threading.Lock(), tracks=[None, self.deck] + [None] * (NUM_TRACKS - 2),
             set_parameter=Mock(), deck_command=Mock(return_value=None),
         )
-        host = SimpleNamespace(engine=self.engine, track_focus=SimpleNamespace(snapshot=lambda: (1, None)))
+        host = SimpleNamespace(engine=self.engine, track_focus=SimpleNamespace(snapshot=lambda: (1, None)),
+                               loop_recorder=SimpleNamespace(progress=None, queued_track=None))
         self.server = VcpiServer(host, Path("unused.sock"))
 
     def request(self, **payload):

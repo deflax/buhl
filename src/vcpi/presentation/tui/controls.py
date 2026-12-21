@@ -428,12 +428,13 @@ class ControlPanel(PanelScreen):
     ControlPanel #parameter-status { height: auto; }
     """
 
-    def __init__(self, request: Callable[[dict[str, object]], None], *, prefix: Widget | None = None):
+    def __init__(self, request: Callable[[dict[str, object]], None], *,
+                 prefix: Widget | None = None, footer: Widget | None = None):
         super().__init__()
         self._request = request
         self._state: dict[str, Any] | None = None
         self._busy: str | None = None
-        self._applying: tuple[_ParameterRow, dict[str, object]] | None = None
+        self._applying: tuple[_ParameterRow | None, dict[str, object]] | None = None
         self._queued_edits: dict[_ParameterRow | None, dict[str, object]] = {}
         self._reload_pending = False
         self._rows: dict[tuple[int | None, str], _ParameterRow] = {}
@@ -446,6 +447,7 @@ class ControlPanel(PanelScreen):
         detail = (self._groups,) if prefix is None else (prefix, self._groups)
         self._controls = VerticalScroll(*detail, id="parameter-controls", classes="split-detail")
         self._controls.can_focus = False
+        self._footer = footer
         self._status = Static(id="parameter-status", markup=False)
 
     def compose_page(self) -> ComposeResult:
@@ -453,6 +455,8 @@ class ControlPanel(PanelScreen):
             yield self._title
             yield Label("↑/↓ Select · Tab Controls · Ctrl+R Reload · Esc Close")
             yield Horizontal(self._tracks, self._controls, classes="split-browser")
+            if self._footer is not None:
+                yield self._footer
             yield self._status
 
     def on_mount(self) -> None:
@@ -552,7 +556,7 @@ class ControlPanel(PanelScreen):
     async def _show_reply(self, reply: PanelReply, action: str | None) -> None:
         state = reply.data
         if state is None:
-            if self._applying is not None:
+            if self._applying is not None and self._applying[0] is not None:
                 row, _ = self._applying
                 if self._show_applied_value(row):
                     row.revert()
@@ -637,12 +641,12 @@ class ControlPanel(PanelScreen):
         if self._busy is not None:
             self._queued_edits[row] = request
             if self._busy == "refresh":
-                self._status.update("Applying deck control…" if row is None else "Applying parameter…")
+                self._status.update("Applying track control…" if row is None else "Applying parameter…")
         else:
             self._send_edit(row, request)
 
     def _send_edit(self, row: _ParameterRow | None, request: dict[str, object]) -> None:
         self._busy = "apply"
-        self._applying = None if row is None else (row, request)
-        self._status.update("Applying deck control…" if row is None else "Applying parameter…")
+        self._applying = row, request
+        self._status.update("Applying track control…" if row is None else "Applying parameter…")
         self._request(request)

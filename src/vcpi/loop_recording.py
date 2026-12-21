@@ -95,11 +95,9 @@ class LoopRecorder:
             return f"{message} Next take queued for track {queued}."
         return message
 
-    def start(self, *, expected_focus: tuple[int, int] | None = None):
-        focus = self._host.track_focus.snapshot()
-        if expected_focus is not None and focus != expected_focus:
-            raise ValueError("Focus changed. Check the target before recording.")
-        index, _ = focus
+    def start(self, *, index: int | None = None):
+        if index is None:
+            index, _ = self._host.track_focus.snapshot()
         return self._request(index)
 
     def _request(self, index: int, generation: int | None = None):

@@ -5,6 +5,7 @@ from math import isfinite
 from typing import TYPE_CHECKING
 
 from vcpi.commands.deck_panel import DECK_ACTION_FIELDS, apply_deck_action, deck_snapshot
+from vcpi.commands.loop_panel import RECORD_FIELDS, active_take_status, loop_controls_snapshot, record_loop
 from vcpi.deck_bank import DECK_LOOP_BARS_BY_LABEL
 from vcpi.models import NUM_TRACKS, is_deck_track
 
@@ -53,7 +54,8 @@ def _controls(plugin: "PluginSnapshot", deck: dict | None) -> list[dict[str, obj
     return controls
 
 
-def _snapshot(engine, index: int) -> dict[str, object]:
+def _snapshot(host: "VcpiCore", index: int) -> dict[str, object]:
+    engine = host.engine
     with engine.state_lock:
         tracks = engine.tracks
         track = tracks[index]
@@ -70,26 +72,31 @@ def _snapshot(engine, index: int) -> dict[str, object]:
                         "parameters": _controls(plugin, deck if slot == 0 else None),
                     })
         names = [item.name if item is not None else None for item in tracks]
+        loop_controls = loop_controls_snapshot(host, index, track)
     return {"track": index + 1, "tracks": names, "generation": generation, "groups": groups,
-            "deck": deck_snapshot(index + 1, *deck_state) if deck_state is not None else None}
+            "deck": deck_snapshot(index + 1, *deck_state) if deck_state is not None else None,
+            "loop": loop_controls, "recording": active_take_status(host)}
 
 
 def parameter_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
     request = json.loads(payload)
     engine = host.engine
     if request == {}:
-        return _snapshot(engine, host.track_focus.snapshot()[0])
-    if not isinstance(request, dict) or request.keys() not in (_VIEW, _WRITE, *_DECK_WRITES):
-        raise ValueError("expected a track with optional parameter or deck action details")
+        return _snapshot(host, host.track_focus.snapshot()[0])
+    if not isinstance(request, dict) or request.keys() not in (_VIEW, _WRITE, RECORD_FIELDS, *_DECK_WRITES):
+        raise ValueError("expected a track with optional parameter, deck, or recording details")
     track = request["track"]
     if type(track) is not int or not 1 <= track <= NUM_TRACKS:
         raise ValueError("invalid track number")
     index = track - 1
+    if request.keys() == RECORD_FIELDS and request["action"] == "record":
+        record_loop(host, index, request)
+        return _snapshot(host, index)
     if "action" in request:
         apply_deck_action(engine, index, request)
-        return _snapshot(engine, index)
+        return _snapshot(host, index)
     if "value" not in request:
-        return _snapshot(engine, index)
+        return _snapshot(host, index)
     slot = request["fx"]
     if type(slot) is not int or slot < 0:
         raise ValueError("invalid component")
@@ -119,7 +126,7 @@ def parameter_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]
             raise ValueError("choose a listed value")
 
     actual = engine.set_parameter(index, name, value, fx_index=slot - 1 if slot else None)
-    result = _snapshot(engine, index)
+    result = _snapshot(host, index)
     if deck and name in ("index", "seek"):
         result["message"] = "Deck selection requested." if name == "index" else "Deck seek requested."
     else:

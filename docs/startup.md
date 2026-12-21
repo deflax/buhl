@@ -53,7 +53,6 @@ color, and the function keys switch directly from any panel:
 |---|---|
 | Yellow — Setup | **F1** Command, **F2** Audio, **F3** MIDI, **F4** Tracks |
 | Green — Mixing & parameters | **F5** Mixer, **F6** Track Parameters |
-| Pimpernel Orange — Loops | **F8** Loop Recorder |
 | Purple — Less-used panels | **F9** Clock & Transport, **F10** Sequencer, **F11** Signal Check, **F12** Sessions |
 
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
@@ -283,17 +282,18 @@ direct output.
 
 ### Loop Recorder
 
-Press **F8** to see the focused track and its capture input. Create a loop
-track in **F4 Tracks**, assign an audio input and open an audio output in
-**F2 Audio**, then use `focus <track>` to make that track the record target.
-The panel follows shared focus; it never changes it.
+Create a loop track in **F4 Tracks**, then assign a capture input and open an
+audio output in **F2 Audio**. In **F6 Params**, select the loop track and open
+**Recorder** in the top-right of its deck section. The recorder shows the capture
+input and flags anything that still needs setup. **Record** targets the selected
+track without changing the daemon's focus. CLI `rec` and MIDI Record still use
+daemon focus.
 
-Click **Record**, or press **Tab** to focus it and **Enter** to start a take.
-The recorder arms for the next bar and captures four bars. The panel shows
-the active track, bars left, and when the take is being saved. **Queue Next
-Take** schedules one more recording for the focused track without interrupting
-the current take. Changing focus does not retarget an armed or queued take.
-The previous loop keeps playing until the new take is ready.
+The recorder arms for the next bar and captures four bars. **Queue Next Take**
+schedules one more recording for the selected track without interrupting the
+current take. The status line names the active and queued tracks and stays
+visible while you browse away or close the recorder. Changing selection or
+focus does not retarget a take. The previous loop plays until the new take is ready.
 
 ## Web display
 
