@@ -18,9 +18,9 @@ from vcpi.audio_state import PluginSnapshot, TrackSnapshot
 from vcpi.client import _read_response_lines
 from vcpi.commands.audio_setup import AUDIO_SETUP_REQUEST
 from vcpi.commands.clock_panel import CLOCK_PANEL_REQUEST
-from vcpi.commands.deck_panel import DECK_PANEL_REQUEST
 from vcpi.commands.midi_setup import MIDI_SETUP_REQUEST
 from vcpi.commands.mixer import MIXER_PANEL_REQUEST
+from vcpi.commands.parameter_panel import PARAMETER_PANEL_REQUEST
 from vcpi.commands.sequencer_panel import SEQUENCER_PANEL_REQUEST
 from vcpi.commands.sessions_panel import SESSIONS_PANEL_REQUEST
 from vcpi.commands.track_setup import TRACK_SETUP_REQUEST
@@ -187,11 +187,11 @@ class DeckSocketTests(unittest.TestCase):
             state_lock=threading.Lock(), tracks=[None, self.deck] + [None] * (NUM_TRACKS - 2),
             set_parameter=Mock(), deck_command=Mock(return_value=None),
         )
-        host = SimpleNamespace(engine=self.engine, track_focus=SimpleNamespace(snapshot=lambda: (0, None)))
+        host = SimpleNamespace(engine=self.engine, track_focus=SimpleNamespace(snapshot=lambda: (1, None)))
         self.server = VcpiServer(host, Path("unused.sock"))
 
     def request(self, **payload):
-        reply, _ = self.server._run_command(DECK_PANEL_REQUEST + " " + json.dumps(payload), "decks")
+        reply, _ = self.server._run_command(PARAMETER_PANEL_REQUEST + " " + json.dumps(payload), "parameters")
         return json.loads(reply)["deck"]
 
     def test_selection_tracks_requested_and_applied_songs_separately(self):
@@ -262,6 +262,11 @@ class DeckSocketTests(unittest.TestCase):
     def test_deck_removal_returns_empty_view(self):
         self.engine.tracks[1] = None
         self.assertIsNone(self.request(track=2))
+
+    def test_selecting_a_non_deck_does_not_show_another_tracks_deck(self):
+        self.engine.tracks[0] = TrackSnapshot("Lead", "", PluginSnapshot(2), source_type="pd")
+        self.assertIsNone(self.request(track=1))
+        self.assertEqual(self.request(track=2)["track"], 2)
 
 
 class AudioDiagnosticsSocketTests(unittest.TestCase):

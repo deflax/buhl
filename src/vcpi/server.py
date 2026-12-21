@@ -54,7 +54,6 @@ from vcpi.commands.audio_setup import AUDIO_SETUP_REQUEST, audio_setup_request
 from vcpi.commands.cli import Confirmation, HostCLI
 from vcpi.commands.clock_panel import CLOCK_PANEL_REQUEST, clock_panel_request
 from vcpi.commands.completion import complete_line
-from vcpi.commands.deck_panel import DECK_PANEL_REQUEST, deck_panel_request
 from vcpi.commands.loop_panel import LOOP_PANEL_REQUEST, loop_panel_request
 from vcpi.commands.midi_setup import MIDI_SETUP_REQUEST, midi_setup_request
 from vcpi.commands.mixer import MIXER_PANEL_REQUEST, mixer_panel_request
@@ -465,9 +464,6 @@ class VcpiServer:
         if line.startswith(MIXER_PANEL_REQUEST + " "):
             payload = line[len(MIXER_PANEL_REQUEST) + 1:]
             return json.dumps(mixer_panel_request(self.host, payload), separators=(",", ":")) + "\n", False
-        if line.startswith(DECK_PANEL_REQUEST + " "):
-            payload = line[len(DECK_PANEL_REQUEST) + 1:]
-            return json.dumps(deck_panel_request(self.host, payload), separators=(",", ":")) + "\n", False
         if line.startswith(MIDI_SETUP_REQUEST + " "):
             payload = line[len(MIDI_SETUP_REQUEST) + 1:]
             return json.dumps(midi_setup_request(self.host, payload, client_id), separators=(",", ":")) + "\n", False

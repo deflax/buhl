@@ -44,7 +44,6 @@ from rich.text import Text
 from vcpi._branding import DISPLAY_NAME, SERVER_NAME
 from vcpi.commands.audio_setup import AUDIO_SETUP_REQUEST
 from vcpi.commands.clock_panel import CLOCK_PANEL_REQUEST
-from vcpi.commands.deck_panel import DECK_PANEL_REQUEST
 from vcpi.commands.hints import command_hint
 from vcpi.commands.loop_panel import LOOP_PANEL_REQUEST
 from vcpi.commands.midi_setup import MIDI_SETUP_REQUEST
@@ -130,7 +129,6 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
             return
         from vcpi.presentation.tui.audio_setup import AudioSetup
         from vcpi.presentation.tui.clock import ClockPanel
-        from vcpi.presentation.tui.decks import DecksPanel
         from vcpi.presentation.tui.loop_recorder import LoopRecorderPanel
         from vcpi.presentation.tui.midi_setup import MidiSetup
         from vcpi.presentation.tui.mixer import MixerPanel
@@ -147,7 +145,6 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
             "f4": (TRACK_SETUP_REQUEST, TrackSetup),
             "f5": (MIXER_PANEL_REQUEST, MixerPanel),
             "f6": (PARAMETER_PANEL_REQUEST, ParameterPanel),
-            "f7": (DECK_PANEL_REQUEST, DecksPanel),
             "f8": (LOOP_PANEL_REQUEST, LoopRecorderPanel),
             "f9": (CLOCK_PANEL_REQUEST, ClockPanel),
             "f10": (SEQUENCER_PANEL_REQUEST, SequencerPanel),

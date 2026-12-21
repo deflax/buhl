@@ -80,7 +80,7 @@ def signal_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
         stream = health.stream
         flow = track_flow(track, first_solo(tracks), health, engine.master_gain, index, focus, detailed=True)
         deck = is_deck_track(track)
-        source_panel = "f7" if deck and not track.worker_failure else "f4"
+        source_panel = "f6" if deck and not track.worker_failure else "f4"
         source = source_text(track)
         if deck:
             source += "; playing" if track.deck.get("play") else "; paused"

@@ -7,6 +7,7 @@ import unittest
 
 from prompt_toolkit.buffer import Buffer
 from rich.text import Text
+from textual.widgets import OptionList
 
 from vcpi.audio_state import ParameterSnapshot, PluginSnapshot, TrackSnapshot
 from vcpi.commands.mixer import MIXER_PANEL_REQUEST, mixer_panel_request
@@ -26,22 +27,36 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             "play": ParameterSnapshot(kind="bool"),
         }, values={"index": 1, "seek": 0, "play": False})
         self.track = TrackSnapshot("Deck", "", self.plugin, source_type="deck")
-        engine = SimpleNamespace(state_lock=RLock(), tracks=[self.track], set_parameter=self.set_parameter,
+        self.lead = TrackSnapshot("Lead", "", PluginSnapshot(2, parameters={
+            "shape": ParameterSnapshot(kind="bool"),
+        }, values={"shape": False}), source_type="pd")
+        engine = SimpleNamespace(state_lock=RLock(), tracks=[self.track, self.lead],
+                                 set_parameter=self.set_parameter, deck_command=self.deck_command,
                                  set_track_state=self.set_track_state, running=False, master_gain=1.0)
         cue = SimpleNamespace(snapshot=lambda: SimpleNamespace(armed=False, route=None))
         self.host = SimpleNamespace(engine=engine, track_focus=TrackFocus(), outputs=SimpleNamespace(cue=cue))
         self.app = _PanelApp({"f5": (MIXER_PANEL_REQUEST, MixerPanel), "f6": (PARAMETER_PANEL_REQUEST, ParameterPanel)},
                              "f6", Text("> "), self.request, Buffer(), lambda key: None)
 
-    def set_parameter(self, index, name, value, *, fx_index):
+    def set_parameter(self, index, name, value, *, fx_index=None):
         self.writes.append((name, value))
         self.plugin.values[name] = value
+        if name == "index" and self.track.deck.get("tracks"):
+            self.track.deck.update(loading=True, requested_track_id=self.track.deck["tracks"][value - 1]["id"])
+            return value
         if name == "index" or (name == "seek" and self.track.deck.get("loading")):
             if self.track.deck.get("loading"):
                 self.plugin.values["index"] = self.track.deck.pop("requested_index")
                 self.track.deck["loading"] = False
             self.plugin.parameters["seek"].range = (0, 90)
         return value
+
+    def deck_command(self, index, action, *, expected_song_id):
+        track = self.host.engine.tracks[index]
+        if action == "play_toggle" and track.deck["track_id"] == expected_song_id:
+            track.deck["play"] = not track.deck.get("play", False)
+            return True
+        return False
 
     def set_track_state(self, index, **fields):
         track = self.host.engine.tracks[index]
@@ -58,6 +73,46 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         if self.app.pending is not None:
             await self.app.pending
             await pilot.pause()
+
+    async def test_deck_playlist_and_transport_precede_parameters_on_the_selected_track(self):
+        self.track.deck.update(
+            tracks=[{"id": str(i), "title": f"Song {i}"} for i in range(1, 13)],
+            track_id="1", requested_track_id="1", duration=90, waveform=b"\x80\x00\x00")
+        async with self.app.run_test(size=(100, 26)) as pilot:
+            await self.settle(pilot)
+            screen = self.app.screen
+            tracks = screen.query_one("#parameter-tracks", OptionList)
+            playlist = screen.query_one("#deck-playlist", OptionList)
+            timeline = screen.query_one("#deck-timeline")
+            play = screen.query_one("#play_toggle")
+            slider = screen.query(".parameter-slider").first()
+            self.assertLess(timeline.region.y, playlist.region.y)
+            self.assertLess(playlist.region.y, play.region.y)
+            self.assertLess(play.region.y, slider.region.y)
+            self.assertGreater(playlist.region.height, 0)
+            self.assertLess(playlist.region.height, playlist.option_count)
+
+            await pilot.press("f7")
+            self.assertIs(self.app.screen, screen)
+            await pilot.click(play)
+            await self.settle(pilot)
+            self.assertTrue(self.track.deck["play"])
+
+            tracks.focus()
+            await pilot.press("enter")
+            self.assertIs(self.app.focused, playlist)
+            await pilot.press("end", "enter")
+            await self.settle(pilot)
+            self.assertEqual(self.writes, [("index", 12)])
+            self.assertTrue(play.disabled)
+            self.assertIn("Requested", playlist.get_option_at_index(11).prompt.plain)
+
+            tracks.focus()
+            await pilot.press("down")
+            await self.settle(pilot)
+            self.assertEqual(timeline.region.height, 0)
+            self.assertTrue(screen.query_one(".parameter-switch").visible)
+            self.assertEqual(self.host.track_focus.snapshot()[0], 0)
 
     async def test_index_drag_only_loads_released_slot_and_clicks_still_work(self):
         async with self.app.run_test(size=(100, 26)) as pilot:

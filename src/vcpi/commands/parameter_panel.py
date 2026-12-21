@@ -4,6 +4,7 @@ import json
 from math import isfinite
 from typing import TYPE_CHECKING
 
+from vcpi.commands.deck_panel import DECK_ACTION_FIELDS, apply_deck_action, deck_snapshot
 from vcpi.deck_bank import DECK_LOOP_BARS_BY_LABEL
 from vcpi.models import NUM_TRACKS, is_deck_track
 
@@ -16,6 +17,7 @@ PARAMETER_PANEL_REQUEST = "\x02parameters"
 _VIEW = {"track"}
 _WRITE = _VIEW | {"fx", "generation", "token", "name", "value"}
 _GROUPS = {"controls", "settings"}
+_DECK_WRITES = tuple(DECK_ACTION_FIELDS.values())
 
 
 def _controls(plugin: "PluginSnapshot", deck: dict | None) -> list[dict[str, object]]:
@@ -55,6 +57,9 @@ def _snapshot(engine, index: int) -> dict[str, object]:
     with engine.state_lock:
         tracks = engine.tracks
         track = tracks[index]
+        generation = track.generation if track is not None else None
+        deck = track.deck if is_deck_track(track) else None
+        deck_state = (track.generation, track.worker_failure, deck.copy()) if deck is not None else None
         groups = []
         if track is not None:
             for slot, plugin in enumerate((track.plugin, *track.effects)):
@@ -62,10 +67,11 @@ def _snapshot(engine, index: int) -> dict[str, object]:
                     groups.append({
                         "fx": slot, "token": plugin.token,
                         "label": "Source" if slot == 0 else f"FX {slot} · {plugin.display_label or plugin.name}",
-                        "parameters": _controls(plugin, track.deck if slot == 0 and is_deck_track(track) else None),
+                        "parameters": _controls(plugin, deck if slot == 0 else None),
                     })
-        return {"track": index + 1, "tracks": [item.name if item is not None else None for item in tracks],
-                "generation": track.generation if track is not None else None, "groups": groups}
+        names = [item.name if item is not None else None for item in tracks]
+    return {"track": index + 1, "tracks": names, "generation": generation, "groups": groups,
+            "deck": deck_snapshot(index + 1, *deck_state) if deck_state is not None else None}
 
 
 def parameter_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
@@ -73,12 +79,15 @@ def parameter_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]
     engine = host.engine
     if request == {}:
         return _snapshot(engine, host.track_focus.snapshot()[0])
-    if not isinstance(request, dict) or request.keys() not in (_VIEW, _WRITE):
-        raise ValueError("expected a track, with component and parameter details when applying")
+    if not isinstance(request, dict) or request.keys() not in (_VIEW, _WRITE, *_DECK_WRITES):
+        raise ValueError("expected a track with optional parameter or deck action details")
     track = request["track"]
     if type(track) is not int or not 1 <= track <= NUM_TRACKS:
         raise ValueError("invalid track number")
     index = track - 1
+    if "action" in request:
+        apply_deck_action(engine, index, request)
+        return _snapshot(engine, index)
     if "value" not in request:
         return _snapshot(engine, index)
     slot = request["fx"]

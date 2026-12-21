@@ -1,19 +1,11 @@
-"""Cached deck browsing and live transport for the terminal panel."""
-
-import json
-from typing import TYPE_CHECKING
+"""Cached deck browsing and live transport for track parameters."""
 
 from vcpi.deck_bank import current_song_label, playlist_by_bpm
-from vcpi.models import NUM_TRACKS, is_deck_track
+from vcpi.models import is_deck_track
 
-if TYPE_CHECKING:
-    from vcpi.host import VcpiCore
-
-DECK_PANEL_REQUEST = "\x02decks"
-_VIEW = {"track"}
-_TRANSPORT = _VIEW | {"generation", "action", "song_id"}
+_TRANSPORT = {"track", "generation", "action", "song_id"}
 _SELECT = _TRANSPORT | {"slot"}
-_FIELDS = {
+DECK_ACTION_FIELDS = {
     "select": _SELECT, "play_toggle": _TRANSPORT, "cue": _TRANSPORT, "cue_set": _TRANSPORT,
 }
 _SONG_CHANGED = "The loaded song changed or is switching. Try again when it is loaded."
@@ -44,17 +36,7 @@ def _timeline(deck: dict, switching: bool, cue: float | None) -> dict[str, objec
     }
 
 
-def _snapshot(engine, preferred: int) -> dict[str, object]:
-    with engine.state_lock:
-        decks = {number: track for number, track in enumerate(engine.tracks, 1) if is_deck_track(track)}
-        options = [{"track": number, "name": track.name} for number, track in decks.items()]
-        if not decks:
-            return {"decks": options, "deck": None}
-        track_number = preferred if preferred in decks else next(iter(decks))
-        track = decks[track_number]
-        deck = track.deck.copy()  # Publication can update fields; sort outside the lock.
-        generation, failure = track.generation, track.worker_failure
-
+def deck_snapshot(track_number: int, generation: int, failure: str | None, deck: dict) -> dict[str, object]:
     loaded = deck.get("track_id") or None
     requested = deck.get("requested_track_id") or None
     error = deck.get("error")
@@ -67,7 +49,7 @@ def _snapshot(engine, preferred: int) -> dict[str, object]:
         for slot, entry, bpm in playlist_by_bpm(deck)
     ]
     cue = deck.get("cue") if deck.get("cue_set") else None
-    panel = {
+    return {
         "track": track_number, "generation": generation, "songs": songs,
         "loaded": loaded, "title": current_song_label(deck) if loaded else None,
         "requested": requested if switching or (error and requested != loaded) else None,
@@ -77,7 +59,6 @@ def _snapshot(engine, preferred: int) -> dict[str, object]:
         "error": failure or error, "failed": bool(failure),
         "timeline": _timeline(deck, switching, cue),
     }
-    return {"decks": options, "deck": panel}
 
 
 def _checked_deck(track, generation: int) -> dict:
@@ -88,24 +69,11 @@ def _checked_deck(track, generation: int) -> dict:
     return track.deck
 
 
-def deck_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
-    request = json.loads(payload)
-    engine = host.engine
-    if request == {}:
-        return _snapshot(engine, host.track_focus.snapshot()[0] + 1)
-    if not isinstance(request, dict) or request.keys() not in (_VIEW, _TRANSPORT, _SELECT):
-        raise ValueError("expected a deck track, with song and action details when applying")
-    number = request["track"]
-    if type(number) is not int or not 1 <= number <= NUM_TRACKS:
-        raise ValueError("invalid track number")
-    if request.keys() == _VIEW:
-        return _snapshot(engine, number)
-
-    index = number - 1
+def apply_deck_action(engine, index: int, request: dict) -> None:
     action, song_id = request["action"], request["song_id"]
     if not isinstance(action, str) or not isinstance(song_id, str) or not song_id:
         raise ValueError("expected a deck action and song ID")
-    if request.keys() != _FIELDS.get(action):
+    if request.keys() != DECK_ACTION_FIELDS.get(action):
         raise ValueError("invalid deck action")
     slot = request.get("slot")
     already_selected = False
@@ -122,4 +90,3 @@ def deck_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
             engine.set_parameter(index, "index", slot)
     elif engine.deck_command(index, action, expected_song_id=song_id) is False:
         raise ValueError(_SONG_CHANGED)
-    return _snapshot(engine, number)

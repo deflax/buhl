@@ -53,14 +53,14 @@ color, and the function keys switch directly from any panel:
 |---|---|
 | Yellow — Setup | **F1** Command, **F2** Audio, **F3** MIDI, **F4** Tracks |
 | Green — Mixing & parameters | **F5** Mixer, **F6** Track Parameters |
-| Pimpernel Orange — Decks & loops | **F7** Decks, **F8** Loop Recorder |
+| Pimpernel Orange — Loops | **F8** Loop Recorder |
 | Purple — Less-used panels | **F9** Clock & Transport, **F10** Sequencer, **F11** Signal Check, **F12** Sessions |
 
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
 and any unfinished command stay below it.
 Inside a panel, the prompt is aligned to the right.
-On Command, the bar shows **F2–F12**; use those function keys to keep native
-mouse scrolling and text selection. Inside a panel the shortcuts are also
+On Command, the bar shows the available panel shortcuts; use those function
+keys to keep native mouse scrolling and text selection. Inside a panel the shortcuts are also
 clickable and the current panel is underlined. **F1** or **Ctrl+D** returns to
 Command. At an empty Command prompt, **Ctrl+D** disconnects.
 Start typing on any panel to edit `buhl>` in place, unless a value field has focus.
@@ -137,11 +137,12 @@ cue output in **F2 Audio Setup** before adjusting Cue.
 Sliders and switches apply immediately. Type an exact value and press
 **Enter** or click **Set** to write it. Press **Esc** to return to the prompt.
 
-### Decks
+### Decks in Track Parameters
 
-Press **F7** to browse loaded deck and loop tracks without changing the daemon's
-track focus. Use **↑/↓** in the deck list, then **Enter** or **Tab** to move to
-the playlist. The playlist is sorted by detected BPM; slot numbers stay the same.
+In **F6 Params**, select a deck or loop track to see its playlist, waveform,
+and transport above the exposed parameters. This does not change the daemon's
+track focus. Press **Enter** or **Tab** to move from the track list to the
+playlist. Songs are sorted by detected BPM; slot numbers stay the same.
 Press **Enter** on a song or click it to request it. **Requested** means the
 switch is in progress; **Loaded** marks the song the engine has actually switched
 to. If a request fails, the panel shows the error and leaves the loaded marker
@@ -227,8 +228,8 @@ playlist. Turn off the sync-ready filter for audio that doesn't need a beat grid
 Select an insert to preview its removal. Loading, clearing, and removing inserts
 all show a preview before making changes.
 Read what will change, then choose **Confirm** to apply or **Cancel** to keep
-playing the current setup. Use **F6** to edit track parameters, **F7** for deck
-transport, and **F2** or **F3** to configure audio or MIDI routing.
+playing the current setup. Use **F6** for track parameters and deck transport,
+and **F2** or **F3** to configure audio or MIDI routing.
 
 ### Sessions
 
@@ -250,7 +251,7 @@ to enter a BPM and enable or disable Ableton Link. An external clock can
 override a manually set tempo. **Start** resets to beat one, **Stop** pauses
 the shared transport, **Continue** resumes from the stopped position, and
 **Align** resets to beat one without changing whether transport is running.
-Deck play/pause remains independent in **F7 Decks**.
+Deck play/pause remains independent in **F6 Params**.
 
 ### Sequencer
 

@@ -392,6 +392,7 @@ class ControlPanel(PanelScreen):
     BINDINGS = [Binding("escape", "close", "Close", show=False),
                 Binding("ctrl+r", "reload", "Reload", show=False)]
     DEFAULT_CSS = """
+    ControlPanel .parameter-groups { height: auto; }
     ControlPanel .parameter-row, ControlPanel .parameter-controls { height: auto; }
     ControlPanel .parameter-row { margin-bottom: 1; }
     ControlPanel .parameter-slider { width: 1fr; height: 1; margin-right: 1; color: $success; }
@@ -427,13 +428,13 @@ class ControlPanel(PanelScreen):
     ControlPanel #parameter-status { height: auto; }
     """
 
-    def __init__(self, request: Callable[[dict[str, object]], None]):
+    def __init__(self, request: Callable[[dict[str, object]], None], *, prefix: Widget | None = None):
         super().__init__()
         self._request = request
         self._state: dict[str, Any] | None = None
         self._busy: str | None = None
         self._applying: tuple[_ParameterRow, dict[str, object]] | None = None
-        self._queued_edits: dict[_ParameterRow, dict[str, object]] = {}
+        self._queued_edits: dict[_ParameterRow | None, dict[str, object]] = {}
         self._reload_pending = False
         self._rows: dict[tuple[int | None, str], _ParameterRow] = {}
         self._options: dict[int | str, Any] = {}
@@ -441,7 +442,9 @@ class ControlPanel(PanelScreen):
         self._heading = self.heading
         self._title = Label(self._heading, classes="panel-heading", markup=False)
         self._tracks = OptionList(id="parameter-tracks", classes="split-sidebar")
-        self._controls = VerticalScroll(id="parameter-controls", classes="split-detail")
+        self._groups = Vertical(classes="parameter-groups")
+        detail = (self._groups,) if prefix is None else (prefix, self._groups)
+        self._controls = VerticalScroll(*detail, id="parameter-controls", classes="split-detail")
         self._controls.can_focus = False
         self._status = Static(id="parameter-status", markup=False)
 
@@ -508,15 +511,23 @@ class ControlPanel(PanelScreen):
         self.return_to_prompt()
 
     def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
-        if self._state is not None and self._selected() != self._state[self.target_field]:
+        if (event.option_list is self._tracks and self._state is not None
+                and self._selected() != self._state[self.target_field]):
             if self._busy is None:
                 self._read(self._selected())
             else:
                 self._controls.disabled = True
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        if self._rows and not self._controls.disabled:
+        if event.option_list is self._tracks and not self._controls.disabled:
+            self._focus_controls()
+
+    def _focus_controls(self) -> None:
+        if self._rows:
             next(iter(self._rows.values())).first_control.focus()
+
+    def _show_extra_controls(self, state: dict[str, Any]) -> None:
+        pass
 
     async def receive_reply(self, reply: PanelReply) -> None:
         action = self._busy
@@ -565,6 +576,7 @@ class ControlPanel(PanelScreen):
         if heading != self._heading:
             self._heading = heading
             self._title.update(heading)
+        self._show_extra_controls(state)
         groups = state["groups"]
         if (action in ("apply", "refresh") and previous is not None and previous[self.target_field] == target
                 and previous["generation"] == state["generation"] and _same_layout(previous["groups"], groups)):
@@ -576,6 +588,8 @@ class ControlPanel(PanelScreen):
                                    preserve=row in self._queued_edits)
         else:
             await self._replace_controls(groups, option)
+            if action == "read":
+                self._controls.scroll_home(animate=False)
         if self._selected() != target:
             self._controls.disabled = True
             return
@@ -585,7 +599,7 @@ class ControlPanel(PanelScreen):
             self._status.update(Text(state.get("message", ""), style=style))
 
     async def _replace_controls(self, groups, option: Any) -> None:
-        await self._controls.remove_children()
+        await self._groups.remove_children()
         self._rows.clear()
         widgets = []
         for group in groups:
@@ -599,8 +613,7 @@ class ControlPanel(PanelScreen):
                 widgets.append(row)
         if not widgets:
             widgets.append(Static(self._empty_controls(option)))
-        await self._controls.mount(*widgets)
-        self._controls.scroll_home(animate=False)
+        await self._groups.mount(*widgets)
 
     @on(_ParameterRow.Apply)
     def _apply_parameter(self, event: _ParameterRow.Apply) -> None:
@@ -618,15 +631,18 @@ class ControlPanel(PanelScreen):
                    "name": name, "value": event.value}
         if slot is not None:
             request.update(fx=slot, token=event.row.token)
-        if self._busy is not None:
-            self._queued_edits[event.row] = request
-            if self._busy == "refresh" and pending is None:
-                self._status.update("Applying parameter…")
-        else:
-            self._send_edit(event.row, request)
+        self._enqueue_edit(event.row, request)
 
-    def _send_edit(self, row: _ParameterRow, request: dict[str, object]) -> None:
+    def _enqueue_edit(self, row: _ParameterRow | None, request: dict[str, object]) -> None:
+        if self._busy is not None:
+            self._queued_edits[row] = request
+            if self._busy == "refresh":
+                self._status.update("Applying deck control…" if row is None else "Applying parameter…")
+        else:
+            self._send_edit(row, request)
+
+    def _send_edit(self, row: _ParameterRow | None, request: dict[str, object]) -> None:
         self._busy = "apply"
-        self._applying = row, request
-        self._status.update("Applying parameter…")
+        self._applying = None if row is None else (row, request)
+        self._status.update("Applying deck control…" if row is None else "Applying parameter…")
         self._request(request)

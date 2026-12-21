@@ -16,7 +16,6 @@ PANEL_SHORTCUTS = (
     ("f4", "Tracks", BANGFACE_YELLOW),
     ("f5", "Mixer", DVAISKA_GREEN),
     ("f6", "Params", DVAISKA_GREEN),
-    ("f7", "Decks", PIMPERNEL_ORANGE),
     ("f8", "Loops", PIMPERNEL_ORANGE),
     ("f9", "Clock", VIOLACEA_VIOLET),
     ("f10", "Sequencer", VIOLACEA_VIOLET),
