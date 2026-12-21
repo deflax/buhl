@@ -33,6 +33,9 @@ class DeckControls(Vertical):
 
     DEFAULT_CSS = """
     DeckControls { height: auto; margin-bottom: 1; }
+    DeckControls #deck-header { height: 1; }
+    DeckControls #deck-header Label { width: 1fr; }
+    DeckControls #deck-playlist-toggle { width: 17; }
     DeckControls .deck-heading { height: 1; }
     DeckControls #deck-playlist { height: auto; max-height: 7; }
     DeckControls .deck-actions { height: 1; }
@@ -47,6 +50,10 @@ class DeckControls(Vertical):
         self._song_scope: tuple[int, int] | None = None
         self._rows: dict[str, _SongRow] = {}
         self._playlist = OptionList(id="deck-playlist")
+        self._playlist.display = False
+        self._playlist_toggle = Button("Show Playlist", id="deck-playlist-toggle",
+                                       classes="panel-action panel-view-toggle")
+        self._playlist_toggle.display = False
         self._heading = Label("Deck", classes="panel-heading", markup=False)
         self._song_id = Static(classes="deck-heading", markup=False)
         self._timeline = DeckTimeline(id="deck-timeline")
@@ -60,7 +67,7 @@ class DeckControls(Vertical):
         self._status = Static(id="deck-status", markup=False)
 
     def compose(self) -> ComposeResult:
-        yield self._heading
+        yield Horizontal(self._heading, self._playlist_toggle, id="deck-header")
         yield self._loaded
         yield self._transport
         yield self._requested
@@ -72,7 +79,7 @@ class DeckControls(Vertical):
 
     def focus_first(self) -> bool:
         if self._rows:
-            self._playlist.focus()
+            self._playlist_toggle.focus()
         elif self.display and not self._play.disabled:
             self._play.focus()
         else:
@@ -95,6 +102,9 @@ class DeckControls(Vertical):
             self._apply("select", event.option.id, slot=slot)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button is self._playlist_toggle:
+            self._set_playlist_open(not self._playlist.display)
+            return
         if event.button not in (self._play, self._cue, self._cue_set):
             return
         deck = self._deck
@@ -110,7 +120,6 @@ class DeckControls(Vertical):
         self._timeline.show_deck(deck)
         if deck is None:
             return
-        self._playlist.display = bool(self._rows)
         loaded = deck["loaded"]
         self._song_id.display = self._transport.display = bool(loaded)
         enabled = bool(deck and loaded and not deck["switching"] and not deck["failed"])
@@ -136,6 +145,10 @@ class DeckControls(Vertical):
             self._requested.update(_line(f"{label}: {slot} · {terminal_literal(title)}"))
         self._status.update(_line(terminal_literal(deck["error"] or "")))
 
+    def _set_playlist_open(self, opened: bool) -> None:
+        self._playlist.display = opened
+        self._playlist_toggle.label = "Hide Playlist" if opened else "Show Playlist"
+
     def _show_playlist(self, deck: dict[str, Any] | None) -> None:
         scope = (deck["track"], deck["generation"]) if deck else None
         rows: dict[str, _SongRow] = {}
@@ -151,6 +164,9 @@ class DeckControls(Vertical):
                 else:
                     marker = ""
                 rows[song_id] = (song["slot"], song["title"], song["bpm"], marker)
+        self._playlist_toggle.display = bool(rows)
+        if self._playlist.display and (scope != self._song_scope or not rows):
+            self._set_playlist_open(False)
         if scope != self._song_scope or tuple(rows) != tuple(self._rows):
             index = self._playlist.highlighted
             option = (self._playlist.get_option_at_index(index)

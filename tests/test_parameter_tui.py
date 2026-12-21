@@ -74,7 +74,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await self.app.pending
             await pilot.pause()
 
-    async def test_deck_playlist_and_transport_precede_parameters_on_the_selected_track(self):
+    async def test_playlist_toggle_reveals_song_selection_without_hiding_other_controls(self):
         self.track.deck.update(
             tracks=[{"id": str(i), "title": f"Song {i}"} for i in range(1, 13)],
             track_id="1", requested_track_id="1", duration=90, waveform=b"\x80\x00\x00")
@@ -83,14 +83,14 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             screen = self.app.screen
             tracks = screen.query_one("#parameter-tracks", OptionList)
             playlist = screen.query_one("#deck-playlist", OptionList)
+            toggle = screen.query_one("#deck-playlist-toggle")
             timeline = screen.query_one("#deck-timeline")
             play = screen.query_one("#play_toggle")
             slider = screen.query(".parameter-slider").first()
-            self.assertLess(timeline.region.y, playlist.region.y)
-            self.assertLess(playlist.region.y, play.region.y)
+            self.assertFalse(playlist.display)
+            self.assertGreater(toggle.region.x, play.region.x)
+            self.assertLess(toggle.region.y, timeline.region.y)
             self.assertLess(play.region.y, slider.region.y)
-            self.assertGreater(playlist.region.height, 0)
-            self.assertLess(playlist.region.height, playlist.option_count)
 
             await pilot.press("f7")
             self.assertIs(self.app.screen, screen)
@@ -100,19 +100,33 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
 
             tracks.focus()
             await pilot.press("enter")
+            self.assertIs(self.app.focused, toggle)
+            await pilot.press("enter", "tab")
             self.assertIs(self.app.focused, playlist)
+            self.assertLess(timeline.region.y, playlist.region.y)
+            self.assertLess(playlist.region.y, play.region.y)
+            self.assertGreater(playlist.region.height, 0)
+            self.assertLess(playlist.region.height, playlist.option_count)
             await pilot.press("end", "enter")
             await self.settle(pilot)
             self.assertEqual(self.writes, [("index", 12)])
             self.assertTrue(play.disabled)
             self.assertIn("Requested", playlist.get_option_at_index(11).prompt.plain)
+            await pilot.click(toggle)
+            self.assertFalse(playlist.display)
+            self.assertGreater(timeline.region.height, 0)
 
             tracks.focus()
             await pilot.press("down")
             await self.settle(pilot)
             self.assertEqual(timeline.region.height, 0)
+            self.assertFalse(toggle.display)
             self.assertTrue(screen.query_one(".parameter-switch").visible)
             self.assertEqual(self.host.track_focus.snapshot()[0], 0)
+            await pilot.press("up")
+            await self.settle(pilot)
+            self.assertTrue(toggle.display)
+            self.assertFalse(playlist.display)
 
     async def test_index_drag_only_loads_released_slot_and_clicks_still_work(self):
         async with self.app.run_test(size=(100, 26)) as pilot:

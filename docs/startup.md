@@ -139,10 +139,12 @@ Sliders and switches apply immediately. Type an exact value and press
 
 ### Decks in Track Parameters
 
-In **F6 Params**, select a deck or loop track to see its playlist, waveform,
-and transport above the exposed parameters. This does not change the daemon's
-track focus. Press **Enter** or **Tab** to move from the track list to the
-playlist. Songs are sorted by detected BPM; slot numbers stay the same.
+In **F6 Params**, select a deck or loop track to see its waveform and
+transport above the exposed parameters without changing the daemon's track
+focus. Use **Show Playlist** at the top right of the deck section to reveal the
+song list. From the track list, press **Enter** or **Tab** to focus the button.
+Press **Enter** to open it and **Tab** to browse the songs. Use **Hide Playlist**
+to collapse the list again. Songs are sorted by detected BPM; slot numbers stay the same.
 Press **Enter** on a song or click it to request it. **Requested** means the
 switch is in progress; **Loaded** marks the song the engine has actually switched
 to. If a request fails, the panel shows the error and leaves the loaded marker
