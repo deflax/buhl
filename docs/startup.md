@@ -165,11 +165,32 @@ Press **Esc** to return to Command.
 
 ### MIDI Setup
 
-Press **F3** to connect or disconnect generic MIDI inputs. Select a port on the
-left, then choose **Connect**, **Disconnect**, or **Forget** for a saved input
-that isn't connected. Ambiguous names and ports reserved by controller
-integrations cannot be opened here. Use **Reload** or **Ctrl+R** after plugging in
-hardware or changing MIDI configuration from another client.
+**F3** opens **Hardware Controllers**. Use **General MIDI** or **Ctrl+T** to
+open generic input routing, or **MIDI Monitor** or **Ctrl+G** to watch input.
+
+#### Hardware Controllers
+
+Choose **MIDI Mix**, **BeatStep Pro**, or **Xone:K2** on the left. Press **Enter**
+to move to the port selectors on the right, or use the mouse. Select an
+**Input** or, for MIDI Mix and Xone:K2, an **LED output** port, then use the
+Apply button below its list. Choose **Off** to disconnect that direction and
+forget its saved port. For BeatStep Pro, **Off** also disables automatic
+reconnection. Ambiguous ports and ports in use or reserved for another role
+cannot be selected. Use **Ctrl+R** after plugging in hardware to reload the
+port choices.
+
+The view shows active and saved connections above the selectors. Tab to the
+binding list to inspect a control's MIDI message, current target, cached value,
+and why it may be inactive. The map reflects what buhl expects; editing a port
+doesn't change the controller's mapping. Press **Esc** to return to Command.
+
+#### General MIDI
+
+Select a port on the left, then choose **Connect**, **Disconnect**, or
+**Forget** for a saved input that isn't connected. Ambiguous names and ports
+reserved by controller integrations cannot be opened here. Use **Reload** or
+**Ctrl+R** after plugging in hardware or changing MIDI configuration from
+another client.
 
 On the right, the grid shows all 16 MIDI channels and their assigned tracks
 (`—` means unassigned). All generic inputs share this grid. Use the arrow keys
@@ -178,23 +199,7 @@ or **Unassigned**, then activate **Assign**, **Move**, or **Clear**. Moving an
 assigned channel shows both its old and new tracks before you apply. If another
 client changes the channel first, MIDI Setup shows the new assignment instead
 of overwriting it. You can route to an empty track before loading a source.
-Press **Esc** to return to Command.
-
-#### Hardware Controllers
-
-In **F3 MIDI Setup**, click **Hardware Controllers** or press **Ctrl+T**.
-Choose **MIDI Mix**, **BeatStep Pro**, or **Xone:K2** with the arrow keys or
-mouse. Select an **Input** or, for MIDI Mix and Xone:K2, an **LED output** port
-and apply the change. Choose **Off** to disconnect that direction and forget its
-saved port. For BeatStep Pro, **Off** also disables automatic reconnection.
-Ambiguous ports and ports in use or reserved for another role cannot be selected.
-Use **Ctrl+R** after plugging in hardware to see the current port choices.
-
-The view shows active and saved connections. Tab to the binding list to inspect
-a control's MIDI message, current target, cached value, and why it may be
-inactive. The binding map reflects what buhl expects; editing a port doesn't
-change the controller's mapping. Press **Esc** or **Ctrl+T** to return to
-generic MIDI routing.
+Press **Esc** or **Ctrl+T** to return to Hardware Controllers.
 
 #### MIDI Monitor
 
@@ -208,7 +213,8 @@ Use the filter to narrow the history by port, message, channel, or track.
 **Pause** freezes the view without recording events from the pause; **Clear**
 clears only your history. The daemon keeps a short, in-memory history while
 monitoring is active. Leaving the view, switching panels, or disconnecting
-stops capture for that client. Press **Esc** or **Ctrl+G** to return to routing.
+stops capture for that client. Press **Esc** or **Ctrl+G** to return to the
+previous MIDI page.
 
 ### Track Setup
 

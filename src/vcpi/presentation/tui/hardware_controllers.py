@@ -31,7 +31,7 @@ def _append_port(text: Text, label: str, port: str | None, preferred: str | None
 
 class _PortPicker(Vertical):
     def __init__(self, direction: str, label: str):
-        super().__init__(classes="controller-picker")
+        super().__init__(id=f"controller-{direction}-picker", classes="controller-picker")
         self.direction = direction
         self._label = label
         self.choices = OptionList(id=f"controller-{direction}")
@@ -76,12 +76,13 @@ class HardwareControllers(Vertical):
     HardwareControllers OptionList { border-top: none !important; border-bottom: none !important; }
     HardwareControllers #controller-bindings { height: 1fr; }
     HardwareControllers #controller-devices { height: 3; }
+    HardwareControllers #controller-inspector { height: 1fr; margin-top: 1; }
     HardwareControllers #controller-inspector:focus { background: $boost; }
-    HardwareControllers #controller-detail { margin: 1 0; }
-    HardwareControllers #controller-editor { height: 5; }
+    HardwareControllers #controller-editor { height: 2fr; min-height: 6; }
     HardwareControllers .controller-picker { width: 1fr; }
+    HardwareControllers #controller-output-picker { margin-left: 1; }
     HardwareControllers .controller-picker OptionList { height: 1fr; }
-    HardwareControllers .controller-picker Button { min-width: 20; }
+    HardwareControllers .controller-picker Button { min-width: 0; }
     HardwareControllers #controller-status { height: auto; max-height: 2; }
     """
 
@@ -95,8 +96,7 @@ class HardwareControllers(Vertical):
         self._ports = Static("Reading controller map…", id="controller-ports", markup=False)
         self._detail = Static(id="controller-detail", markup=False)
         self._description = Static(markup=False)
-        self._inspector = VerticalScroll(self._ports, self._detail, self._description,
-                                         id="controller-inspector", classes="split-detail")
+        self._inspector = VerticalScroll(self._detail, self._description, id="controller-inspector")
         self._pickers = (_PortPicker("input", "Input"), _PortPicker("output", "LED output"))
         self._editor = Horizontal(*self._pickers, id="controller-editor")
         self._editor.display = False
@@ -104,15 +104,17 @@ class HardwareControllers(Vertical):
         self._status = Static(id="controller-status", markup=False)
 
     def compose(self) -> ComposeResult:
-        yield Label("Hardware Controllers · Expected map, not verified", classes="panel-heading")
-        yield Label("↑/↓ Browse · Tab Fields · Enter Select · Ctrl+R Reload ports · Esc Back")
+        yield Label("Hardware Controllers", classes="panel-heading")
+        yield Label("↑/↓ Browse · Enter Ports · Tab Controls · Ctrl+R Reload · Esc Back")
         with Horizontal(classes="split-browser"):
             with Vertical(classes="split-sidebar"):
                 yield self._devices
-                yield Label("Bindings", classes="panel-heading")
+                yield Label("Bindings (expected)", classes="panel-heading")
                 yield self._bindings_list
-            yield self._inspector
-        yield self._editor
+            with Vertical(classes="split-detail"):
+                yield self._ports
+                yield self._editor
+                yield self._inspector
         yield self._status
 
     def activate(self) -> None:
@@ -152,7 +154,8 @@ class HardwareControllers(Vertical):
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         event.stop()
         if event.option_list is self._devices:
-            self._bindings_list.focus()
+            if self._editor.display and not self._editor.disabled:
+                self._pickers[0].choices.focus()
         else:
             for picker in self._pickers:
                 if event.option_list is picker.choices:

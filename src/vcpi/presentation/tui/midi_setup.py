@@ -52,13 +52,14 @@ class MidiSetup(PanelScreen):
         self._controller_inflight: dict[str, Any] | None = None
         self._controller_pending: dict[str, object] | None = None
         self._routing_dirty = False
-        self._subpages = ContentSwitcher(initial="midi-routing", id="midi-subpages")
-        self._toggle_view = Button("Hardware Controllers", id="midi-toggle-view",
+        self._subpages = ContentSwitcher(initial="midi-controllers", id="midi-subpages")
+        self._toggle_view = Button("General MIDI", id="midi-toggle-view",
                                    classes="panel-action panel-view-toggle")
         self._controllers = HardwareControllers(self._request_controller, id="midi-controllers")
         self._toggle_monitor = Button("MIDI Monitor", id="midi-monitor-view",
                                       classes="panel-action panel-view-toggle")
         self._monitor = MidiMonitorView(self._pause_monitor, self._clear_monitor, id="midi-monitor")
+        self._monitor_return = "midi-controllers"
         self._monitor_open = False
         self._monitor_paused = False
         self._monitor_cursor = 0
@@ -86,8 +87,10 @@ class MidiSetup(PanelScreen):
                 yield self._toggle_view
                 yield self._toggle_monitor
             with self._subpages:
+                yield self._controllers
                 with Vertical(id="midi-routing"):
-                    yield Label("Enter Select · Ctrl+T Controllers · Ctrl+G Monitor · Ctrl+R Reload")
+                    yield Label("General MIDI · Ctrl+T Hardware Controllers · Ctrl+R Reload · Esc Back",
+                                classes="panel-heading")
                     with Horizontal(classes="split-browser"):
                         with Vertical(classes="split-sidebar"):
                             yield Label("Generic MIDI inputs", classes="panel-heading")
@@ -101,7 +104,6 @@ class MidiSetup(PanelScreen):
                             yield self._destinations
                             yield Horizontal(self._apply, classes="midi-buttons")
                     yield self._status
-                yield self._controllers
                 yield self._monitor
 
     def on_mount(self) -> None:
@@ -109,22 +111,25 @@ class MidiSetup(PanelScreen):
             self._grid.add_column("", width=8)
         for i in range(0, 16, _GRID_WIDTH):
             self._grid.add_row(*(f"{j + 1:02} → —" for j in range(i, i + _GRID_WIDTH)))
-        self._port_list.focus()
+        self._controllers.activate()
         self.action_reload()
         self.set_interval(0.75, self._refresh_controllers)
         self.set_interval(0.35, self._poll_monitor)
 
     def action_close(self) -> None:
-        if self._subpages.current != "midi-routing":
-            self._show_view("midi-routing")
+        view = self._subpages.current
+        if view == "midi-monitor":
+            self._show_view(self._monitor_return)
+        elif view == "midi-routing":
+            self._show_view("midi-controllers")
         else:
             self.return_to_prompt()
 
     def action_toggle_view(self) -> None:
-        self._show_view("midi-routing" if self._subpages.current == "midi-controllers" else "midi-controllers")
+        self._show_view("midi-controllers" if self._subpages.current == "midi-routing" else "midi-routing")
 
     def action_toggle_monitor(self) -> None:
-        self._show_view("midi-routing" if self._subpages.current == "midi-monitor" else "midi-monitor")
+        self._show_view(self._monitor_return if self._subpages.current == "midi-monitor" else "midi-monitor")
 
     def _show_view(self, view: str) -> None:
         if self.departing:
@@ -139,9 +144,10 @@ class MidiSetup(PanelScreen):
             # Controller inputs and generic inputs share ownership of physical ports.
             self._routing_dirty = True
         self._subpages.current = view
-        self._toggle_view.label = "Back to MIDI Routing" if view == "midi-controllers" else "Hardware Controllers"
-        self._toggle_monitor.label = "Back to Routing" if view == "midi-monitor" else "MIDI Monitor"
+        self._toggle_view.label = "Hardware Controllers" if view == "midi-routing" else "General MIDI"
+        self._toggle_monitor.label = "Close Monitor" if view == "midi-monitor" else "MIDI Monitor"
         if view == "midi-monitor":
+            self._monitor_return = previous
             self._monitor_paused = False
             self._monitor.reset_view()
             self._monitor.set_paused(False)
@@ -150,14 +156,14 @@ class MidiSetup(PanelScreen):
         self._sync_requests()
         if view == "midi-controllers":
             self._controllers.refresh_controller(scan=True)
-        if view == "midi-routing":
-            (self._toggle_monitor if previous == "midi-monitor" else self._toggle_view).focus()
-        else:
-            self.call_after_refresh(self._focus_view, view)
+        self.call_after_refresh(self._focus_view, view)
 
     def _focus_view(self, view: str) -> None:
         if not self.departing and self._subpages.current == view:
-            (self._monitor if view == "midi-monitor" else self._controllers).activate()
+            if view == "midi-routing":
+                (self._port_list if self._ports or self._grid.disabled else self._grid).focus()
+            else:
+                (self._monitor if view == "midi-monitor" else self._controllers).activate()
 
     def prepare_departure(self) -> bool:
         if self._monitor_open:
