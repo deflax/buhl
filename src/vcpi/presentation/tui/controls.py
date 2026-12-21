@@ -24,10 +24,12 @@ class _Slider(Widget, can_focus=True):
     BINDINGS = [Binding("left", "adjust(-1)", show=False),
                 Binding("right", "adjust(1)", show=False)]
 
-    def __init__(self, adjust: Callable[[int], None], seek: Callable[[float], None]):
+    def __init__(self, adjust: Callable[[int], None], seek: Callable[[float], None],
+                 *, commit_on_release: bool):
         super().__init__(classes="parameter-slider")
         self._adjust = adjust
         self._seek = seek
+        self._commit_on_release = commit_on_release
         self._position = 0.0
         self._pointer_offset: int | None = None
 
@@ -41,19 +43,34 @@ class _Slider(Widget, can_focus=True):
             self.refresh()
 
     def render(self) -> Text:
-        offset = round(self.span * self._position)
-        return Text.assemble(("━" * offset + "●", "bold"), ("─" * (self.span - offset), "dim"))
+        span = self.span
+        offset = (min(span, self._pointer_offset)
+                  if self._commit_on_release and self._pointer_offset is not None
+                  else round(span * self._position))
+        return Text.assemble(("━" * offset + "●", "bold"), ("─" * (span - offset), "dim"))
 
     def action_adjust(self, direction: int) -> None:
         self._adjust(direction)
 
-    def _seek_pointer(self, event: events.MouseEvent) -> None:
+    def _seek_pointer(self, event: events.MouseEvent, *, released: bool = False) -> None:
         span = self.span
         offset = max(0, min(span, event.screen_x - self.content_region.x))
-        if offset != self._pointer_offset:
-            self._pointer_offset = offset
+        changed = offset != self._pointer_offset
+        self._pointer_offset = offset
+        if self._commit_on_release:
+            if released:
+                self._seek(offset / span)
+            elif changed:
+                self.refresh()
+        elif changed:
             self._seek(offset / span)
         event.stop()
+
+    def _end_drag(self) -> None:
+        self.release_mouse()
+        self._pointer_offset = None
+        if self._commit_on_release:
+            self.refresh()
 
     def on_mouse_down(self, event: events.MouseDown) -> None:
         if event.button == 1:
@@ -64,12 +81,20 @@ class _Slider(Widget, can_focus=True):
 
     def on_mouse_move(self, event: events.MouseMove) -> None:
         if self.app.mouse_captured is self:
-            self._seek_pointer(event)
+            if event.button == 0:
+                # Some terminals lose the release when the pointer leaves their surface.
+                self._end_drag()
+            else:
+                self._seek_pointer(event)
 
     def on_mouse_up(self, event: events.MouseUp) -> None:
         if event.button == 1 and self.app.mouse_captured is self:
-            self._seek_pointer(event)
-            self.release_mouse()
+            self._seek_pointer(event, released=True)
+            self._end_drag()
+
+    def on_unmount(self) -> None:
+        # A reply can replace this row while the button is still down.
+        self.release_mouse()
 
 
 def _display(value: object, units: str = "") -> str:
@@ -176,7 +201,8 @@ class _ParameterRow(Vertical):
             self._set = Button("Set", classes="panel-action parameter-set", variant="primary",
                                tooltip="Write the exact value")
             if parameter["bounds"]:
-                self._slider = _Slider(self._adjust, self._seek)
+                self._slider = _Slider(self._adjust, self._seek,
+                                       commit_on_release=parameter.get("commit_on_release", False))
         self.revert()
         self._update_label()
 

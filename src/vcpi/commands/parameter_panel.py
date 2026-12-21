@@ -43,6 +43,8 @@ def _controls(plugin: "PluginSnapshot", deck: dict | None) -> list[dict[str, obj
             bounds = ()
         control = {"name": name, "label": parameter.label or name, "kind": kind,
                    "units": parameter.units, "value": value, "choices": choices, "bounds": bounds}
+        if bounds and deck is not None and name in ("index", "seek"):
+            control["commit_on_release"] = True
         if requested is not None:
             control["requested"] = requested
         controls.append(control)
