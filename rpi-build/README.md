@@ -150,9 +150,10 @@ password can use the browser terminal, so generate your own password before
 using the Pi on a shared network. The builder never uses the template
 automatically.
 
-Set `WEB_AUTH_PATH` only if the bcrypt login file lives elsewhere. With no
-browser login file, the image keeps the loopback-only terminal and SSH tunnel
-setup.
+Set `WEB_AUTH_PATH` only if the bcrypt login file lives elsewhere. Without a
+browser login file, open the read-only dashboard at `http://buhl.local/`
+(port 80) on a trusted local network. The browser terminal still requires an
+[SSH tunnel](#on-first-boot) in this mode.
 
 After flashing, copy `buhl-local-ca.crt` from the SD card's boot partition
 on a computer you trust. Install it as a trusted root on each device that
@@ -162,10 +163,11 @@ Settings**. Don't bypass certificate warnings or download this root from an
 unverified network source.
 
 Boot the Pi and open `https://buhl.local/` from a device on the same local
-network that can resolve the mDNS name. Sign in as `pi` with the browser password, then choose
-**Open terminal** and type at the `buhl>` prompt. You can also follow
-**Open terminal** from the read-only dashboard at `http://PI_IP:8420/`; it
-opens the same authenticated HTTPS terminal.
+network that can resolve the mDNS name. Sign in as `pi` with the browser
+password, then choose **Open terminal** and type at the `buhl>` prompt.
+HTTPS mode uses port 443 for both the dashboard and the terminal, with no
+listener on port 80. The dashboard's port 8420 is not reachable over the LAN
+in either mode.
 
 No separate proxy or SSH tunnel is needed. Do not forward the HTTPS port
 to the Internet. Each build creates its own CA: use a separate image build

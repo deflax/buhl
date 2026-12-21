@@ -1,0 +1,8 @@
+[Unit]
+Description=buhl read-only HTTP dashboard socket
+
+[Socket]
+ListenStream=80
+
+[Install]
+WantedBy=sockets.target

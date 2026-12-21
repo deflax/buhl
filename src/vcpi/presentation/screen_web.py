@@ -19,6 +19,7 @@ from vcpi.presentation.screen_state import SAMPLE_ERRORS
 
 logger = logging.getLogger(__name__)
 
+_PORT = 8420
 _INTERVAL = 0.25
 _STALE_AFTER = 3.0
 _MAX_CLIENTS = 8
@@ -250,8 +251,10 @@ class _Server(HTTPServer):
 
 class WebDisplay:
     def __init__(self, render: Callable[[float], tuple[bytes | None, bytes | None]], *,
-                 address: tuple[str, int] = ("0.0.0.0", 8420)):
+                 address: tuple[str, int] | None = None):
         self._render = render
+        if address is None:
+            address = (os.environ.get("VCPI_WEB_BIND", "0.0.0.0"), _PORT)
         self._address = address
         self._server: _Server | None = None
         self._stopping = Event()

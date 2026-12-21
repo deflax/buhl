@@ -297,10 +297,12 @@ focus does not retarget a take. The previous loop plays until the new take is re
 
 ## Web display
 
-Open `http://<host-ip>:8420` from a phone, tablet, or computer on the same
-network. The daemon starts this read-only display automatically, even without
-a USB screen. It shows the same dashboard page and follows the same `screen`
-commands and controller activity. The vector display switches automatically to
+On a Pi image, open `http://buhl.local/` or, if
+[HTTPS is enabled](../rpi-build/README.md#browser-terminal-without-ssh),
+`https://buhl.local/`. On other installs, open `http://<host-ip>:8420` from a
+device on the same network. The daemon starts this read-only display even
+without a USB screen. It shows the same dashboard page and follows the same
+`screen` commands and controller activity. The vector display switches automatically to
 a 16:9 layout in wide windows and keeps the compact layout in narrow or portrait
 windows. Tap **Fullscreen** to hide the browser controls. If your browser can't
 enter fullscreen from a tab, the button shows a workaround. On iPhone or iPad,
@@ -311,11 +313,14 @@ disconnects, the display reconnects automatically.
 See [Dashboard Examples](dashboard.md) for all seven pages, including the wide
 and compact layouts.
 
-The display listens on all IPv4 interfaces. It has no login or encryption and
-anyone who can reach the port can see the dashboard. Use it on a trusted network
-and don't forward port 8420 to the Internet. The dashboard itself does not
-expose the Unix command socket or accept playback commands. If port 8420 is
-already in use, the daemon logs a warning and continues without the web display.
+On the Pi image, the dashboard backend listens only on loopback. On other
+installs it listens on all IPv4 interfaces by default; set
+`VCPI_WEB_BIND=127.0.0.1` for a manually configured local reverse proxy.
+The plain HTTP dashboard has no login or encryption. Use it on a trusted
+network and don't forward its port to the Internet.
+The dashboard itself does not expose the Unix command socket or accept playback
+commands. If port 8420 is already in use, the daemon logs a warning and
+continues without the web display.
 When running a modified build, see the [source-offer requirements](../README.md#license).
 
 ### Optional browser terminal

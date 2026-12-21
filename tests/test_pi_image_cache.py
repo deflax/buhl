@@ -308,8 +308,8 @@ class PiHostnameTests(unittest.TestCase):
                 self.assertEqual((etc / "hosts").read_text(), expected_hosts)
                 self.assertIn("\nhttps://buhl.local {\n", result.stdout)
                 override = etc / "systemd/system/payload.service.d/terminal-https.conf"
-                self.assertIn("Environment=VCPI_WEB_TERMINAL_URL=https://buhl.local/terminal/\n",
-                              override.read_text())
+                options = override.read_text()
+                self.assertIn("Environment=VCPI_WEB_TERMINAL_URL=https://buhl.local/terminal/\n", options)
 
 
 @unittest.skipUnless(shutil.which("bash"), "requires bash")

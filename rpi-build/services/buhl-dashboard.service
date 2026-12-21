@@ -1,0 +1,7 @@
+[Unit]
+Description=buhl read-only HTTP dashboard proxy
+After=payload.service
+
+[Service]
+DynamicUser=yes
+ExecStart=/lib/systemd/systemd-socket-proxyd 127.0.0.1:8420

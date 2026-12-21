@@ -63,6 +63,17 @@ set_image_hostname() {
   fi
 }
 
+configure_web_listener() {
+  local root=$1
+  if [[ -n $2 ]]; then
+    web_systemd_overrides "$root" &&
+      systemctl --root="$root" enable caddy.service
+  else
+    install -m 0644 "$SCRIPT_DIR/services/buhl-dashboard."{socket,service} "$root/lib/systemd/system/" &&
+      systemctl --root="$root" enable buhl-dashboard.socket
+  fi
+}
+
 # Quoted WPA strings are literal; GLib keyfiles interpret backslashes
 # and trim whitespace after the equals sign.
 keyfile_string() {
@@ -335,10 +346,7 @@ mkdir -p "$MOUNT_DIR/etc/systemd/journald.conf.d"
 install -m 0644 "$SCRIPT_DIR/services/journald-console.conf" "$MOUNT_DIR/etc/systemd/journald.conf.d/console.conf"
 # No provisioning, time synchronization or network-online wait on first boot.
 systemctl --root="$MOUNT_DIR" enable payload.service buhl-terminal.service ssh.service wifi-unblock.service avahi-daemon.service
-if [[ -n $WEB_ENABLED ]]; then
-  web_systemd_overrides "$MOUNT_DIR"
-  systemctl --root="$MOUNT_DIR" enable caddy.service
-fi
+configure_web_listener "$MOUNT_DIR" "$WEB_ENABLED"
 systemctl --root="$MOUNT_DIR" disable NetworkManager-wait-online.service systemd-time-wait-sync.service
 sync
 # Do not publish an image unless every unmount/detach succeeds.

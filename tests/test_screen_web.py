@@ -58,6 +58,21 @@ class WebDisplayTests(unittest.TestCase):
                 self.fail(f"Expected HTTP {status}, last response: {result!r}")
             time.sleep(0.02)
 
+    def test_dashboard_listener_defaults_to_lan_but_can_be_loopback_only(self):
+        for bind, expected in ((None, "0.0.0.0"), ("127.0.0.1", "127.0.0.1")):
+            with self.subTest(bind=bind), patch.dict(os.environ), patch.object(screen_web, "_PORT", 0):
+                if bind is None:
+                    os.environ.pop("VCPI_WEB_BIND", None)
+                else:
+                    os.environ["VCPI_WEB_BIND"] = bind
+                display = self.start(lambda now: (None, None), address=None)
+                host, port = display.address
+                self.assertEqual(host, expected)
+                self.assertNotEqual(port, 0)
+                if bind is not None:
+                    self.assertEqual(request(display, "/")[0], 200)
+                display.close()
+
     def test_view_and_frame_available_to_independent_get_and_head_clients(self):
         frames, render = changes()
         display = self.start(render)
