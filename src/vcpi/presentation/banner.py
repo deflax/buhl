@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from vcpi._branding import DISPLAY_NAME
+from vcpi._branding import DISPLAY_NAME, SERVER_NAME
 from vcpi.presentation.logo import LOGO
 from vcpi.resources import repo_root
 
@@ -46,16 +46,19 @@ def _build_startup_info(root: Path) -> tuple[str, str | None]:
     label = revision or "unknown"
     if revision and snapshot:
         label += " (image snapshot; may include local changes)"
-    banner = (
-        f"{DISPLAY_NAME} - Native VST3 host with Ableton Link tempo sync\n"
+    info = (
         f"Revision: {label}\n"
         "License: AGPL-3.0 (see LICENSE); no warranty.\n"
         "Source: https://github.com/deflax/buhl"
     )
-    return banner, revision[:7] if revision else None
+    return info, revision[:7] if revision else None
 
 
 # Capture the checkout the daemon loaded, not a later HEAD or the client's checkout.
 _STARTUP_INFO, SHORT_REVISION = _build_startup_info(repo_root())
-STARTUP_BANNER = f"{LOGO}\n\n{_STARTUP_INFO}"
-DAEMON_STARTUP_BANNER = f"{_DAEMON_LOGO}\n\n{_STARTUP_INFO}"
+STARTUP_BANNER = (
+    f"{LOGO}\n\n{DISPLAY_NAME} - Performance console for the {SERVER_NAME} audio host\n{_STARTUP_INFO}"
+)
+DAEMON_STARTUP_BANNER = (
+    f"{_DAEMON_LOGO}\n\n{SERVER_NAME} - Live audio host for patches, decks, and looping\n{_STARTUP_INFO}"
+)

@@ -15,7 +15,7 @@ import signal
 import sys
 from typing import TYPE_CHECKING
 
-from vcpi._branding import DISPLAY_NAME, SERVER_NAME
+from vcpi._branding import SERVER_NAME
 from vcpi.logging_setup import configure_logging
 from vcpi.link import validate_bpm
 from vcpi.paths import DEFAULT_SOCK_PATH, config_dir
@@ -239,7 +239,7 @@ def _cmd_cli(args):
 
 def _build_parser(launcher: str | None = None) -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        prog=launcher, description=f"{DISPLAY_NAME} - Native VST3 Host + Ableton Link",
+        prog=launcher, description="Live audio host and performance console",
         allow_abbrev=False)
     sub = ap.add_subparsers(dest="command")
 

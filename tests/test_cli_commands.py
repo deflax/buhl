@@ -16,7 +16,7 @@ from vcpi.commands.cli import HostCLI
 from vcpi.commands.context import parse_named_source, source_args
 from vcpi.link import LinkSync
 from vcpi.models import NUM_TRACKS, InstrumentTrack, ScreenPages, TrackFocus
-from vcpi.presentation.banner import _build_startup_info
+from vcpi.presentation.banner import DAEMON_STARTUP_BANNER, _build_startup_info
 from vcpi.sessions import persistence
 from vcpi.sessions.restore import RestoreResult
 from vcpi.timeline import MusicalTimeline
@@ -59,7 +59,9 @@ class CLICommandTests(unittest.TestCase):
         result = self.cli.onecmd(command)
         return result, self.output.getvalue()
 
-    def test_startup_banner_reports_the_daemon_revision_for_an_image_snapshot(self):
+    def test_startup_banners_show_each_role_and_report_snapshot_revision(self):
+        self.assertIn("buhl - Performance console for the vcpi audio host", self.cli.intro.splitlines())
+        self.assertIn("vcpi - Live audio host for patches, decks, and looping", DAEMON_STARTUP_BANNER.splitlines())
         revision = "0123456789abcdef0123456789abcdef01234567"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -71,7 +73,6 @@ class CLICommandTests(unittest.TestCase):
                 if marker is not None:
                     (root / ".vcpi-revision").write_text(f"{marker}\n", encoding="ascii")
                 text, short_revision = _build_startup_info(root)
-                self.assertIn("buhl - Native VST3 host with Ableton Link tempo sync", text.splitlines())
                 self.assertIn(f"Revision: {expected}", text.splitlines())
                 self.assertEqual(short_revision, expected_short)
 
