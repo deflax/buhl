@@ -15,6 +15,7 @@ at first boot or during normal use. SSH and Ableton Link use the local network.
 - `services/buhl-terminal.service` - starts the loopback-only browser terminal
 - `services/journald-console.conf` - mirrors journal logs to root console (tty1)
 - `userconf.txt.dist` - template for Raspberry Pi credentials
+- `webconf.txt.dist` - optional browser login template for isolated testing
 - `wpa_supplicant.conf.dist` - template Wi-Fi config
 
 To build an image, run `prepare-image.sh`. The internal provisioner has no
@@ -89,7 +90,7 @@ the image is unmounted and detached. Use distinct output paths to keep the
 results of parallel builds.
 
 The local secrets/config files (`userconf.txt`, `wpa_supplicant.conf`,
-`web-auth.txt`) are kept inside `rpi-build/` and are gitignored.
+`webconf.txt`) are kept inside `rpi-build/` and are gitignored.
 
 ## Script Options
 
@@ -124,21 +125,34 @@ mismatch leaves the previous cache entry intact.
 
 ### Browser terminal without SSH
 
-For direct access from your phone or computer on the same Wi-Fi, build the
-image with `WEB_HOST` set to a local hostname your devices can resolve,
-such as `buhl.local`. A hostname keeps the URL valid when DHCP changes the
-Pi's address. No public domain is needed. On Debian/Ubuntu, install
-`apache2-utils` for `htpasswd`. Pick a strong browser password
-separate from the Pi's SSH password:
+Every image uses the hostname `buhl`, advertised on the local network as
+`buhl.local` via mDNS. The Pi can get its IP from DHCP, including when using
+an iPhone hotspot. Use only one Pi with this hostname on the same network.
+
+To enable the HTTPS dashboard and terminal, create `rpi-build/webconf.txt`
+before building. On Debian/Ubuntu, install `apache2-utils` for `htpasswd`.
+Pick a strong browser password separate from the Pi's SSH password:
 
 ```bash
-(umask 077; htpasswd -nBC 12 pi > rpi-build/web-auth.txt)
-# Replace buhl.local with this Pi's actual local hostname.
-sudo WEB_HOST=buhl.local ./rpi-build/prepare-image.sh "$IMAGE_URL" "$IMAGE_SHA256"
+(umask 077; htpasswd -nBC 12 pi > rpi-build/webconf.txt)
+sudo ./rpi-build/prepare-image.sh "$IMAGE_URL" "$IMAGE_SHA256"
 ```
 
-Set `WEB_AUTH_PATH` if the bcrypt login file lives elsewhere. Without
-`WEB_HOST`, the image keeps the loopback-only terminal and SSH tunnel setup.
+For isolated testing only, you can copy the bundled template before running
+the build:
+
+```bash
+install -m 0600 rpi-build/webconf.txt.dist rpi-build/webconf.txt
+```
+
+The template's login is `pi` with password `buhl`. Anyone who knows that
+password can use the browser terminal, so generate your own password before
+using the Pi on a shared network. The builder never uses the template
+automatically.
+
+Set `WEB_AUTH_PATH` only if the bcrypt login file lives elsewhere. With no
+browser login file, the image keeps the loopback-only terminal and SSH tunnel
+setup.
 
 After flashing, copy `buhl-local-ca.crt` from the SD card's boot partition
 on a computer you trust. Install it as a trusted root on each device that
@@ -147,8 +161,8 @@ also enable full trust in **Settings → General → About → Certificate Trust
 Settings**. Don't bypass certificate warnings or download this root from an
 unverified network source.
 
-Boot the Pi and open `https://buhl.local/` (use the exact `WEB_HOST` you
-built with). Sign in as `pi` with the browser password, then choose
+Boot the Pi and open `https://buhl.local/` from a device on the same local
+network that can resolve the mDNS name. Sign in as `pi` with the browser password, then choose
 **Open terminal** and type at the `buhl>` prompt. You can also follow
 **Open terminal** from the read-only dashboard at `http://PI_IP:8420/`; it
 opens the same authenticated HTTPS terminal.

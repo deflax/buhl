@@ -6,6 +6,8 @@ userconf.txt
 rpi-build/vcpi.img
 rpi-build/wpa_supplicant.conf
 rpi-build/userconf.txt
+rpi-build/webconf.txt
+# Keep existing local browser credentials private after the rename.
 rpi-build/web-auth.txt
 rpi-build/.image-cache/
 

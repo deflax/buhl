@@ -52,6 +52,17 @@ publish_image() {
   echo "Offline-ready image: $OUTPUT_IMAGE"
 }
 
+set_image_hostname() {
+  local etc_dir="$1/etc"
+  printf '%s\n' "$BUHL_HOSTNAME" > "$etc_dir/hostname" || return 1
+  if grep -Eq '^[[:blank:]]*127\.0\.1\.1([[:blank:]]|$)' "$etc_dir/hosts"; then
+    sed -i -E "s/^([[:blank:]]*127\.0\.1\.1)([[:blank:]]+[^[:blank:]#]+)?([[:blank:]].*)?$/\1\t$BUHL_HOSTNAME\3/" \
+      "$etc_dir/hosts"
+  else
+    printf '127.0.1.1\t%s\n' "$BUHL_HOSTNAME" >> "$etc_dir/hosts"
+  fi
+}
+
 # Quoted WPA strings are literal; GLib keyfiles interpret backslashes
 # and trim whitespace after the equals sign.
 keyfile_string() {
@@ -225,11 +236,8 @@ if [[ "$USERCONF_LINE" != pi:\$* ]]; then
 fi
 WIFI_PROFILE=$(wifi_profile "$WPA_CONF_PATH")
 WIFI_COUNTRY=$(wifi_country "$WPA_CONF_PATH")
-WEB_HOST=${WEB_HOST:-}
-if [[ -n $WEB_HOST || -n ${WEB_AUTH_PATH:-} ]]; then
-  web_validate_host "$WEB_HOST"
-  WEB_HASH=$(web_login_hash "${WEB_AUTH_PATH:-$SCRIPT_DIR/web-auth.txt}")
-fi
+WEB_HASH=$(web_build_login_hash "$SCRIPT_DIR/webconf.txt")
+WEB_ENABLED=${WEB_HASH:+1}
 IMAGE_URL="$1"
 IMAGE_SHA256="$2"
 CACHE_DIR="${IMAGE_CACHE_DIR:-$SCRIPT_DIR/.image-cache}"
@@ -253,6 +261,7 @@ if [ ! -e "$MOUNT_DIR/usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1" ] && \
 fi
 
 # SSH and Wi-Fi work on the local network; neither gates audio startup.
+set_image_hostname "$MOUNT_DIR"
 touch "$BOOT_MOUNT/ssh"
 NM_DIR="$MOUNT_DIR/etc/NetworkManager/system-connections"
 mkdir -p "$NM_DIR"
@@ -303,8 +312,8 @@ if ! chroot "$MOUNT_DIR" /bin/true; then
 fi
 stage_cardinal
 stage_ttyd "$CACHE_DIR" "$REFRESH_CACHE" "$MOUNT_DIR/root"
-if [[ -n $WEB_HOST ]]; then
-  web_caddyfile "$WEB_HOST" "$WEB_HASH" | install -m 0600 /dev/stdin "$MOUNT_DIR/root/buhl.Caddyfile"
+if [[ -n $WEB_ENABLED ]]; then
+  web_caddyfile "$WEB_HASH" | install -m 0600 /dev/stdin "$MOUNT_DIR/root/buhl.Caddyfile"
   unset WEB_HASH
 fi
 install -m 0644 "$SCRIPT_DIR/internal/provision-target.sh" "$MOUNT_DIR/root/provision-target.sh"
@@ -325,9 +334,9 @@ install -m 0644 "$SCRIPT_DIR/services/wifi-unblock.service" "$MOUNT_DIR/lib/syst
 mkdir -p "$MOUNT_DIR/etc/systemd/journald.conf.d"
 install -m 0644 "$SCRIPT_DIR/services/journald-console.conf" "$MOUNT_DIR/etc/systemd/journald.conf.d/console.conf"
 # No provisioning, time synchronization or network-online wait on first boot.
-systemctl --root="$MOUNT_DIR" enable payload.service buhl-terminal.service ssh.service wifi-unblock.service
-if [[ -n $WEB_HOST ]]; then
-  web_systemd_overrides "$MOUNT_DIR" "$WEB_HOST"
+systemctl --root="$MOUNT_DIR" enable payload.service buhl-terminal.service ssh.service wifi-unblock.service avahi-daemon.service
+if [[ -n $WEB_ENABLED ]]; then
+  web_systemd_overrides "$MOUNT_DIR"
   systemctl --root="$MOUNT_DIR" enable caddy.service
 fi
 systemctl --root="$MOUNT_DIR" disable NetworkManager-wait-online.service systemd-time-wait-sync.service

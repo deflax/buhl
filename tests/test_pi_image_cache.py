@@ -285,13 +285,62 @@ class PiWifiTests(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("bash"), "requires bash")
+class PiHostnameTests(unittest.TestCase):
+    def test_image_hostname_matches_https_urls(self):
+        for existing in ("127.0.1.1 raspberrypi old-alias # local\n", ""):
+            with self.subTest(existing=existing), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                etc = root / "etc"
+                etc.mkdir()
+                (etc / "hostname").write_text("raspberrypi\n")
+                (etc / "hosts").write_text("127.0.0.1 localhost\n" + existing)
+                result = subprocess.run(
+                    ("bash", "-c",
+                     'set -eu; source "$1"; set_image_hostname "$2"; '
+                     'web_systemd_overrides "$2"; web_caddyfile "$3"',
+                     "bash", BUILDER, root, "$2y$12$" + "A" * 53),
+                    check=True, capture_output=True, text=True, timeout=5,
+                )
+                self.assertEqual((etc / "hostname").read_text(), "buhl\n")
+                expected_hosts = "127.0.0.1 localhost\n" + (
+                    "127.0.1.1\tbuhl old-alias # local\n" if existing else "127.0.1.1\tbuhl\n"
+                )
+                self.assertEqual((etc / "hosts").read_text(), expected_hosts)
+                self.assertIn("\nhttps://buhl.local {\n", result.stdout)
+                override = etc / "systemd/system/payload.service.d/terminal-https.conf"
+                self.assertIn("Environment=VCPI_WEB_TERMINAL_URL=https://buhl.local/terminal/\n",
+                              override.read_text())
+
+
+@unittest.skipUnless(shutil.which("bash"), "requires bash")
 class PiWebLoginTests(unittest.TestCase):
+    def test_browser_login_file_opts_in_without_a_hostname(self):
+        bcrypt = "$2y$12$" + "A" * 53
+        with tempfile.TemporaryDirectory() as directory:
+            default = Path(directory) / "webconf.txt"
+            custom = Path(directory) / "custom.txt"
+            command = (
+                "bash", "-c", 'source "$1"; WEB_AUTH_PATH=$3 web_build_login_hash "$2"',
+                "bash", BUILDER, default,
+            )
+            result = subprocess.run((*command, ""), check=True, capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.stdout, "")
+            default.write_text(f"pi:{bcrypt}\n")
+            result = subprocess.run((*command, ""), check=True, capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.stdout.strip(), bcrypt)
+            result = subprocess.run((*command, custom), capture_output=True, text=True, timeout=5)
+            self.assertNotEqual(result.returncode, 0)
+            custom.write_text(f"pi:{bcrypt}\n")
+            default.unlink()
+            result = subprocess.run((*command, custom), check=True, capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.stdout.strip(), bcrypt)
+
     def test_htpasswd_stdout_and_file_formats_allow_only_one_login(self):
         helper = BUILDER.parent / "internal/web-access.sh"
         bcrypt = "$2y$12$" + "A" * 53
         record = f"pi:{bcrypt}"
         with tempfile.TemporaryDirectory() as directory:
-            login = Path(directory) / "web-auth.txt"
+            login = Path(directory) / "webconf.txt"
             for content, accepted in (
                 (record + "\n", True),
                 (record + "\n\n", True),  # htpasswd -n adds a blank line.

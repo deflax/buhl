@@ -1,14 +1,12 @@
+readonly BUHL_HOSTNAME=buhl
 WEB_CADDY_CONFIG=/etc/caddy/Caddyfile
 WEB_CA_CERT=/var/lib/caddy/buhl/pki/authorities/local/root.crt
 WEB_BOOT_CERT=/boot/firmware/buhl-local-ca.crt
 
-web_validate_host() {
-  local host=$1
-  local label='[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?'
-  local pattern="^($label\\.)*$label\$"
-  if [[ ${#host} -gt 253 || ! $host =~ $pattern ]]; then
-    echo "ERROR: WEB_HOST must be a hostname or reserved IPv4 address without a port" >&2
-    return 1
+web_build_login_hash() {
+  local path=${WEB_AUTH_PATH:-$1}
+  if [[ -n ${WEB_AUTH_PATH:-} || -e $path || -L $path ]]; then
+    web_login_hash "$path"
   fi
 }
 
@@ -18,14 +16,14 @@ web_login_hash() {
   # htpasswd -n prints an extra newline after the login record.
   if ! [[ -f $file ]] || ! mapfile -t lines < "$file" ||
      [[ ! ${lines[0]:-} =~ $bcrypt || ${#lines[@]} -gt 2 || -n ${lines[1]:-} ]]; then
-    echo "ERROR: WEB_AUTH_PATH must contain one pi bcrypt login (use htpasswd -nBC 12 pi)" >&2
+    echo "ERROR: $file must contain one pi bcrypt login (use htpasswd -nBC 12 pi)" >&2
     return 1
   fi
   printf '%s\n' "${lines[0]#pi:}"
 }
 
 web_caddyfile() {
-  local host=$1 hash=$2
+  local host="$BUHL_HOSTNAME.local" hash=$1
   cat <<EOF
 {
 	admin off
@@ -72,7 +70,7 @@ web_install_gateway() (
 )
 
 web_systemd_overrides() {
-  local host=$2 units="$1/etc/systemd/system"
+  local host="$BUHL_HOSTNAME.local" units="$1/etc/systemd/system"
   printf '[Service]\nEnvironment=VCPI_WEB_TERMINAL_URL=https://%s/terminal/\n' "$host" |
     install -Dm0644 /dev/stdin "$units/payload.service.d/terminal-https.conf" &&
   # In HTTPS mode only Caddy can reach ttyd; leave no TCP bypass on loopback.

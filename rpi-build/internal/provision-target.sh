@@ -108,7 +108,7 @@ install_plugdata_vst3() {
 # policy-rc.d installed by prepare-image.sh prevents package service starts here.
 apt-get update
 apt-get install -y --no-install-recommends \
-  ca-certificates curl git openssh-server sudo xz-utils \
+  avahi-daemon ca-certificates curl git openssh-server sudo xz-utils \
   build-essential binutils cmake patch pkg-config libatomic1 \
   python3-dev python3-pip python3-venv \
   libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev \
