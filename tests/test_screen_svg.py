@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 
 from vcpi.loop_recording import RecordingProgress
 from vcpi.models import ScreenPages, TrackFocus
+from vcpi.presentation.logo import PIMPERNEL_ORANGE
 from vcpi.presentation.screen_dashboard import SvgDashboard, svg_renderer
 from vcpi.presentation.screen_session import SessionColumn, SessionState
 from vcpi.presentation.screen_signal_check import SignalCheckState
@@ -139,10 +140,14 @@ class ScreenSvgTests(unittest.TestCase):
             recorder.progress = progress
             now = i / 10
             for frame in render(now):
-                labels = _svg_text(_parse_frame(frame))
+                root = _parse_frame(frame)
+                labels = _svg_text(root)
                 self.assertIn("5/7  TRACK FOCUS", labels)
                 self.assertEqual({label for label in labels if "T02" in label},
                                  {expected} if expected else set())
+                if progress is not None and progress.phase == "recording":
+                    text = next(element for element in root.findall(".//s:text", _NS) if element.text == expected)
+                    self.assertEqual(text.get("fill"), PIMPERNEL_ORANGE)
             self.assertEqual(render(now), (None, None))
 
     def test_wide_overview_groups_transport_apart_from_clock_and_audio(self):

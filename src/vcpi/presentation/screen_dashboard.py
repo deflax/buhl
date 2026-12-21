@@ -4,18 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from itertools import chain
+from itertools import chain, groupby
 from time import monotonic
 from typing import TYPE_CHECKING, Generic, NamedTuple, TypeVar
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-from vcpi._branding import DISPLAY_NAME
 from vcpi.controllers.akai_midimix import STRIPS_PER_BANK
 from vcpi.deck_bank import deck_loop_bars_label
 from vcpi.models import SCREEN_PAGES
 from vcpi.presentation.banner import SHORT_REVISION
-from vcpi.presentation.logo import logo_colour
+from vcpi.presentation.logo import LOGO, PIMPERNEL_ORANGE, logo_colour
 from vcpi.presentation.screen_session import SessionColumn, SessionState
 from vcpi.presentation.screen_signal_check import SignalCheckState
 from vcpi.presentation.screen_state import (
@@ -23,7 +22,7 @@ from vcpi.presentation.screen_state import (
     DashboardState, DecksState, MixerState, MixerStrip, PlaylistState, ResourceUsage,
     ScreenSample, ScreenSampler, ScreenState, TrackState,
 )
-from vcpi.presentation.screen_svg import SvgTile, svg_wordmark
+from vcpi.presentation.screen_svg import SvgTile
 
 if TYPE_CHECKING:
     from vcpi.loop_recording import RecordingProgress
@@ -44,13 +43,12 @@ _STATES = {
 _SURFACE = "#16111f"
 _LINE = "#51445f"
 _NOTICE_COLOURS = {"neutral": _MUTED, "healthy": _GREEN, "warning": _AMBER, "error": _RED}
-_HEADER_BASELINE = 33
+_HEADER_BASELINE = 24
+_RAIL_Y, _RAIL_HEIGHT = 27, 19
 # Keep each readout in its own packet-aligned update tile.
-_RESOURCE_X = (192, 256)
-_RESOURCE_Y = 21
-_RESOURCE_SIZE = (64, 16)
-_RECORDING_ORIGIN = (160, 2)
-_RECORDING_SIZE = (192, 18)
+_RESOURCE_X = (32, 96)
+_RESOURCE_SIZE = (64, _RAIL_HEIGHT)
+_RECORDING_SIZE = (192, _RAIL_HEIGHT)
 _DECK_TITLE_Y = 77
 _DECK_CONTROLS_Y, _DECK_STATUS_Y = 120, 176
 _DECK_NUDGE_BASELINE = 223
@@ -129,7 +127,7 @@ def _peak_bar_pixels(db: float | None) -> int:
 
 
 _MIXER_PEAK_ZONES = ((_peak_bar_pixels(-12), _GREEN), (_peak_bar_pixels(-3), _AMBER),
-                     (_MIXER_PEAK_BAR_HEIGHT, _RED))
+                     (_MIXER_PEAK_BAR_HEIGHT, PIMPERNEL_ORANGE))
 
 
 def _db_label(level: float | None) -> str:
@@ -176,18 +174,6 @@ def _wrapped_lines(text: str, width: int, font: ImageFont.FreeTypeFont | ImageFo
     yield _clip(text, width, font)
 
 
-def _wordmark(font: ImageFont.FreeTypeFont | ImageFont.ImageFont) -> tuple[Image.Image, tuple[int, int]]:
-    left, top, right, bottom = font.getbbox(DISPLAY_NAME, anchor="ls")
-    width, height = right - left, bottom - top
-    mask = Image.new("L", (width, height))
-    ImageDraw.Draw(mask).text((-left, -top), DISPLAY_NAME, 255, font=font, anchor="ls")
-    gradient = Image.new("RGB", mask.size)
-    gradient.putdata([logo_colour(x, y, width, height) for y in range(height) for x in range(width)])
-    tile = Image.new("RGB", mask.size, _BACKGROUND)
-    tile.paste(gradient, mask=mask)
-    return tile, (left, top)
-
-
 _Font = ImageFont.FreeTypeFont | ImageFont.ImageFont
 _Tile = TypeVar("_Tile", Image.Image, SvgTile)
 _Draw = ImageDraw.ImageDraw | SvgTile
@@ -222,7 +208,7 @@ class _Marquee(Generic[_Tile]):
 class _Dashboard(Generic[_Tile]):
     def __init__(self, size: tuple[int, int], image: Callable[[tuple[int, int], str], _Tile],
                  draw: Callable[[_Tile], _Draw],
-                 wordmark: Callable[[_Font], tuple[_Tile, tuple[int, int]]], layout: _Layout = _COMPACT):
+                 layout: _Layout = _COMPACT):
         self.size = size
         self._layout = layout
         self._content_width = layout.size[0] - 64  # Shared page margins: 32 px each.
@@ -234,10 +220,30 @@ class _Dashboard(Generic[_Tile]):
         self._fonts: dict[int, _Font] = {
             size: ImageFont.load_default(size) for size in (10, 11, 13, 15, 17, 20, 26, 34, 44, 82)
         }
-        self._wordmark, (left, top) = wordmark(self._fonts[26])
-        self._wordmark_position = (32 + left, _HEADER_BASELINE + top)
+        self._wordmark = self._badge()
+        self._wordmark_position = (32, _HEADER_BASELINE - self._wordmark.height)
         self._marquees: dict[int, _Marquee[_Tile]] = {}
         self._waveform: tuple[bytes, tuple[float, ...], bool, _Tile] | None = None
+
+    def _badge(self) -> _Tile:
+        rows = LOGO.splitlines()
+        width, height = len(rows[0]), len(rows)
+        cell = 2
+        tile = self._image((width * cell, height * cell), _BACKGROUND)
+        if isinstance(tile, SvgTile):
+            tile.pixelated = True
+        draw = self._draw(tile)
+        for row, line in enumerate(rows):
+            fills = (logo_colour(column, row, width, height) if glyph == "█" else None
+                     for column, glyph in enumerate(line))
+            x, y = 0, row * cell
+            # Merge adjacent equal cells to keep the vector tile compact.
+            for colour, run in groupby(fills):
+                end = x + cell * sum(1 for _ in run)
+                if colour is not None:
+                    draw.rectangle((x, y, end - 1, y + cell - 1), fill=f"#{bytes(colour).hex()}")
+                x = end
+        return tile
 
     @property
     def animating(self) -> bool:
@@ -249,12 +255,16 @@ class _Dashboard(Generic[_Tile]):
         image.paste(self._wordmark, self._wordmark_position)
         if SHORT_REVISION is not None:
             revision_x = self._wordmark_position[0] + self._wordmark.width + 10
-            draw.text((revision_x, _HEADER_BASELINE), SHORT_REVISION, _ACCENT, font=self._fonts[13], anchor="ls")
+            draw.text((revision_x, _HEADER_BASELINE), SHORT_REVISION, _MUTED, font=self._fonts[13], anchor="ls")
         name = "TRACK FOCUS" if page == "track" else "SIGNAL CHECK" if page == "signal" else page.upper()
         label = f"{SCREEN_PAGES.index(page) + 1}/{len(SCREEN_PAGES)}  {name}"
         right = 32 + self._content_width
-        draw.text((right, _HEADER_BASELINE), label, _ACCENT, font=self._fonts[13], anchor="rs")
-        draw.line((32, 46, right - 1, 46), _LINE)
+        draw.text((right, _HEADER_BASELINE), label, PIMPERNEL_ORANGE, font=self._fonts[13], anchor="rs")
+        rail_end = _RAIL_Y + _RAIL_HEIGHT
+        draw.rectangle((32, _RAIL_Y, right - 1, rail_end - 1), fill=_SURFACE)
+        divider = _RESOURCE_X[-1] + _RESOURCE_SIZE[0]
+        draw.line((divider, _RAIL_Y + 4, divider, rail_end - 5), _LINE)
+        draw.line((32, rail_end, right - 1, rail_end), _LINE)
         return image
 
     def _background(self) -> _Tile:
@@ -332,35 +342,38 @@ class _Dashboard(Generic[_Tile]):
                          ) -> Iterator[tuple[int, int, _Tile]]:
         if (full and progress is None) or (not full and progress == previous):
             return
-        tile = self._image(_RECORDING_SIZE, _BACKGROUND)
+        tile = self._image(_RECORDING_SIZE, _SURFACE)
         if progress is not None:
             target = f"T{progress.track:02d}"
             if progress.phase == "recording":
-                label, colour = f"REC {target} / {progress.remaining.upper()}", _RED
+                label, colour = f"REC {target} / {progress.remaining.upper()}", PIMPERNEL_ORANGE
             elif progress.phase == "armed":
                 label, colour = f"ARMED {target} / NEXT BAR", _AMBER
             else:
                 label, colour = f"SAVING {target}", _AMBER
             draw = self._draw(tile)
-            draw.rounded_rectangle((0, 0, tile.width - 1, tile.height - 1), radius=3,
-                                   fill=_SURFACE, outline=colour)
-            draw.text((tile.width // 2, tile.height // 2), label, colour, font=self._fonts[13], anchor="mm")
-        yield *_RECORDING_ORIGIN, tile
+            font = self._fonts[13]
+            right, center = tile.width - 8, tile.height // 2
+            draw.text((right, center), label, colour, font=font, anchor="rm")
+            if progress.phase == "recording":
+                dot_right = right - round(font.getlength(label)) - 6
+                draw.ellipse((dot_right - 4, center - 2, dot_right, center + 2), fill=colour)
+        yield 32 + self._content_width - tile.width, _RAIL_Y, tile
 
     def _resource_tiles(self, usage: ResourceUsage, previous: ResourceUsage | None, full: bool
                         ) -> Iterator[tuple[int, int, _Tile]]:
         for i, (x, label, reading) in enumerate(zip(_RESOURCE_X, ("CPU", "MEM"), usage)):
             if not full and reading == (previous[i] if previous is not None else None):
                 continue
-            tile = self._image(_RESOURCE_SIZE, _BACKGROUND)
+            tile = self._image(_RESOURCE_SIZE, _SURFACE)
             text = "--" if reading is None else f"{reading.percent}%"
             hot = reading is not None and reading.hot
             draw = self._draw(tile)
-            baseline = _HEADER_BASELINE - _RESOURCE_Y
+            baseline = tile.height - 5
             font = self._fonts[11]
-            draw.text((3, baseline), label, _RED if hot else _MUTED, font=font, anchor="ls")
-            draw.text((61, baseline), text, _RED if hot else _TEXT, font=font, anchor="rs")
-            yield x, _RESOURCE_Y, tile
+            draw.text((8, baseline), label, _RED if hot else _MUTED, font=font, anchor="ls")
+            draw.text((tile.width - 8, baseline), text, _RED if hot else _TEXT, font=font, anchor="rs")
+            yield x, _RAIL_Y, tile
 
     def _overview_tiles(self, state: DashboardState, previous: DashboardState | None
                         ) -> Iterator[tuple[int, int, _Tile]]:
@@ -914,13 +927,13 @@ class _Dashboard(Generic[_Tile]):
             if controls is None:
                 draw.text((x + width // 2, 34), "EMPTY", _MUTED, font=small, anchor="mm")
                 continue
-            for dx, label, active, colour in ((width - 21, "M", controls.mute, _RED),
+            for dx, label, active, colour in ((width - 21, "M", controls.mute, PIMPERNEL_ORANGE),
                                                (width - 10, "S", controls.solo, _AMBER)):
                 if active:
                     draw.rounded_rectangle((x + dx - 5, 3, x + dx + 5, 15), 2, fill=colour)
                 draw.text((x + dx, 9), label, _BACKGROUND if active else _MUTED, font=small, anchor="mm")
             for y, label, band in zip((22, 33, 44), "HML", reversed(controls.eq)):
-                colour = _RED if band > 0 else _AMBER if band < 0 else _TEXT
+                colour = PIMPERNEL_ORANGE if band > 0 else _AMBER if band < 0 else _TEXT
                 draw.text((x + 5, y), label, _MUTED, font=small, anchor="lm")
                 draw.text((x + width - 7, y), _db_label(band), colour, font=small, anchor="rm")
             self._draw_mixer_fader(draw, x + 5, x + width - 7, controls.fader_db)
@@ -961,8 +974,8 @@ class _Dashboard(Generic[_Tile]):
         if level is not None and level >= 0:
             badge = x + width - 24
             font = self._fonts[10]
-            draw.text((x + 1, 9), _clip(label, badge - x - 2, font), _RED, font=font, anchor="lm")
-            draw.rounded_rectangle((badge, 3, x + width - 1, 14), 2, fill=_RED)
+            draw.text((x + 1, 9), _clip(label, badge - x - 2, font), PIMPERNEL_ORANGE, font=font, anchor="lm")
+            draw.rounded_rectangle((badge, 3, x + width - 1, 14), 2, fill=PIMPERNEL_ORANGE)
             draw.text((badge + 12, 9), "OVER", _BACKGROUND, font=font, anchor="mm")
         else:
             draw.text((x + width // 2, 9), label, _TEXT if level is not None else _MUTED,
@@ -1003,13 +1016,13 @@ class _Dashboard(Generic[_Tile]):
 
 class Dashboard(_Dashboard[Image.Image]):
     def __init__(self, size: tuple[int, int]):
-        super().__init__(size, _rgb_tile, ImageDraw.Draw, _wordmark)
+        super().__init__(size, _rgb_tile, ImageDraw.Draw)
 
 
 class SvgDashboard(_Dashboard[SvgTile]):
     def __init__(self, *, wide: bool = False):
         layout = _WIDE if wide else _COMPACT
-        super().__init__(layout.size, SvgTile, lambda tile: tile, svg_wordmark, layout)
+        super().__init__(layout.size, SvgTile, lambda tile: tile, layout)
         self._previous: ScreenSample | None = None
 
     def frame(self, state: ScreenState, now: float, *, resources: ResourceUsage = ResourceUsage(),

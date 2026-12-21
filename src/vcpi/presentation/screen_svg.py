@@ -9,9 +9,6 @@ from html import escape
 
 from PIL import ImageFont
 
-from vcpi._branding import DISPLAY_NAME
-from vcpi.presentation.logo import logo_colour
-
 _Font = ImageFont.FreeTypeFont | ImageFont.ImageFont
 _Box = tuple[int, int, int, int]
 _XML_INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
@@ -29,12 +26,15 @@ class SvgTile:
     def __init__(self, size: tuple[int, int], colour: str):
         self.size = size
         self.width, self.height = size
+        self.pixelated = False
         self._parts = [f'<rect width="{self.width}" height="{self.height}" fill="{escape(colour)}"/>']
 
     def paste(self, other: SvgTile, position: tuple[int, int]) -> None:
         x, y = position
         # A viewport clips its contents even if another pasted viewport starts off its left edge.
-        self._parts.append(f'<svg x="{x}" y="{y}" width="{other.width}" height="{other.height}" overflow="hidden">')
+        rendering = ' shape-rendering="crispEdges"' if other.pixelated else ""
+        self._parts.append(f'<svg x="{x}" y="{y}" width="{other.width}" height="{other.height}" '
+                           f'overflow="hidden"{rendering}>')
         self._parts.extend(other._parts)
         self._parts.append('</svg>')
 
@@ -86,21 +86,3 @@ class SvgTile:
                 'font-family="Dashboard,sans-serif" xml:space="preserve">')
         data = getattr(font, "font_bytes", None)
         return b''.join((root.encode(), _font_style(data) if data else b'', ''.join(self._parts).encode(), b'</svg>'))
-
-
-def svg_wordmark(font: _Font) -> tuple[SvgTile, tuple[int, int]]:
-    """Return the gradient wordmark tile and its origin relative to the header baseline."""
-    left, top, right, bottom = map(int, font.getbbox(DISPLAY_NAME, anchor="ls"))
-    tile = SvgTile((right - left, bottom - top), "#000000")
-    # logo_colour uses t = .8 * normalized_x + .2 * normalized_y. SVG projects onto
-    # the gradient vector, so its endpoint is the slope vector divided by its squared length.
-    dx, dy = .8 / max(1, tile.width - 1), .2 / max(1, tile.height - 1)
-    norm = dx * dx + dy * dy
-    tile._parts.append('<defs><linearGradient id="wordmark" gradientUnits="userSpaceOnUse" '
-                       f'x1="0.5" y1="0.5" x2="{.5 + dx / norm:g}" y2="{.5 + dy / norm:g}">')
-    for i, stop in enumerate((.28, .5, .72)):
-        colour = bytes(logo_colour(i, i, 3, 3)).hex()
-        tile._parts.append(f'<stop offset="{.1 + .8 * stop:g}" stop-color="#{colour}"/>')
-    tile._parts.append('</linearGradient></defs>')
-    tile.text((-left, -top), DISPLAY_NAME, "url(#wordmark)", font=font, anchor="ls")
-    return tile, (left, top)

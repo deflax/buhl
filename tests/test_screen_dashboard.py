@@ -23,6 +23,7 @@ from vcpi.deck_bank import TEXT_LIMIT, read_song_labels
 from vcpi.link import LinkSync
 from vcpi.loop_recording import RecordingProgress
 from vcpi.models import InstrumentTrack, ScreenPages, SourceControl, TrackFocus
+from vcpi.presentation.logo import PIMPERNEL_ORANGE
 from vcpi.presentation.screen_dashboard import Dashboard, SvgDashboard, rgb565
 from vcpi.presentation.screen_session import SessionState
 from vcpi.presentation.screen_signal_check import SignalCheckState
@@ -1010,11 +1011,11 @@ class ScreenDashboardTests(unittest.TestCase):
         health[MASTER_PEAK_INDEX] = 1.25
         hot = mixer_state(host)
         self.assertEqual(hot.master.peak_db, 1.9)
-        red = ImageColor.getrgb("#ff8b89")
+        orange = ImageColor.getrgb(PIMPERNEL_ORANGE)
         patches = list(dashboard.updates(hot, last))
         self.assertEqual(len(patches), 2)
         badge = patches[0][2].crop((40, 0, 64, 18))
-        self.assertIn(red, (colour for _, colour in badge.getcolors(24 * 18)))
+        self.assertIn(orange, (colour for _, colour in badge.getcolors(24 * 18)))
         for x, y, patch in patches:
             self.assertGreaterEqual(x, 416)
             self.assertLessEqual(x + patch.width, 480)
@@ -1025,7 +1026,7 @@ class ScreenDashboardTests(unittest.TestCase):
     def test_revision_is_drawn_beside_the_wordmark_only_when_known(self):
         dashboard = Dashboard((480, 320))
         state = DashboardState("120.0", "Internal", "STOPPED", 1, 0, _STOPPED_MASTER, _CLOSED_CUE, 10, 0)
-        region = (32, 0, 180, 46)
+        region = (32, 0, 180, 27)
         with patch("vcpi.presentation.screen_dashboard.SHORT_REVISION", None):
             (_, _, unknown), = dashboard.updates(state)
         wordmark = unknown.crop(region).getbbox()
@@ -1038,7 +1039,7 @@ class ScreenDashboardTests(unittest.TestCase):
         left, top, right, bottom = bounds
         self.assertTrue(region[0] + wordmark[2] <= left < right <= region[2])
         self.assertTrue(region[1] < top < bottom < region[3])
-        self.assertIn(ImageColor.getrgb("#8404D9"), (colour for _, colour in known.crop(bounds).getcolors()))
+        self.assertIn(ImageColor.getrgb("#c2bacb"), (colour for _, colour in known.crop(bounds).getcolors()))
 
     def test_page_switch_replaces_previous_pixels_and_gain_repaints_controls(self):
         dashboard = Dashboard((480, 320))
@@ -1081,11 +1082,12 @@ class ScreenDashboardTests(unittest.TestCase):
         (_, _, readout), (x, _, meter) = dashboard.updates(hot, quiet)
         self.assertEqual((x % 32, meter.width % 32), (0, 0))
         self.assertLessEqual(meter.width, 64)
-        red = ImageColor.getrgb("#ff8b89")
-        self.assertIn(red, (colour for _, colour in readout.getcolors(readout.width * readout.height)))
+        orange = ImageColor.getrgb(PIMPERNEL_ORANGE)
+        self.assertIn(orange, (colour for _, colour in readout.getcolors(readout.width * readout.height)))
+        self.assertIn(orange, (colour for _, colour in meter.getcolors(meter.width * meter.height)))
         near = quiet._replace(strips=(strips[0]._replace(peak_db=-0.1), *strips[1:]))
         (_, _, readout), (_, _, _) = dashboard.updates(near, quiet)
-        self.assertNotIn(red, (colour for _, colour in readout.getcolors(readout.width * readout.height)))
+        self.assertNotIn(orange, (colour for _, colour in readout.getcolors(readout.width * readout.height)))
         empty = quiet._replace(strips=(MixerStrip(1, True), *strips[1:]))
         for state, previous in ((hot, quiet), (quiet, hot), (stopped, quiet), (empty, stopped), (quiet, empty)):
             for x, y, patch in dashboard.updates(state, previous):

@@ -32,24 +32,22 @@ _PAGE = b'''<!doctype html>
 <title>@brand@ dashboard</title>
 <style>
 * { box-sizing: border-box }
-body { margin: 0; height: 100vh; height: 100dvh;
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
        background: #07090c; color: white; font: 1rem system-ui, sans-serif }
-main { height: 100% }
+main { flex: 1; min-height: 0 }
 img { width: 100%; height: 100%; display: block; object-fit: contain }
 #status, #fullscreen, #fullscreen-help, #terminal { padding: .45em .8em; border-radius: .4em }
 #status { position: fixed; bottom: .6rem; left: .6rem; background: #762f1b }
-#dashboard-controls { position: fixed; top: .6rem; right: .6rem;
-                      max-width: calc(100% - 1.2rem); text-align: right }
-#fullscreen, #terminal { min-height: 44px; background: #111b; color: white; border: 1px solid #aaa8 }
+#dashboard-controls { align-self: flex-end; max-width: 100%; padding-inline: .6rem; text-align: right }
+#fullscreen, #terminal { min-height: 44px; margin-block: .3rem; vertical-align: middle;
+                         background: #111b; color: white; border: 1px solid #aaa8 }
 #terminal { display: inline-flex; align-items: center }
 #fullscreen-help { max-width: 22rem; margin: .4rem 0 0;
                    background: #111; border: 1px solid #aaa8; text-align: left }
 :fullscreen #dashboard-controls { display: none }
 ::-webkit-full-screen #dashboard-controls { display: none }
 </style></head>
-<body><main id="screen" aria-label="Dashboard"></main>
-<div id="status" role="status">Connecting to @brand@</div>
-<div id="dashboard-controls">
+<body><div id="dashboard-controls">
 @terminal@
 <button id="fullscreen" type="button" aria-controls="fullscreen-help" hidden>Fullscreen</button>
 <p id="fullscreen-help" hidden>This browser can't make the dashboard fullscreen
@@ -57,6 +55,8 @@ from this tab. On iPhone or iPad, open it in Safari, then choose
 <strong>Share &rarr; Add to Home Screen</strong>. Leave <strong>Open as Web App</strong>
 on if shown, then launch the dashboard from its Home Screen icon.</p>
 </div>
+<main id="screen" aria-label="Dashboard"></main>
+<div id="status" role="status">Connecting to @brand@</div>
 <script>
 const screenView = document.getElementById('screen');
 const statusLabel = document.getElementById('status');
