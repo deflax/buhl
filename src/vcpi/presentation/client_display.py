@@ -135,7 +135,6 @@ def display_response(console: Console, command: str, lines: list[str]) -> None:
             line for line in lines if line.strip() and set(line) <= set(" █░")
         ]
     logo_width = max((len(line) for line in logo_lines), default=0)
-    cutout = bool(logo_lines and not logo_lines[0].strip("█"))
     logo_row = 0
     # Preserve spacing and width for diagrams, including on narrow terminals.
     for line in lines:
@@ -143,7 +142,7 @@ def display_response(console: Console, command: str, lines: list[str]) -> None:
         if line.lstrip().startswith(("Error:", "***")):
             text = Text(line, style="bold red")
         elif logo_width and line.strip() and set(line) <= set(" █░"):
-            text = Text(line, style="on #000000" if cutout else "")
+            text = Text(line)
             for column, char in enumerate(line):
                 if char in "█░":
                     rgb = logo_colour(column, logo_row, logo_width, len(logo_lines))

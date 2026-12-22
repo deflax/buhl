@@ -14,7 +14,7 @@ from vcpi.controllers.akai_midimix import STRIPS_PER_BANK
 from vcpi.deck_bank import deck_loop_bars_label
 from vcpi.models import SCREEN_PAGES
 from vcpi.presentation.banner import SHORT_REVISION
-from vcpi.presentation.logo import LOGO, PIMPERNEL_ORANGE, logo_colour
+from vcpi.presentation.logo import LOGO, PIMPERNEL_ORANGE, logo_cell_colour
 from vcpi.presentation.screen_session import SessionColumn, SessionState
 from vcpi.presentation.screen_signal_check import SignalCheckState
 from vcpi.presentation.screen_state import (
@@ -227,15 +227,14 @@ class _Dashboard(Generic[_Tile]):
 
     def _badge(self) -> _Tile:
         rows = LOGO.splitlines()
-        width, height = len(rows[0]), len(rows)
+        width, height = max(map(len, rows)), len(rows)
         cell = 2
         tile = self._image((width * cell, height * cell), _BACKGROUND)
         if isinstance(tile, SvgTile):
             tile.pixelated = True
         draw = self._draw(tile)
         for row, line in enumerate(rows):
-            fills = (logo_colour(column, row, width, height) if glyph == "█" else None
-                     for column, glyph in enumerate(line))
+            fills = (logo_cell_colour(glyph, column, row, width, height) for column, glyph in enumerate(line))
             x, y = 0, row * cell
             # Merge adjacent equal cells to keep the vector tile compact.
             for colour, run in groupby(fills):
