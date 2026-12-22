@@ -6,10 +6,10 @@ from datetime import datetime
 import logging
 import os
 from pathlib import Path
-from queue import Empty, Full, Queue
+from queue import Empty, SimpleQueue
 from threading import Event
 import time
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
 import numpy as np
@@ -22,8 +22,6 @@ if TYPE_CHECKING:
     from vcpi.host import VcpiCore
 
 logger = logging.getLogger(__name__)
-_BARS = 4
-_BEATS = 4 * _BARS
 _STALL_SECONDS = 2
 
 
@@ -34,20 +32,15 @@ def valid_loop_tempo(bpm: float) -> bool:
 @dataclass(frozen=True, slots=True)
 class RecordingProgress:
     track: int  # 1-based, for display
-    phase: Literal["armed", "recording", "saving"]
-    bars_left: int = 0
-
-    @property
-    def remaining(self) -> str:
-        unit = "bar" if self.bars_left == 1 else "bars"
-        return f"{self.bars_left} {unit} left"
+    phase: Literal["recording", "saving"]
 
 
 @dataclass(frozen=True, slots=True)
-class _Input:
+class _Capture:
     index: int
     generation: int
-    path: str
+    reader: Any
+    finished: Event
 
 
 class LoopRecorder:
@@ -56,19 +49,15 @@ class LoopRecorder:
         self.directory = repo_root() / "loops"
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vcpi-loop")
         self._stop = Event()
-        self._midi: Queue[int] = Queue(maxsize=1)
-        self._take: tuple[_Input, Future[tuple[Path, float] | None]] | None = None
-        self._queued: tuple[int, int] | None = None
+        self._midi: SimpleQueue[int] = SimpleQueue()
+        self._take: tuple[_Capture, Future[tuple[Path, float] | None]] | None = None
         self._progress: RecordingProgress | None = None
         self._status = "Idle."
 
     def request_from_midi(self):
         # Pin focus at the button press; leave route checks and disk I/O to the daemon.
         index, _ = self._host.track_focus.snapshot()
-        try:
-            self._midi.put_nowait(index)
-        except Full:
-            pass
+        self._midi.put(index)
 
     @property
     def progress(self) -> RecordingProgress | None:
@@ -76,98 +65,98 @@ class LoopRecorder:
         return self._progress
 
     @property
-    def queued_track(self) -> int | None:
-        """One-based destination of the next take, if any."""
-        return self._queued[0] + 1 if self._queued is not None else None
-
-    @property
     def status(self):
         progress = self.progress
-        message = self._status
-        if progress is not None:
-            if progress.phase == "armed":
-                message = f"Four-bar take armed for track {progress.track}; starts on the next bar."
-            elif progress.phase == "recording":
-                message = f"Recording track {progress.track}: {progress.remaining}."
-            else:
-                message = f"Saving loop for track {progress.track}."
-        if (queued := self.queued_track) is not None:
-            return f"{message} Next take queued for track {queued}."
-        return message
+        if progress is None:
+            return self._status
+        if progress.phase == "recording":
+            return f"Recording track {progress.track}. Press Rec to stop."
+        return f"Saving loop for track {progress.track}."
 
-    def start(self, *, index: int | None = None):
+    def toggle(self, *, index: int | None = None):
+        if self.progress is not None:
+            return self.finish()
         if index is None:
             index, _ = self._host.track_focus.snapshot()
-        return self._request(index)
+        return self.start(index=index)
 
-    def _request(self, index: int, generation: int | None = None):
+    def start(self, *, index: int):
+        if self.progress is not None:
+            raise ValueError(self.status)
         host = self._host
         track = host.engine.tracks[index]
-        if generation is not None and (track is None or track.generation != generation):
-            raise ValueError(f"Track {index + 1} changed; its queued take was canceled.")
         if track is None or track.source_type != "loop":
             raise ValueError(f"Focused track {index + 1} is not a loop track.")
         path = host.outputs.loop_capture_path(index)
         if path is None:
             raise ValueError(f"Loop track {index + 1} has no active input. Assign .in and open an audio output.")
-        if self._take is not None:
-            if (queued := self.queued_track) is not None:
-                return f"Next take is already queued for track {queued}."
-            self._queued = index, track.generation
-            return f"Next take queued for track {index + 1}; the current take will finish all four bars."
-        clock = host.timeline.clock_timeline()
-        if not valid_loop_tempo(clock[0]):
+        bpm = host.timeline.bpm
+        if not valid_loop_tempo(bpm):
             raise ValueError("Loop recording requires a clock tempo between 20 and 400 BPM")
-        target = _Input(index, track.generation, path)
-        self._progress = RecordingProgress(index + 1, "armed")
-        message = self.status
-        self._take = target, self._worker.submit(self._record, target, clock, self.directory)
-        return message
+        native = require_native()
+        reader = native.CueBuffer(path, host.buffer_size, False)
+        target = _Capture(index, track.generation, reader, Event())
+        reader.begin_recording()
+        self._take = target, self._worker.submit(self._record, target, bpm, self.directory)
+        self._progress = RecordingProgress(index + 1, "recording")
+        return self.status
 
-    def _record(self, target: _Input, clock: tuple[float, float, float], directory: Path):
+    def finish(self, *, index: int | None = None):
+        progress = self.progress
+        if progress is None or (index is not None and progress.track != index + 1):
+            raise ValueError("No recording to stop on this track.")
+        if progress.phase == "recording":
+            target, _ = self._take
+            target.reader.end_recording()
+            target.finished.set()
+            self._progress = RecordingProgress(progress.track, "saving")
+        return self.status
+
+    def _record(self, target: _Capture, bpm: float, directory: Path):
         native = require_native()
         rate, block = self._host.sample_rate, self._host.buffer_size
-        bpm, beat, sampled_at = clock
-        start = sampled_at + (4 - beat % 4) * 60 / bpm
-        frames = round(_BEATS * 60 * rate / bpm)
-        recorded_bpm = _BEATS * 60 * rate / frames
-        directory.mkdir(parents=True, exist_ok=True)
-        reader = native.CueBuffer(target.path, block, False)
-        reader.begin_recording(max(0, round((start - time.monotonic()) * rate)))
-        samples = np.empty((frames, 2), dtype=np.float32)
+        samples = np.empty((rate, 2), dtype=np.float32)
         position = 0
-        bars_left = None
-        deadline = start + _STALL_SECONDS
+        deadline = time.monotonic() + _STALL_SECONDS
         interval = min(0.005, block / (2 * rate))
-        while position < frames:
-            if self._stop.is_set():
-                return None
-            count = reader.read_recording(samples[position:])
+        while not self._stop.is_set():
+            # Sample the stop flag before reading so an empty read racing the
+            # stop press doesn't skip the final committed frames.
+            finished = target.finished.is_set()
+            if position == len(samples):
+                samples.resize((position * 2, 2), refcheck=False)
+            count = target.reader.read_recording(samples[position:])
             if count:
                 position += count
-                # Count the partial bar as remaining, using delivered audio rather than wall time.
-                remaining = (_BARS * (frames - position) + frames - 1) // frames
-                if remaining and remaining != bars_left:
-                    bars_left = remaining
-                    self._progress = RecordingProgress(target.index + 1, "recording", bars_left)
                 deadline = time.monotonic() + _STALL_SECONDS
+            elif finished:
+                break
+            elif time.monotonic() >= deadline:
+                raise RuntimeError("audio input stopped delivering samples")
             else:
-                if time.monotonic() >= deadline:
-                    raise RuntimeError("audio input stopped delivering samples")
-                self._stop.wait(interval)
+                target.finished.wait(interval)
+        else:
+            return None
 
-        self._progress = RecordingProgress(target.index + 1, "saving")
+        if not position:
+            raise ValueError("No audio was captured.")
+        # Estimate how many beats the musician captured at roughly the clock
+        # tempo, then fit that grid to the actual length, not the clock length.
+        beats = max(1, round(position * bpm / (60 * rate)))
+        recorded_bpm = beats * 60 * rate / position
+        directory.mkdir(parents=True, exist_ok=True)
+
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         path = directory / f"{stamp}-track-{target.index + 1}-{uuid4().hex}.wav"
         temporary = path.with_suffix(".part")
         try:
-            native.save_loop(str(temporary), samples, rate, recorded_bpm)
+            native.save_loop(str(temporary), samples[:position], rate, recorded_bpm)
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
         return path, recorded_bpm
 
-    def _publish(self, target: _Input, path: Path, bpm: float):
+    def _publish(self, target: _Capture, path: Path, bpm: float):
         track = self._host.engine.tracks[target.index]
         if track is None or track.generation != target.generation or track.source_type != "loop":
             return f"Saved {path.name} (track changed; not loaded)."
@@ -191,18 +180,12 @@ class LoopRecorder:
                 self._status = f"Track {target.index + 1} recording failed: {error}"
             self._progress = None
             logger.info("[Loop] %s", self._status)
-            if self._queued is not None:
-                queued, self._queued = self._queued, None
-                self._start_from_button(*queued)
         try:
             index = self._midi.get_nowait()
         except Empty:
             return
-        self._start_from_button(index)
-
-    def _start_from_button(self, index: int, generation: int | None = None):
         try:
-            logger.info("[Loop] %s", self._request(index, generation))
+            logger.info("[Loop] %s", self.toggle(index=index))
         except (RuntimeError, ValueError) as error:
             if self._take is None:
                 self._status = str(error)

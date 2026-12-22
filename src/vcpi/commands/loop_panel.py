@@ -13,9 +13,8 @@ RECORD_FIELDS = {"action", "track", "generation", "capture"}
 
 
 def _blocker(host: "VcpiCore", index: int, track, route, running: bool) -> str | None:
-    recorder = host.loop_recorder
-    if recorder.queued_track is not None:
-        return "Queue full. Wait for the next take to start."
+    if (progress := host.loop_recorder.progress) is not None:
+        return f"Track {progress.track} is {'recording' if progress.phase == 'recording' else 'saving a take'}."
     if track is None or track.source_type != "loop":
         return f"Track {index + 1} is not a loop track. Choose a loop source in F4."
     if track.worker_failure:
@@ -27,7 +26,7 @@ def _blocker(host: "VcpiCore", index: int, track, route, running: bool) -> str |
     outputs = host.outputs
     if outputs.input_routes.get(index) != route or not outputs.route_is_active(route, running=running):
         return "Capture input is not ready. Check the input in F2."
-    if recorder.progress is None and not valid_loop_tempo(host.timeline.cached_snapshot.bpm):
+    if not valid_loop_tempo(host.timeline.cached_snapshot.bpm):
         return "Set the clock tempo to 20–400 BPM in F9."
     return None
 
@@ -35,6 +34,11 @@ def _blocker(host: "VcpiCore", index: int, track, route, running: bool) -> str |
 def record_loop(host: "VcpiCore", index: int, request: dict) -> None:
     if type(request["generation"]) is not int or not isinstance(request["capture"], str):
         raise ValueError("Expected the displayed loop track and capture input.")
+    if request["action"] == "stop":
+        # The recorder owns the original capture handle. Stopping must still
+        # work if the input route or destination changed after recording began.
+        host.loop_recorder.finish(index=index)
+        return
     # Keep route recovery and track publication out of the gap between checking
     # the displayed destination and resolving the actual capture ring in start().
     with host.outputs.transaction, host.engine.state_lock:
@@ -54,16 +58,18 @@ def loop_controls_snapshot(host: "VcpiCore", index: int, track) -> dict[str, obj
         return None
     running = stream_health(host.engine).running
     route = host.outputs.input_preferences.get(index)
-    blocker = _blocker(host, index, track, route, running)
     recorder = host.loop_recorder
+    progress = recorder.progress
+    stopping = progress is not None and progress.track == index + 1 and progress.phase == "recording"
+    blocker = None if stopping else _blocker(host, index, track, route, running)
     return {
         "track": index + 1, "generation": track.generation, "capture": format_audio_route(route),
         "capture_status": host.outputs.input_status(index, running=running) if route else "not configured",
-        "action": None if blocker else "queue" if recorder.progress is not None else "record",
+        "action": "stop" if stopping else None if blocker else "record",
         "blocker": blocker, "result": recorder.status if recorder.progress is None else None,
     }
 
 
 def active_take_status(host: "VcpiCore") -> str | None:
     recorder = host.loop_recorder
-    return recorder.status if recorder.progress is not None or recorder.queued_track is not None else None
+    return recorder.status if recorder.progress is not None else None

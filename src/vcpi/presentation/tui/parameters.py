@@ -44,7 +44,7 @@ class ParameterPanel(ControlPanel):
     @on(LoopRecorderControls.Record)
     def _apply_track_control(self, event: DeckControls.Apply | LoopRecorderControls.Record) -> None:
         if (isinstance(event, LoopRecorderControls.Record) and self._applying is not None
-                and self._applying[1].get("action") == "record"):
+                and self._applying[1].get("action") in ("record", "stop")):
             return
         if (not self._controls.disabled and self._selected() == event.payload["track"]
                 and None not in self._queued_edits):

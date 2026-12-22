@@ -719,7 +719,7 @@ class SpawnedTrackTests(unittest.TestCase):
             state_lock=threading.RLock(), tracks=runtime.engine.tracks,
             set_parameter=lambda index, name, value, fx_index=None: runtime.track_request(
                 index, "set_parameter", name=name, value=value, fx_index=fx_index),
-        ), loop_recorder=SimpleNamespace(progress=None, queued_track=None))
+        ), loop_recorder=SimpleNamespace(progress=None))
 
         def panel_parameter(snapshot, name):
             return next(parameter for parameter in snapshot["groups"][0]["parameters"] if parameter["name"] == name)

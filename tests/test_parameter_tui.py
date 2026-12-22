@@ -35,7 +35,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                                  set_track_state=self.set_track_state, running=False, master_gain=1.0)
         cue = SimpleNamespace(snapshot=lambda: SimpleNamespace(armed=False, route=None))
         self.host = SimpleNamespace(engine=engine, track_focus=TrackFocus(), outputs=SimpleNamespace(cue=cue),
-                                    loop_recorder=SimpleNamespace(progress=None, queued_track=None))
+                                    loop_recorder=SimpleNamespace(progress=None))
         self.app = _PanelApp({"f5": (MIXER_PANEL_REQUEST, MixerPanel), "f6": (PARAMETER_PANEL_REQUEST, ParameterPanel)},
                              "f6", Text("> "), self.request, Buffer(), lambda key: None)
 

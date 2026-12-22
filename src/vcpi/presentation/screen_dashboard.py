@@ -346,9 +346,7 @@ class _Dashboard(Generic[_Tile]):
         if progress is not None:
             target = f"T{progress.track:02d}"
             if progress.phase == "recording":
-                label, colour = f"REC {target} / {progress.remaining.upper()}", PIMPERNEL_ORANGE
-            elif progress.phase == "armed":
-                label, colour = f"ARMED {target} / NEXT BAR", _AMBER
+                label, colour = f"REC {target}", PIMPERNEL_ORANGE
             else:
                 label, colour = f"SAVING {target}", _AMBER
             draw = self._draw(tile)

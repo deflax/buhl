@@ -59,11 +59,11 @@ HELP_TOPICS = {
                         "True arms a fresh loop for the next shared downbeat. False cancels arming or queues an exit at the current loop end. Re-arming before that end plays straight through until the new loop starts. Changing loop_bars during an active loop keeps its start. The deck command toggles the loop request. See show <track> for the actual loop state."),
     "track loop": ("Create a track for recorded loops", "track <1-16> loop [--name <label>]",
                    "Assign a stereo hardware input with set <track> .in and focus the track before recording.",
-                   "Starts silent. Master Rec records four bars on the focused loop track, saves the WAV, then loops it from its first beat. "
+                   "Starts silent. Master Rec starts and stops capture, saves the WAV, then starts synced loop playback. "
                    "Loop tracks use the deck controls and retain mixer settings and effects between takes."),
-    "rec": ("Record the focused loop track", "rec\nrec status",
-            "Focus a loop track with an active input. Omit arguments to arm it for the next bar; use status to check the current or most recent take.",
-            "Records four bars at the clock tempo when armed. Press again to queue one more take on the track focused at that press, without cutting the current one. "
+    "rec": ("Start or stop a loop take", "rec\nrec status",
+            "Focus a loop track with an active input. Run rec to start immediately, then again to stop, even if focus has moved. Use status to check the current or most recent take.",
+            "The player fits the recorded length to the nearest whole beat count at the starting clock tempo, then syncs playback to the current clock. "
             "Each take is saved separately in loops/. The BeatStep Pro master Rec button does the same when set to MMC."),
     "track vcv": ("Load a VCV patch", "track <1-16> vcv <patch[.vcv]> [--name <label>]",
                   "patch: patch name/path under the patches directory; quote spaces.\n--name: optional display label, otherwise the patch name.",

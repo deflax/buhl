@@ -89,7 +89,7 @@ def parameter_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]
     if type(track) is not int or not 1 <= track <= NUM_TRACKS:
         raise ValueError("invalid track number")
     index = track - 1
-    if request.keys() == RECORD_FIELDS and request["action"] == "record":
+    if request.keys() == RECORD_FIELDS and request["action"] in ("record", "stop"):
         record_loop(host, index, request)
         return _snapshot(host, index)
     if "action" in request:

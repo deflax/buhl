@@ -67,10 +67,10 @@ class LoopRecorderControls(Vertical):
         self._result.display = result is not None
         self._result.update(terminal_literal(result or ""))
         self._record.disabled = target["action"] is None
-        self._record.label = "Queue Next Take" if target["action"] == "queue" else "Record"
+        self._record.label = "Stop Recording" if target["action"] == "stop" else "Record"
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         target = self._target
         if event.button is self._record and target is not None and target["action"] is not None:
             payload = {key: target[key] for key in ("track", "generation", "capture")}
-            self.post_message(self.Record({"action": "record", **payload}))
+            self.post_message(self.Record({"action": target["action"], **payload}))

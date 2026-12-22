@@ -29,11 +29,12 @@ class LoopRecordingTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.native = require_native()
 
-    def test_rec_pins_focus_for_both_takes_and_keeps_mixer_and_session_state(self):
+    def test_rec_toggles_the_original_track_and_syncs_the_actual_take(self):
         block = 1024
         host = VcpiCore(sample_rate=self.rate, buffer_size=block,
                         session_path=str(self.root / "session.json"))
         self.addCleanup(host.shutdown, save=False)
+        host.timeline.bpm = 120
         host.loop_recorder.directory = self.root / "loops"
         output = io.StringIO()
         cli = HostCLI(host, stdout=output, owns_host=False)
@@ -53,20 +54,22 @@ class LoopRecordingTests(unittest.TestCase):
         pcm = np.full((block, 2), 0.25, dtype=np.float32)
         pcm[:, 1] = -0.5
 
-        def drive_until(predicate):
+        def finish_until(predicate):
             deadline = time.monotonic() + 3
             while True:
-                adc.capture_block(pcm)
                 host.loop_recorder.poll()
                 track = host._loaded_track(1)
                 if predicate(track):
                     return track
                 self.assertLess(time.monotonic(), deadline, host.loop_recorder.status)
+                time.sleep(0.005)
+
+        def capture(count):
+            for _ in range(count):
+                adc.capture_block(pcm)
                 time.sleep(0.01)
 
-        with (patch.object(host.outputs, "loop_capture_path", side_effect={0: path, 1: path}.get),
-              patch.object(host.timeline, "clock_timeline",
-                           side_effect=lambda: (self.bpm, 3.99999, time.monotonic()))):
+        with patch.object(host.outputs, "loop_capture_path", side_effect={0: path, 1: path}.get):
             cli.onecmd("focus 3")
             cli.onecmd("rec")
             self.assertIn("Focused track 3 is not a loop track", output.getvalue())
@@ -74,33 +77,46 @@ class LoopRecordingTests(unittest.TestCase):
             host.loop_recorder.request_from_midi()
             cli.onecmd("focus 1")
             host.loop_recorder.poll()
-            self.assertIn("armed for track 2", host.loop_recorder.status)
+            self.assertIn("Recording track 2.", host.loop_recorder.status)
+            capture(16)
+            self.assertEqual(host._loaded_track(1).deck["state"], "empty")
+            cli.onecmd("rec status")
+            self.assertIn("Recording track 2.", output.getvalue())
+            cli.onecmd("rec")
+            self.assertIn("Saving loop for track 2.", output.getvalue())
+            adc.capture_block(-pcm)  # Must not extend the take while it saves.
+            first = finish_until(lambda track: track.deck["play"])
+            self.assertTrue(first.deck["sync"])
+            self.assertAlmostEqual(first.deck["duration"], 16 * block / self.rate)
+            self.assertAlmostEqual(first.deck["bpm"], 117.1875)
+
             cli.onecmd("focus 2")
             cli.onecmd("rec")
-            self.assertIn("Next take queued for track 2", output.getvalue())
-            cli.onecmd("focus 1")
-            for bars in ("4 bars", "3 bars", "2 bars", "1 bar"):
-                message = f"Recording track 2: {bars} left."
-                drive_until(lambda _: message in host.loop_recorder.status)
-                output.seek(0)
-                output.truncate()
-                cli.onecmd("rec status")
-                self.assertIn(message, output.getvalue())
-            first = drive_until(lambda track: track.deck["play"])
             pcm *= 0.5
+            capture(8)
             first_file = Path(first.deck["tracks"][0]["path"])
-            second = drive_until(lambda track: track.deck["tracks"][0]["path"] != str(first_file))
+            self.assertEqual(host._loaded_track(1).deck["tracks"][0]["path"], str(first_file))
+            cli.onecmd("focus 1")
+            host.loop_recorder.request_from_midi()
+            host.loop_recorder.poll()
+            second = finish_until(lambda track: track.deck["tracks"][0]["path"] != str(first_file))
             second_file = Path(second.deck["tracks"][0]["path"])
+            cli.onecmd("rec status")
+            self.assertIn(second_file.name, output.getvalue())
+
+            cli.onecmd("rec")
+            cli.onecmd("rec")  # Stop before the next capture block.
+            finish_until(lambda _: host.loop_recorder.progress is None)
+            self.assertIn("No audio was captured", host.loop_recorder.status)
 
         self.assertEqual(set(host.loop_recorder.directory.iterdir()), {first_file, second_file})
         self.assertEqual(host._loaded_track(0).deck["state"], "empty")
-        self.assertAlmostEqual(second.deck["duration"], self.duration)
-        self.assertAlmostEqual(second.deck["bpm"], self.bpm)
+        self.assertAlmostEqual(second.deck["duration"], 8 * block / self.rate)
+        self.assertAlmostEqual(second.deck["bpm"], 117.1875)
+        self.assertTrue(second.deck["sync"])
         self.assertEqual((second.worker_pid, second.name, second.source_type), (worker, "Synth loop", "loop"))
         self.assertAlmostEqual(second.gain, 0.36)
         self.assertAlmostEqual(second.eq_mid, 2)
-        cli.onecmd("rec status")
-        self.assertIn(second_file.name, output.getvalue())
 
         host.save_session()
         host.restore_session(start_audio=False)

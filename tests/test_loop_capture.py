@@ -1,4 +1,4 @@
-"""Sample-exact recording and four-bar WAV alignment without an audio device."""
+"""Sample-exact recording and WAV alignment without an audio device."""
 import struct
 import tempfile
 import unittest
@@ -25,24 +25,24 @@ class LoopCaptureTests(unittest.TestCase):
         self.addCleanup(device.stop)
         return device, self.native.CueBuffer(path, self.frames, False)
 
-    def test_skip_at_live_head_and_read_partial_blocks_across_wrap(self):
+    def test_press_boundaries_exclude_earlier_and_later_blocks_across_wrap(self):
         device, reader = self.capture()
         blocks = np.arange(10 * self.frames * 3, dtype=np.float32).reshape(10, self.frames, 3) / 4096
         for block in blocks[:6]:
             device.capture_block(block)
-        reader.begin_recording(skip_frames=self.frames + 5)
-        output = np.full((3 * self.frames, 2), -1, dtype=np.float32)
+        reader.begin_recording()
+        output = np.full((4 * self.frames, 2), -1, dtype=np.float32)
+        self.assertEqual(reader.read_recording(output), 0)
         device.capture_block(blocks[6])
-        self.assertEqual(reader.read_recording(output), 0)
-        device.capture_block(blocks[7])
         self.assertEqual(reader.read_recording(output[:11]), 11)
-        for block in blocks[8:]:
+        for block in blocks[7:9]:
             device.capture_block(block)
-        self.assertEqual(reader.read_recording(output[11:]), len(output) - 16)
+        reader.end_recording()
+        device.capture_block(blocks[9])
+        self.assertEqual(reader.read_recording(output[11:]), 3 * self.frames - 11)
         self.assertEqual(reader.read_recording(output), 0)
-        expected = blocks[7:].reshape(-1, 3)[5:, [2, 0]]
-        np.testing.assert_array_equal(output[:-5], expected)
-        np.testing.assert_array_equal(output[-5:], -1)
+        np.testing.assert_array_equal(output[:3 * self.frames], blocks[6:9].reshape(-1, 3)[:, [2, 0]])
+        np.testing.assert_array_equal(output[3 * self.frames:], -1)
 
     def test_reset_and_overrun_invalidate_take_until_rearmed(self):
         device, reader = self.capture()
@@ -64,8 +64,6 @@ class LoopCaptureTests(unittest.TestCase):
 
     def test_reject_implicit_output_copies_without_consuming_input(self):
         device, reader = self.capture()
-        with self.assertRaises(ValueError):
-            reader.begin_recording(-1)
         reader.begin_recording()
         device.capture_block(np.full((self.frames, 3), 0.5, np.float32))
         output = np.empty((self.frames, 2), np.float32)

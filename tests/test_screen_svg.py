@@ -130,9 +130,7 @@ class ScreenSvgTests(unittest.TestCase):
                                engine=SimpleNamespace(tracks=(None,), underruns=0), loop_recorder=recorder)
         render = svg_renderer(ScreenSampler(host))
         cases = (
-            (RecordingProgress(2, "armed"), "ARMED T02 / NEXT BAR"),
-            (RecordingProgress(2, "recording", 4), "REC T02 / 4 BARS LEFT"),
-            (RecordingProgress(2, "recording", 1), "REC T02 / 1 BAR LEFT"),
+            (RecordingProgress(2, "recording"), "REC T02"),
             (RecordingProgress(2, "saving"), "SAVING T02"),
             (None, None),
         )

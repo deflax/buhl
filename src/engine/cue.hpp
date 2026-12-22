@@ -31,7 +31,8 @@ public:
     void readCapture(float* left, float* right, unsigned long frames) noexcept;
     // Independent, off-render reader. Never prime, interpolate or catch up
     // after a discontinuity: a recorded take must be sample-exact.
-    void beginRecording(std::int64_t skipFrames);
+    void beginRecording();
+    void endRecording();
     std::size_t readRecording(float* interleaved, std::size_t frames);
 private:
     template<typename SampleAt> void writeFrames(unsigned long frames, SampleAt sampleAt) noexcept;
@@ -49,6 +50,7 @@ private:
     double fraction = 0.0, filteredError = 0.0;
     bool primed = false;
     struct Recording {
+        std::optional<std::uint64_t> end;
         std::uint64_t cursor, generation;
     };
     std::optional<Recording> recording;

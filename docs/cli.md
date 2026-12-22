@@ -183,26 +183,26 @@ track 2 loop --name "Synth loop"
 set 2 .in "Your input device" 3 4
 focus 2
 rec
+rec
 rec status
 ```
 
 Open an audio output before recording. `rec` is the master record action;
 you can also press the BeatStep Pro's **Rec** button with its transport
-configured to send MIDI Machine Control (MMC Record Strobe). Only the focused
-loop track records, and it needs an active `.in`. The take starts on the next
-bar of the shared clock and captures four bars in 4/4 at the tempo when armed
-(20–400 BPM).
-`rec status`, the dashboard, and the [recorder in F6 Params](startup.md#loop-recorder)
-show when the take is armed, how many bars are left during recording, and when
-it is being saved.
-The recorder finds the first beat and rotates the stereo WAV to start there;
+configured to send MIDI Machine Control (MMC Record Strobe). The first press
+starts recording the focused loop track's active `.in` without waiting for a
+beat. The second stops the same take, even if focus has moved. Neither press
+is quantized.
+
+The recorder uses the starting clock tempo (20–400 BPM) to estimate the nearest
+whole beat count, then derives a source tempo from the actual capture length.
+It finds the first beat and rotates the stereo WAV to start there;
 without a clear beat it keeps the original start.
 
-The deck plays the resulting take continuously. While the next take records,
-the previous loop keeps playing. Press Rec again to start another take; if
-one is still in progress, that press queues one more without cutting it short.
-The queued take uses the track that was focused at that press; moving focus
-doesn't retarget either take.
+The deck plays the resulting take continuously, synced to the current clock.
+While a new take records or saves, the previous loop keeps playing.
+`rec status`, the dashboard, and the [recorder in F6 Params](startup.md#loop-recorder)
+show which track is recording or saving.
 Every take gets its own file in `loops/`, and you can load those WAVs into
 ordinary decks later. Re-recording keeps the loop track's mixer and effects.
 

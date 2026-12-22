@@ -184,13 +184,13 @@ class ScreenDashboardTests(unittest.TestCase):
         self.assertLess(sum(tile.width * tile.height for _, _, tile in patches), 480 * 320)
         self.assertEqual(list(dashboard.updates(after, after, resources=usage, previous_resources=usage)), [])
 
-    def test_recording_countdown_patches_and_clears_the_usb_display(self):
+    def test_recording_status_patches_and_clears_the_usb_display(self):
         dashboard = Dashboard((480, 320))
         page = TrackState(1, "Bass", "PURE DATA")
         (_, _, image), = dashboard.updates(page)
         idle = image.copy()
         previous = None
-        for progress in (RecordingProgress(2, "recording", 4), RecordingProgress(2, "recording", 1), None):
+        for progress in (RecordingProgress(2, "recording"), RecordingProgress(2, "saving"), None):
             (x, y, tile), = dashboard.updates(page, page, recording=progress, previous_recording=previous)
             self.assertEqual((x % 32, tile.width % 32), (0, 0))
             image.paste(tile, (x, y))

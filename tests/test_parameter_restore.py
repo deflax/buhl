@@ -179,7 +179,7 @@ class ParameterRestoreTests(unittest.TestCase):
         focus = TrackFocus()
         focus.select(2)
         host = SimpleNamespace(engine=self.remote, track_focus=focus,
-                               loop_recorder=SimpleNamespace(progress=None, queued_track=None))
+                               loop_recorder=SimpleNamespace(progress=None))
         focused = parameter_panel_request(host, "{}")
         self.assertEqual(focused["track"], 3)
         self.assertEqual(focused["tracks"][:3], [None, None, "controls"])

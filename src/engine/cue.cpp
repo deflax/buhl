@@ -136,15 +136,19 @@ void CueBuffer::read(float* out, unsigned long frames, int channels, double rati
 void CueBuffer::readCapture(float* left, float* right, unsigned long frames) noexcept {
     readStereo(left, right, frames, 1, 1.0);
 }
-void CueBuffer::beginRecording(std::int64_t skipFrames) {
-    if (skipFrames < 0) throw std::invalid_argument("Recording skip must be nonnegative");
+void CueBuffer::beginRecording() {
     const auto generation = header->generation.load(std::memory_order_acquire);
-    recording = Recording{header->committed.load(std::memory_order_acquire) + skipFrames, generation};
+    recording = Recording{std::nullopt, header->committed.load(std::memory_order_acquire), generation};
+}
+void CueBuffer::endRecording() {
+    if (!recording) throw std::logic_error("Recording has not started");
+    recording->end = header->committed.load(std::memory_order_acquire);
 }
 std::size_t CueBuffer::readRecording(float* output, std::size_t frames) {
     if (!recording) throw std::logic_error("Recording has not started");
     const auto first = recording->cursor;
-    const auto end = header->committed.load(std::memory_order_acquire);
+    if (recording->end == first) return 0;
+    const auto end = recording->end.value_or(header->committed.load(std::memory_order_acquire));
     const auto available = end > first ? end - first : 0;
     if (available > capacity) throw std::runtime_error("Recording buffer overrun");
     const auto count = std::min<std::size_t>(frames, available);
@@ -216,7 +220,7 @@ void CueBuffer::readStereo(float* left, float* right, unsigned long frames, int 
 
 namespace {
 // The deck tempo tracker needs at least 16 supported beats *after* warmup.
-// For a four-bar take the clock already supplies the period; only fit phase.
+// Recorded loops supply an estimated period; only fit phase here.
 std::size_t firstLoopBeat(const float* samples, std::size_t frames, double period) {
     constexpr int divisions = 128, radius = 3;
     if (period < divisions || period >= frames) return 0;

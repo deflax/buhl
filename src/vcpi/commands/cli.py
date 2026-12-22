@@ -131,14 +131,14 @@ class HostCLI(cmd.Cmd):
         return tracks.track(CommandContext(self.host, self._print), arg, self._confirm)
 
     def do_rec(self, arg):
-        """Record a four-bar take on the focused loop track."""
+        """Start or stop recording a loop take."""
         option = arg.strip()
         if option not in ("", "status"):
             self._print("Usage: rec [status]")
             return
         recorder = self.host.loop_recorder
         try:
-            self._print(recorder.status if option else recorder.start())
+            self._print(recorder.status if option else recorder.toggle())
         except (ValueError, RuntimeError) as error:
             self._print(f"Error: {error}")
 
