@@ -43,7 +43,7 @@ set master .out "Studio Interface" 1 2
 set cue .out "Studio Interface" 3 4
 ```
 
-The two channels of a route must be distinct, and output routes on the same endpoint
+The two channels of an output route must be distinct, and output routes on the same endpoint
 must not overlap. On one endpoint, the routes share a multichannel stream.
 On different endpoints, they use separate outputs. A change that needs a
 different stream configuration may briefly interrupt playback.
@@ -86,6 +86,12 @@ set 1 .in "XONE 96 USB 1" 9 10
 get 1 .in
 show audio
 ```
+
+In Audio Setup, choose a mono input to feed its channel to both left and right.
+At the command line, repeat the channel number, for example
+`set 1 .in "MacBook Air Microphone" 1 1`. Repeating a channel also works on
+multichannel inputs. This duplicates the signal at the same level; it does not
+add stereo separation.
 
 Capture requires the daemon's graph sample rate. When capture and playback use
 the same endpoint, they share one full-duplex stream and opening or changing

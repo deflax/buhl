@@ -77,7 +77,7 @@ def audio_setup_request(host: "VcpiCore", payload: str) -> dict[str, object]:
     if selector is None and channels is None:
         assign(target, None)
     elif isinstance(selector, str) and selector:
-        assign(target, selector, channel_pair(channels))
+        assign(target, selector, channel_pair(channels, is_input=direction == "input"))
     else:
         raise ValueError("choose a device or Off")
     return {"route": _preference(preference(target))}

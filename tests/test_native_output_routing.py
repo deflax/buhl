@@ -471,6 +471,16 @@ class NativeOutputRoutingTests(unittest.TestCase):
         np.testing.assert_array_equal(second_reader.read_block(self.frames), block[:, [1, 0]])
         np.testing.assert_array_equal(device.render_block(), 0)
 
+    def test_one_channel_device_capture_feeds_both_sides(self):
+        path = str(self.root / "mono")
+        writer = self.native.CueBuffer(path, self.frames, True)
+        reader = self.native.CueBuffer(path, self.frames, False)
+        device = self.native.MultiOutput([], self.rate, self.frames, [(writer, (1, 1))])
+        block = np.linspace(-0.75, 0.5, self.frames, dtype=np.float32).reshape(-1, 1)
+        for _ in range(4):
+            device.capture_block(block)
+        np.testing.assert_array_equal(reader.read_block(self.frames), np.repeat(block, 2, axis=1))
+
     def test_missing_block_silences_master_and_cue_and_interrupts_eq_history(self):
         transport, runner = self.track(0)
         engine = self.native.Engine(self.rate, self.frames)

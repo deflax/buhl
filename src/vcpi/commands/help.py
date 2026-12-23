@@ -58,7 +58,7 @@ HELP_TOPICS = {
                         "Requires a playing deck, a reliable source beat grid, and a shared clock. The default is 16 bars.",
                         "True arms a fresh loop for the next shared downbeat. False cancels arming or queues an exit at the current loop end. Re-arming before that end plays straight through until the new loop starts. Changing loop_bars during an active loop keeps its start. The deck command toggles the loop request. See show <track> for the actual loop state."),
     "track loop": ("Create a track for recorded loops", "track <1-16> loop [--name <label>]",
-                   "Assign a stereo hardware input with set <track> .in and focus the track before recording.",
+                   "Assign a hardware input with set <track> .in and focus the track before recording.",
                    "Starts silent. Master Rec captures free of the shared clock, fits the source beat, saves a seam-smoothed WAV, then starts synced loop playback. "
                    "Loop tracks use the deck controls and retain mixer settings and effects between takes."),
     "rec": ("Capture and prepare a loop take", "rec\nrec status",
@@ -123,11 +123,12 @@ HELP_TOPICS = {
                    "A negative offset delays the other tracks instead of predicting future audio. "
                    "For example, with track 1 at -10 and all others at zero, track 1 plays immediately "
                    "and the others wait 10 ms. Does not move the deck grid or phase. Saved in the session."),
-    "set .in": ("Assign or clear a stereo hardware input for a track",
+    "set .in": ("Assign or clear a hardware input for a track",
                 "set <1-16> .in <endpoint> <left> <right>\n"
                 "set <1-16> .in off\nget <1-16> .in",
-                "Use an exact selector from audio input and two distinct 1-based local channels. "
-                "Quote names containing spaces. Example: set 1 .in \"USB Interface\" 3 4.",
+                "Use an exact selector from audio input and two 1-based local channels. "
+                "Repeat the channel number to feed mono to both sides, e.g. set 1 .in \"USB Mic\" 1 1. "
+                "Quote names containing spaces.",
                 "A compatible VCV or Pd source receives live input; a loop track uses it only for recording. "
                 "No dry signal goes to inserts, the mixer or any output. Other sources keep the assignment without using it. "
                 "off clears only this input. Use show audio to inspect active routes."),

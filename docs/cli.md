@@ -77,7 +77,7 @@ parameters.
 | Command name / `help` | Available commands and help topics |
 | `focus` | Track numbers 1–16, including empty tracks |
 | `audio` | `input` and `output` for device discovery |
-| `set <track> .in` | `off`, cached input selectors, then distinct device-local left and right channels |
+| `set <track> .in` | `off`, cached input selectors, then device-local left and right channels (repeat a channel for mono) |
 | `set <target> .out` | `off`, cached output selectors, then distinct device-local left and right channels |
 | `midi` | Directions, controllers, `input` and `leds` branches, directional port names, and open generic inputs for `stop` |
 | `seq` | Actions, sequence banks, and target tracks |
@@ -157,11 +157,13 @@ both and delay the faster output. Use `0` to remove the correction.
 
 ### Hardware inputs
 
-Run `audio input` to find the exact selector and channel range. Choose two
-distinct channels on that device, left first. For example:
+Run `audio input` to find the exact selector and channel range. Choose channels
+on that device, left first. Repeat a channel to send the same signal to both
+sides, as with a mono microphone:
 
 ```text
 set 1 .in "XONE 96 USB 1" 3 4
+set 1 .in "MacBook Air Microphone" 1 1
 get 1 .in
 show audio
 set 1 .in off

@@ -288,7 +288,9 @@ CaptureRouting::CaptureRouting(CaptureSources routes) : sources(std::move(routes
     for (auto item = sources.begin(); item != sources.end(); ++item) {
         const auto& [buffer, pair] = *item;
         if (!buffer) throw std::invalid_argument("Capture requires a buffer");
-        width = std::max(width, StereoChannels::from(pair).width());
+        if (pair[0] < 1 || pair[1] < 1)
+            throw std::invalid_argument("Select two positive input channels");
+        width = std::max(width, StereoChannels::offsets(pair).width());
         for (auto other = sources.begin(); other != item; ++other)
             if (other->first->filePath() == buffer->filePath())
                 throw std::invalid_argument("Capture routes require distinct buffers");

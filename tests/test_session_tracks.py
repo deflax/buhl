@@ -40,6 +40,7 @@ class TrackSessionTests(unittest.TestCase):
             master = AudioRoute("Mixer", "Test", (1, 2), delay_ms=2.5)
             cue = AudioRoute("Headphones", "Test", (2, 1), delay_ms=6)
             direct = AudioRoute("Mixer", "Test", (3, 4), delay_ms=10)
+            microphone = AudioRoute("Microphone", "Test", (1, 1))
             try:
                 host.load_deck(1, str(sample), "Bass", sync_filter=False)
                 track = host.engine.set_track_state(1, gain=0.35, muted=True, solo=True)
@@ -56,6 +57,7 @@ class TrackSessionTests(unittest.TestCase):
                 host.engine.enqueue_track_change(1, generation=track.generation, trim_db=4.25)
                 host.outputs.master_preference = master
                 host.outputs.direct_preferences = {1: direct}
+                host.outputs.input_preferences = {1: microphone}
                 host.outputs.cue.restore_settings(level=0.8, mix=0.5, route=cue, armed=True)
                 host.route(3, 1)
                 host.sequencer.set_bank(0, ["C4", "E4"], velocity=73)
@@ -77,6 +79,7 @@ class TrackSessionTests(unittest.TestCase):
                 self.assertEqual(track.deck["phase_offset"], 0)
                 self.assertEqual(restored.outputs.master_preference, master)
                 self.assertEqual(restored.outputs.direct_preferences, {1: direct})
+                self.assertEqual(restored.outputs.input_preferences, {1: microphone})
                 self.assertEqual(restored.outputs.cue.snapshot().preferred_route, cue)
                 self.assertTrue(track.muted)
                 self.assertTrue(track.solo)
@@ -163,12 +166,15 @@ class TrackSessionTests(unittest.TestCase):
         route = {"name": "Mixer", "hostapi_name": "ALSA", "channels": [3, 4]}
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "session.json"
-            for routes in (
-                None, [], {"0": route}, {"01": route}, {str(NUM_TRACKS + 1): route},
-                {"1": None}, {"1": {"selector": "Mixer"}}, {"1": {**route, "hostapi_name": ""}},
-                *({"1": {**route, "channels": pair}} for pair in ([0, 1], [1, 1], [True, 2], [1])),
-            ):
-                for field in ("direct_outputs", "track_inputs"):
+            for field in ("direct_outputs", "track_inputs"):
+                invalid_pairs = ([0, 1], [True, 2], [1])
+                if field == "direct_outputs":
+                    invalid_pairs += ([1, 1],)
+                for routes in (
+                    None, [], {"0": route}, {"01": route}, {str(NUM_TRACKS + 1): route},
+                    {"1": None}, {"1": {"selector": "Mixer"}}, {"1": {**route, "hostapi_name": ""}},
+                    *({"1": {**route, "channels": pair}} for pair in invalid_pairs),
+                ):
                     with self.subTest(field=field, routes=routes):
                         path.write_text(json.dumps({
                             "version": SESSION_VERSION, "connections": {field: routes},

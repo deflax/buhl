@@ -179,20 +179,22 @@ def _complete_audio_route(ctx, direction):
         return empty
     devices = ctx.host.outputs.devices(direction)  # cached only; never refresh on Tab
     channel_limit = f"max_{direction}_channels"
+    is_input = direction == "input"
+    minimum = 1 if is_input else 2
     if len(args) == 2:
         endpoints = (device["selector"] for device in devices
-                     if device["selector"] is not None and device[channel_limit] >= 2)
+                     if device["selector"] is not None and device[channel_limit] >= minimum)
         return ctx.choices(("off", *endpoints))
     try:
-        count = resolve_endpoint(devices, args[2])[channel_limit]
+        count = resolve_endpoint(devices, args[2], direction)[channel_limit]
     except ValueError:
         return empty
-    if count < 2:
+    if count < minimum:
         return empty
     if len(args) == 3:
         return ctx.choices(range(1, count + 1), sort_key=_numbered_choice_sort_key)
     if args[3].isdecimal() and 1 <= (left := int(args[3])) <= count:
-        return ctx.choices((ch for ch in range(1, count + 1) if ch != left),
+        return ctx.choices((ch for ch in range(1, count + 1) if is_input or ch != left),
                            sort_key=_numbered_choice_sort_key)
     return empty
 

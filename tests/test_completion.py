@@ -199,15 +199,18 @@ class CompletionTests(unittest.TestCase):
         for before in ('set 1 .in "USB In" ', 'set cue .out "Output With Spaces" '):
             with self.subTest(before=before):
                 self.assertEqual(self.matches(before), channels)
-                self.assertEqual(self.matches(before + "9 "), [ch for ch in channels if ch != "9"])
+                expected = channels if ".in" in before else [ch for ch in channels if ch != "9"]
+                self.assertEqual(self.matches(before + "9 "), expected)
 
-    def test_input_completion_uses_only_selectable_stereo_capture_channels(self):
-        self.assertEqual(set(self.matches("set 16 .in ")), {"'USB In'", "off"})
+    def test_input_completion_includes_mono_and_stereo_capture_channels(self):
+        self.assertEqual(set(self.matches("set 16 .in ")), {"'USB In'", "Mono", "off"})
         self.assertEqual(shlex.split(self.inserted('set 1 .in "USB', "'USB In'")),
                          ["set", "1", ".in", "USB In"])
         self.assertEqual(set(self.matches('set 1 .in "USB In" ')), {"1", "2", "3", "4"})
-        self.assertEqual(set(self.matches('set 1 .in "ALSA::USB In" 4 ')), {"1", "2", "3"})
-        for before in ('set 1 .in "USB In" 5 ', 'set 1 .in "USB In" 3 4 ', "set 1 .in Mono ",
+        self.assertEqual(set(self.matches('set 1 .in "ALSA::USB In" 4 ')), {"1", "2", "3", "4"})
+        self.assertEqual(self.matches("set 1 .in Mono "), ["1"])
+        self.assertEqual(self.matches("set 1 .in Mono 1 "), ["1"])
+        for before in ('set 1 .in "USB In" 5 ', 'set 1 .in "USB In" 3 4 ', "set 1 .in Mono 2 ",
                        "set 1 .in off ", "get 1 .in ", "set cue .in ", "set master .in "):
             self.assertEqual(self.matches(before), [], before)
 

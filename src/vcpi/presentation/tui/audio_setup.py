@@ -265,20 +265,22 @@ class AudioSetup(PanelScreen):
         self._selectors = [""]
         options = [Text("Off · disconnect this route")]
         unavailable = []
+        assert self._target is not None
+        is_input = self._target[0] == "input"
         for device in devices:
             selector = device["selector"]
             channels = device["channels"]
             label = terminal_literal(f"{device['name']} · {device['hostapi_name']}")
-            if selector is None or channels < 2:
+            if selector is None or (not is_input and channels < 2):
                 reason = "ambiguous name" if selector is None else "only one channel"
                 unavailable.append(f"{label} ({reason})")
             else:
                 self._devices[selector] = device
                 self._selectors.append(selector)
-                options.append(Text(f"{label} · {channels} channels"))
+                options.append(Text(f"{label} · " + ("Mono → L/R" if channels == 1 else f"{channels} channels")))
         self._endpoint.clear_options().add_options(options)
-        assert self._target is not None
-        notes = [] if self._devices else [f"No selectable stereo {self._target[0]}s found."]
+        kind = "inputs" if is_input else "stereo outputs"
+        notes = [] if self._devices else [f"No selectable {kind} found."]
         if unavailable:
             notes.append("Unavailable: " + "; ".join(unavailable))
         self._notes.update("\n".join(notes))
@@ -310,7 +312,7 @@ class AudioSetup(PanelScreen):
             options = [str(n) for n in range(1, self._devices[selector]["channels"] + 1)]
             self._left.add_options(options)
             self._right.add_options(options)
-            left, right = pair or (1, 2)
+            left, right = pair or (1, min(2, len(options)))
             self._left.highlighted, self._right.highlighted = left - 1, right - 1
         self._update_controls()
 
@@ -319,17 +321,23 @@ class AudioSetup(PanelScreen):
             self._selected_endpoint is not None
             and self._left.highlighted is not None
             and self._right.highlighted is not None
-            and self._left.highlighted != self._right.highlighted
+            and (self._target[0] == "input" or self._left.highlighted != self._right.highlighted)
         )
 
     def _update_controls(self) -> None:
         editable = self._ready and self._busy is None
         self._endpoint.disabled = not editable
-        self._left.disabled = self._right.disabled = not editable or not self._selected_endpoint
+        endpoint = self._selected_endpoint
+        self._left.disabled = self._right.disabled = not (
+            editable and endpoint and self._devices[endpoint]["channels"] > 1
+        )
         self._apply.disabled = not editable or not self._valid()
         self._reload.disabled = self._target is None or self._busy is not None
-        duplicate = editable and not self._left.disabled and self._left.highlighted == self._right.highlighted
-        self._validation.update("Choose two distinct channels." if duplicate else "")
+        message = ""
+        if editable and endpoint and self._left.highlighted == self._right.highlighted:
+            message = ("Same input channel feeds both sides." if self._target[0] == "input"
+                       else "Choose two distinct channels.")
+        self._validation.update(message)
 
     def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
         if event.option_list not in (self._targets, self._endpoint, self._left, self._right):

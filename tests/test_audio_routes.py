@@ -386,6 +386,23 @@ class RouteReplacementTests(unittest.TestCase):
             stream.error = "device disconnected"
             self.assertIsNone(outputs.loop_capture(0))
 
+    def test_mono_input_applies_and_round_trips_without_enabling_mono_output(self):
+        self.engine.buffer_size = 64
+        self.engine.tracks[0] = InstrumentTrack("Loop", "", None, source_type="loop")
+        request = {"direction": "input", "target": 1, "selector": "USB", "channels": [1, 1]}
+        saved = audio_setup_request(self.host, json.dumps(request))["route"]
+        route = AudioRoute.from_saved(saved, is_input=True)
+        self.assertEqual(route.channels, (1, 1))
+        path, _ = self.host.outputs.loop_capture(0)
+        self.assertIn([(path, (1, 1))], [call.kwargs.get("capture_paths")
+                                         for call in self.engine.request.call_args_list])
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            AudioRoute.from_saved(saved)
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            audio_setup_request(self.host, json.dumps(dict(request, direction="output")))
+        with self.assertRaisesRegex(ValueError, "only 1 input channels"):
+            audio_setup_request(self.host, json.dumps(dict(request, channels=[1, 2])))
+
     def test_cli_and_picker_keep_live_duplex_endpoint_when_scans_miss_it(self):
         outputs = self.host.outputs
         self.engine.audio_devices[0]["max_input_channels"] = 12

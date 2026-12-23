@@ -1,4 +1,4 @@
-"""PortAudio endpoint identities and ordered, device-local output pairs."""
+"""PortAudio endpoint identities and ordered, device-local channel pairs."""
 
 import re
 from collections import Counter
@@ -14,11 +14,12 @@ def _alsa_hardware_identity(name):
     return match.groups() if match else None
 
 
-def channel_pair(values):
+def channel_pair(values, *, is_input=False):
     if (not isinstance(values, (tuple, list)) or len(values) != 2
             or any(type(channel) is not int or channel < 1 for channel in values)
-            or values[0] == values[1]):
-        raise ValueError('channels must be two distinct positive integers (left, right)')
+            or (not is_input and values[0] == values[1])):
+        requirement = 'positive' if is_input else 'distinct positive'
+        raise ValueError(f'channels must be two {requirement} integers (left, right)')
     return tuple(values)
 
 
@@ -67,8 +68,8 @@ class AudioRoute:
             raise ValueError('audio route must specify name, hostapi_name and channels, or be null')
         if is_input and 'delay_ms' in value:
             raise ValueError('delay_ms applies to output routes only')
-        return cls(value['name'], value['hostapi_name'], channel_pair(value['channels']),
-                   value.get('delay_ms', 0.0))
+        return cls(value['name'], value['hostapi_name'],
+                   channel_pair(value['channels'], is_input=is_input), value.get('delay_ms', 0.0))
 
 
 def directional_catalog(devices, direction):
@@ -111,7 +112,7 @@ def resolve_input(devices, endpoint, channels):
 
 
 def _resolve_route(devices, endpoint, channels, direction):
-    channels = channel_pair(channels)
+    channels = channel_pair(channels, is_input=direction == 'input')
     device = resolve_endpoint(devices, endpoint, direction)
     capacity = device[f'max_{direction}_channels']
     if max(channels) > capacity:
