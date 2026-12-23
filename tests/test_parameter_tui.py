@@ -75,7 +75,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await self.app.pending
             await pilot.pause()
 
-    async def test_playlist_fills_params_and_retains_song_selection_and_transport(self):
+    async def test_playlist_keeps_track_browser_and_retains_song_selection_and_transport(self):
         self.track.deck.update(
             tracks=[{"id": str(i), "title": f"Song {i}"} for i in range(1, 13)],
             track_id="1", requested_track_id="1", duration=90, waveform=b"\x80\x00\x00")
@@ -92,6 +92,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(toggle.region.x, play.region.x)
             self.assertLess(toggle.region.y, timeline.region.y)
             self.assertLess(play.region.y, slider.region.y)
+            sidebar = tracks.region
 
             await pilot.press("f7")
             self.assertIs(self.app.screen, screen)
@@ -104,9 +105,13 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIs(self.app.focused, toggle)
             await pilot.press("enter")
             self.assertIs(self.app.focused, playlist)
-            self.assertEqual(tracks.region.width, 0)
+            self.assertEqual(tracks.region.width, sidebar.width)
+            self.assertGreaterEqual(playlist.region.x, tracks.region.right)
             self.assertEqual(slider.region.height, 0)
-            self.assertGreater(playlist.region.width, 90)
+            await pilot.press("shift+tab", "shift+tab")
+            self.assertIs(self.app.focused, tracks)
+            await pilot.press("enter")
+            self.assertIs(self.app.focused, playlist)
             self.assertLess(timeline.region.y, playlist.region.y)
             self.assertLess(playlist.region.y, play.region.y)
             self.assertGreater(playlist.region.height, 7)
@@ -130,9 +135,11 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.click("#deck-back")
             self.assertIs(self.app.focused, toggle)
 
-            tracks.focus()
-            await pilot.press("down")
+            await pilot.click(toggle)
+            await pilot.press("shift+tab", "shift+tab", "down")
             await self.settle(pilot)
+            self.assertIs(self.app.focused, tracks)
+            self.assertFalse(playlist.display)
             self.assertEqual(timeline.region.height, 0)
             self.assertFalse(toggle.display)
             self.assertTrue(screen.query_one(".parameter-switch").visible)

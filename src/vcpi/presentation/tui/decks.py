@@ -50,7 +50,7 @@ class DeckControls(Vertical):
     DeckControls #deck-status { height: 1; color: $warning; }
     """
 
-    def __init__(self, view_changed: Callable[[bool], None]):
+    def __init__(self, view_changed: Callable[[str | None], None]):
         super().__init__()
         self.display = False
         self._view_changed = view_changed
@@ -92,7 +92,9 @@ class DeckControls(Vertical):
         yield self._recorder
 
     def focus_first(self) -> bool:
-        if self._rows:
+        if self._view == "playlist":
+            self._playlist.focus()
+        elif self._rows:
             self._playlist_toggle.focus()
         elif self._recorder_toggle.display:
             self._recorder_toggle.focus()
@@ -198,7 +200,7 @@ class DeckControls(Vertical):
         self._playlist_toggle.display = view is None and bool(self._rows)
         self._recorder_toggle.display = view is None and self._recorder_scope is not None
         self._back.display = view is not None
-        self._view_changed(view is not None)
+        self._view_changed(view)
         if view is not None:
             (self._playlist if playlist else self._back).focus()
 

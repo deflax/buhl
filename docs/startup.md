@@ -140,9 +140,10 @@ Sliders and switches apply immediately. Type an exact value and press
 
 In **F6 Params**, select a deck or loop track to see its waveform and
 transport above the exposed parameters without changing the daemon's track
-focus. Use **Show Playlist** at the top right of the deck section to open the
-full-width playlist view. From the track list, press **Enter** or **Tab** to focus
-the button, then **Enter** to open the playlist and start browsing. Click
+focus. Use **Show Playlist** at the top right of the deck section to give the
+playlist the full height of the right pane while keeping the track list on the
+left. From the track list, press **Enter** or **Tab** to focus the button, then
+**Enter** to open the playlist and start browsing. Click
 **Back to Params** or press **Esc** to return to the track parameters.
 Songs are sorted by detected BPM; slot numbers stay the same.
 Press **Enter** on a song or click it to request it. **Requested** means the

@@ -19,8 +19,8 @@ class ParameterPanel(ControlPanel):
     options_field = "tracks"
     DEFAULT_CSS = """
     ParameterPanel #recording-status { color: $warning; height: auto; }
-    ParameterPanel.-deck-view #parameter-tracks, ParameterPanel.-deck-view .parameter-groups,
-    ParameterPanel.-deck-view .parameter-navigation { display: none; }
+    ParameterPanel.-recorder-view #parameter-tracks,
+    ParameterPanel.-deck-view .parameter-groups, ParameterPanel.-deck-view .parameter-navigation { display: none; }
     """
 
     def __init__(self, request: Callable[[dict[str, object]], None]):
@@ -31,9 +31,10 @@ class ParameterPanel(ControlPanel):
         self._deck_controls = deck_controls
         self._recording_status = recording_status
 
-    def _deck_view_changed(self, active: bool) -> None:
-        self.set_class(active, "-deck-view")
-        if active:
+    def _deck_view_changed(self, view: str | None) -> None:
+        self.set_class(view == "recorder", "-recorder-view")
+        self.set_class(view is not None, "-deck-view")
+        if view is not None:
             self._controls.scroll_home(animate=False)
         else:
             self._tracks.focus()
