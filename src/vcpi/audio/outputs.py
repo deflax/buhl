@@ -67,7 +67,7 @@ class OutputRouting:
         self.input_errors: dict[int, str] = {}
         self._rejected_capture = {}
         self._capture_directory = None
-        self._capture_paths = {}
+        self._capture_buffers = {}
         self._worker_inputs = {}
         self._secondary = {}
         self._bus_paths = {}
@@ -98,6 +98,7 @@ class OutputRouting:
         finally:
             if self._capture_directory is not None:
                 self._capture_directory.cleanup()
+            self._capture_buffers.clear()
 
     @staticmethod
     def _endpoint_key(route):
@@ -263,7 +264,12 @@ class OutputRouting:
                 return None
             sink = self._secondary.get(self._endpoint_key(route))
             latency = self.engine.input_latency_ms if sink is None else sink.worker.input_latency_ms
-            return self._capture_paths[index], latency
+            return self._capture_buffers[index][0], latency
+
+    def capture_peak(self, index: int) -> float | None:
+        """Read the selected channel pair while the routing transaction is held."""
+        capture = self._capture_buffers.get(index)
+        return capture[1].capture_peak() if capture is not None else None
 
     def set_input(self, index, endpoint, channels=(1, 2)):
         index = self._track_index(index)
@@ -279,24 +285,23 @@ class OutputRouting:
                 self._set_outputs(self.master_route, cue.route, armed=cue.armed, capture=desired)
             if route is None:
                 self.input_preferences.pop(index, None)
-                if path := self._capture_paths.pop(index, None):
-                    Path(path).unlink(missing_ok=True)
+                if capture := self._capture_buffers.pop(index, None):
+                    Path(capture[0]).unlink(missing_ok=True)
             else:
                 self.input_preferences[index] = route
             self.input_errors.pop(index, None)
             self._rejected_capture.pop(index, None)
 
     def _capture_path(self, index):
-        path = self._capture_paths.get(index)
-        if path is None:
+        capture = self._capture_buffers.get(index)
+        if capture is None:
             from vcpi.audio.backend import require_native
 
             if self._capture_directory is None:
                 self._capture_directory = tempfile.TemporaryDirectory(prefix="vcpi-capture-")
             path = str(Path(self._capture_directory.name) / str(index))
-            require_native().CueBuffer(path, self.engine.buffer_size, True)
-            self._capture_paths[index] = path
-        return path
+            capture = self._capture_buffers[index] = (path, require_native().CueBuffer(path, self.engine.buffer_size, True))
+        return capture[0]
 
     def _attach_inputs(self, paths):
         for index in self._worker_inputs.keys() | paths.keys():

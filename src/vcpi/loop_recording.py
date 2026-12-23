@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 _STALL_SECONDS = 2
 _LOOKBACK_SECONDS = 0.06
 _TAIL_SECONDS = 0.15
+MAX_INPUT_BOOST_DB = 12
 _TAKE_STEM = re.compile(
     r"\d{8}-\d{6}(?:\.\d{6})?-track-(?P<track>[1-9]\d*)-(?P<id>[0-9a-f]{32})"
     r"(?:-bpm-(?P<bpm>[\d.eE+-]+)-phase-(?P<phase>[\d.eE+-]+))?"
@@ -46,6 +47,7 @@ class _Capture:
     generation: int
     reader: Any
     input_latency_ms: float | None
+    input_boost_db: int
     stop: int | None = None
 
 
@@ -58,6 +60,7 @@ class LoopRecorder:
         self._midi: SimpleQueue[int] = SimpleQueue()
         self._take: tuple[_Capture, Future[tuple[Path, float | None, int, float] | None]] | None = None
         self._progress: RecordingProgress | None = None
+        self._input_boost_db: dict[int, int] = {}
         self._status = "Idle."
 
     def request_from_midi(self):
@@ -127,6 +130,16 @@ class LoopRecorder:
             index, _ = self._host.track_focus.snapshot()
         return self.start(index=index)
 
+    def input_boost_db(self, index: int) -> int:
+        return self._input_boost_db.get(index, 0)
+
+    def set_input_boost(self, index: int, db: int) -> None:
+        if type(db) is not int or not 0 <= db <= MAX_INPUT_BOOST_DB:
+            raise ValueError(f"Rec In Boost must be a whole number from 0 to +{MAX_INPUT_BOOST_DB} dB.")
+        if self.progress is not None and self.progress.track == index + 1:
+            raise ValueError("Stop and save the take before changing Rec In Boost.")
+        self._input_boost_db[index] = db
+
     def start(self, *, index: int):
         if self.progress is not None:
             raise ValueError(self.status)
@@ -141,7 +154,7 @@ class LoopRecorder:
         native = require_native()
         reader = native.CueBuffer(path, host.buffer_size, False)
         reader.begin_recording(round(_LOOKBACK_SECONDS * host.sample_rate))
-        target = _Capture(index, track.generation, reader, input_latency_ms)
+        target = _Capture(index, track.generation, reader, input_latency_ms, self.input_boost_db(index))
         self._take = target, self._worker.submit(self._record, target, self.directory)
         self._progress = RecordingProgress(index + 1, "recording")
         return self.status
@@ -181,7 +194,10 @@ class LoopRecorder:
         else:
             return None
 
-        take, recorded_bpm, phase = prepare_loop(samples[:position], stop, rate)
+        captured = samples[:position]
+        if target.input_boost_db:
+            captured *= 10 ** (target.input_boost_db / 20)
+        take, recorded_bpm, phase = prepare_loop(captured, stop, rate)
         directory.mkdir(parents=True, exist_ok=True)
 
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S.%f")

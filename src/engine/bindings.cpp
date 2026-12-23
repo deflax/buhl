@@ -341,6 +341,7 @@ PYBIND11_MODULE(_vcpi_native, module) {
     py::class_<CueBuffer, std::shared_ptr<CueBuffer>>(module, "CueBuffer")
         .def(py::init<const std::string&, int, bool>(), py::arg("path"), py::arg("frames"),
              py::arg("create"), py::call_guard<py::gil_scoped_release>())
+        .def("capture_peak", &CueBuffer::capturePeak)
         .def("begin_recording", &CueBuffer::beginRecording, py::arg("lookback") = 0)
         .def("end_recording", &CueBuffer::endRecording, py::arg("tail") = 0)
         .def("read_recording", [](CueBuffer& buffer, StereoArray output) {

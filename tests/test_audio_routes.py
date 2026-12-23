@@ -377,7 +377,7 @@ class RouteReplacementTests(unittest.TestCase):
         self.engine.tracks[0] = InstrumentTrack("Loop", "", None, source_type="loop")
         self.engine.input_latency_ms = 12.0
         outputs.input_routes[0] = route
-        outputs._capture_paths[0] = "stage-capture"
+        outputs._capture_buffers[0] = ("stage-capture", None)
         stream = SimpleNamespace(error=None, worker=SimpleNamespace(input_latency_ms=25.0))
         with patch.dict(outputs._secondary, {(route.hostapi_name, route.name): stream}):
             self.assertEqual(outputs.loop_capture(0), ("stage-capture", 25.0))

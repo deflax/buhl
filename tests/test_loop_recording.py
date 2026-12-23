@@ -123,6 +123,7 @@ class LoopRecordingTests(unittest.TestCase):
             self.assertLess(float(np.max(np.abs(np.diff(take[-41:], axis=0)))), 0.01)
 
             capture_until(second_start - 256)
+            host.loop_recorder.set_input_boost(1, 12)
             cli.onecmd("focus 2")
             cli.onecmd("rec")
             capture[1] = (path, None)  # Keep the reference from when this take started.
@@ -134,6 +135,9 @@ class LoopRecordingTests(unittest.TestCase):
             capture_until(second_start + 2 * bar + 1600)
             second = finish_until(lambda track: track.deck["tracks"][0]["path"] != str(first_file))
             second_file = Path(second.deck["tracks"][0]["path"])
+            boosted = second_file.read_bytes()
+            boosted_take = np.frombuffer(boosted, "<f4", offset=boosted.index(b"data", 36) + 8)
+            self.assertAlmostEqual(float(boosted_take.max()), 0.65 * 10 ** (12 / 20), places=5)
             self.assertEqual([entry["path"] for entry in second.deck["tracks"]],
                              [str(second_file), str(first_file)])
             self.assertEqual(second.deck["track_id"], second.deck["tracks"][0]["id"])

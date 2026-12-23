@@ -1,19 +1,20 @@
 """Preview capture and request a take for the selected loop track in Params."""
 
+from math import log10
 from typing import TYPE_CHECKING
 
 from vcpi.presentation.health import stream_health
+from vcpi.loop_recording import MAX_INPUT_BOOST_DB
 from vcpi.presentation.status import format_audio_route
 
 if TYPE_CHECKING:
     from vcpi.host import VcpiCore
 
 RECORD_FIELDS = {"action", "track", "generation", "capture"}
+BOOST_FIELDS = RECORD_FIELDS | {"boost_db"}
 
 
-def _blocker(host: "VcpiCore", index: int, track, route, running: bool) -> str | None:
-    if host.loop_recorder.progress is not None:
-        return host.loop_recorder.status
+def _input_blocker(host: "VcpiCore", index: int, track, route, running: bool) -> str | None:
     if track is None or track.source_type != "loop":
         return f"Track {index + 1} is not a loop track. Choose a loop source in F4."
     if track.worker_failure:
@@ -45,7 +46,14 @@ def record_loop(host: "VcpiCore", index: int, request: dict) -> None:
         route = host.outputs.input_preferences.get(index)
         if format_audio_route(route) != request["capture"]:
             raise ValueError("The capture input changed. Check the input before recording.")
-        if blocker := _blocker(host, index, track, route, stream_health(host.engine).running):
+        if request["action"] == "boost":
+            if track.source_type != "loop":
+                raise ValueError("Rec In Boost is only available on loop tracks.")
+            host.loop_recorder.set_input_boost(index, request["boost_db"])
+            return
+        if host.loop_recorder.progress is not None:
+            raise ValueError(host.loop_recorder.status)
+        if blocker := _input_blocker(host, index, track, route, stream_health(host.engine).running):
             raise ValueError(blocker)
         host.loop_recorder.start(index=index)
 
@@ -53,17 +61,26 @@ def record_loop(host: "VcpiCore", index: int, request: dict) -> None:
 def loop_controls_snapshot(host: "VcpiCore", index: int, track) -> dict[str, object] | None:
     if track is None or track.source_type != "loop":
         return None
-    running = stream_health(host.engine).running
-    route = host.outputs.input_preferences.get(index)
+    with host.outputs.transaction:
+        running = stream_health(host.engine).running
+        route = host.outputs.input_preferences.get(index)
+        capture = format_audio_route(route)
+        capture_status = host.outputs.input_status(index, running=running) if route else "not configured"
+        input_blocker = _input_blocker(host, index, track, route, running)
+        peak = host.outputs.capture_peak(index) if input_blocker is None else None
     recorder = host.loop_recorder
     progress = recorder.progress
-    active = progress is not None and progress.track == index + 1 and progress.phase == "recording"
-    blocker = None if active else _blocker(host, index, track, route, running)
+    own_take = progress is not None and progress.track == index + 1
+    active = own_take and progress.phase == "recording"
+    blocker = None if active else recorder.status if progress is not None else input_blocker
+    boost_db = recorder.input_boost_db(index)
     return {
-        "track": index + 1, "generation": track.generation, "capture": format_audio_route(route),
-        "capture_status": host.outputs.input_status(index, running=running) if route else "not configured",
+        "track": index + 1, "generation": track.generation, "capture": capture,
+        "capture_status": capture_status, "peak_dbfs": (20 * log10(peak) + boost_db) if peak else None,
+        "input_live": peak is not None, "boost_db": boost_db, "boost_max_db": MAX_INPUT_BOOST_DB,
+        "boost_editable": not own_take,
         "action": "stop" if active else None if blocker else "record",
-        "blocker": blocker, "result": recorder.status if recorder.progress is None else None,
+        "blocker": blocker, "result": recorder.status if progress is None else None,
     }
 
 

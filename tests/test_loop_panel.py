@@ -47,7 +47,9 @@ class LoopPanelTests(unittest.TestCase):
         self.outputs._primary = (self.route.endpoint, None, None, {}, [])
         self.outputs.input_preferences.update({0: self.route, 1: self.route})
         self.outputs.input_routes.update(self.outputs.input_preferences)
-        self.outputs._capture_paths.update({0: "capture-1", 1: "capture-2"})
+        self.meter = Mock()
+        self.meter.capture_peak.return_value = None
+        self.outputs._capture_buffers.update({0: ("capture-1", self.meter), 1: ("capture-2", self.meter)})
         self.recorder = self.host.loop_recorder = LoopRecorder(self.host)
         self.addCleanup(self.recorder.close)
         self.take = Future()
@@ -66,6 +68,21 @@ class LoopPanelTests(unittest.TestCase):
     def stop(self, preview):
         target = preview["loop"]
         return self.request(action="stop", **{key: target[key] for key in ("track", "generation", "capture")})
+
+    def test_boost_range_track_scope_and_take_lock(self):
+        target = self.request(track=1)["loop"]
+        fields = {key: target[key] for key in ("track", "generation", "capture")}
+        for boost in (-1, 13, True):
+            with self.subTest(boost=boost), self.assertRaisesRegex(ValueError, "0 to \\+12 dB"):
+                self.request(action="boost", boost_db=boost, **fields)
+        self.meter.capture_peak.return_value = 0.5
+        view = self.request(action="boost", boost_db=12, **fields)["loop"]
+        self.assertAlmostEqual(view["peak_dbfs"], 5.9794, places=4)
+        self.assertEqual(self.request(track=2)["loop"]["boost_db"], 0)
+        self.record()
+        with self.assertRaisesRegex(ValueError, "Stop and save"):
+            self.request(action="boost", boost_db=0, **fields)
+        self.assertEqual(self.request()["loop"]["boost_db"], 12)
 
     def test_other_track_cannot_interrupt_the_take_and_stop_survives_input_loss(self):
         view = self.request()
@@ -122,6 +139,7 @@ class LoopPanelTests(unittest.TestCase):
         self.outputs.input_routes[0] = self.route
         self.host.engine.running = self.host.engine._health[0] = False
         self.assertIsNone(self.request()["loop"]["action"])
+        self.assertFalse(self.request()["loop"]["input_live"])
         self.host.engine.running = self.host.engine._health[0] = True
         self.assertEqual(self.request()["loop"]["action"], "record")
         self.submit.assert_not_called()
@@ -163,6 +181,16 @@ class LoopPanelTests(unittest.TestCase):
                 self.assertEqual(screen.query_one("#play_toggle").region.height, 0)
                 self.assertIn("Stage Box", screen.query_one("#loop-capture").render().plain)
                 self.submit.assert_not_called()
+                self.assertIn("Unavailable", screen.query_one("#loop-level").render().plain)
+                self.meter.capture_peak.return_value = 0.95
+                await pilot.click("#loop-boost-up")
+                await settle()
+                self.assertIn("+1 dB", screen.query_one("#loop-boost-value").render().plain)
+                self.assertIn("OVER", screen.query_one("#loop-level").render().plain)
+                await pilot.click("#loop-boost-down")
+                await settle()
+                self.assertNotIn("OVER", screen.query_one("#loop-level").render().plain)
+                record.focus()
 
                 await pilot.press("enter")
                 await settle()
@@ -170,6 +198,7 @@ class LoopPanelTests(unittest.TestCase):
                 self.assertEqual(self.host.track_focus.snapshot()[0], 0)
                 self.native.CueBuffer.assert_called_once_with("capture-2", 256, False)
                 self.assertEqual(str(record.label), "Stop Recording")
+                self.assertTrue(screen.query_one("#loop-boost-up").disabled)
                 await pilot.click("#deck-back")
                 self.assertIs(app.focused, toggle)
                 self.assertEqual(record.region.height, 0)

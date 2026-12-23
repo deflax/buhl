@@ -5,7 +5,7 @@ from math import isfinite
 from typing import TYPE_CHECKING
 
 from vcpi.commands.deck_panel import DECK_ACTION_FIELDS, apply_deck_action, deck_snapshot
-from vcpi.commands.loop_panel import RECORD_FIELDS, active_take_status, loop_controls_snapshot, record_loop
+from vcpi.commands.loop_panel import BOOST_FIELDS, RECORD_FIELDS, active_take_status, loop_controls_snapshot, record_loop
 from vcpi.deck_bank import DECK_LOOP_BARS_BY_LABEL
 from vcpi.models import NUM_TRACKS, is_deck_track
 
@@ -72,7 +72,7 @@ def _snapshot(host: "VcpiCore", index: int) -> dict[str, object]:
                         "parameters": _controls(plugin, deck if slot == 0 else None),
                     })
         names = [item.name if item is not None else None for item in tracks]
-        loop_controls = loop_controls_snapshot(host, index, track)
+    loop_controls = loop_controls_snapshot(host, index, track)
     return {"track": index + 1, "tracks": names, "generation": generation, "groups": groups,
             "deck": deck_snapshot(index + 1, *deck_state) if deck_state is not None else None,
             "loop": loop_controls, "recording": active_take_status(host)}
@@ -83,13 +83,14 @@ def parameter_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]
     engine = host.engine
     if request == {}:
         return _snapshot(host, host.track_focus.snapshot()[0])
-    if not isinstance(request, dict) or request.keys() not in (_VIEW, _WRITE, RECORD_FIELDS, *_DECK_WRITES):
+    if not isinstance(request, dict) or request.keys() not in (_VIEW, _WRITE, RECORD_FIELDS, BOOST_FIELDS, *_DECK_WRITES):
         raise ValueError("expected a track with optional parameter, deck, or recording details")
     track = request["track"]
     if type(track) is not int or not 1 <= track <= NUM_TRACKS:
         raise ValueError("invalid track number")
     index = track - 1
-    if request.keys() == RECORD_FIELDS and request["action"] in ("record", "stop"):
+    if ((request.keys() == RECORD_FIELDS and request["action"] in ("record", "stop"))
+            or (request.keys() == BOOST_FIELDS and request["action"] == "boost")):
         record_loop(host, index, request)
         return _snapshot(host, index)
     if "action" in request:

@@ -25,6 +25,22 @@ class LoopCaptureTests(unittest.TestCase):
         self.addCleanup(device.stop)
         return device, self.native.CueBuffer(path, self.frames, False)
 
+    def test_input_peak_uses_selected_channels_without_consuming_the_take(self):
+        device, reader = self.capture()
+        self.assertIsNone(reader.capture_peak())
+        reader.begin_recording()
+        block = np.tile(np.array([0.125, 0.875, -0.25], np.float32), (self.frames, 1))
+        device.capture_block(block)
+        self.assertEqual(reader.capture_peak(), 0.25)
+        output = np.empty((self.frames, 2), np.float32)
+        self.assertEqual(reader.read_recording(output), self.frames)
+        np.testing.assert_array_equal(output, block[:, [2, 0]])
+        for _ in range(4):
+            device.capture_block(np.zeros_like(block))
+        self.assertEqual(reader.capture_peak(), 0)
+        device.stop()
+        self.assertIsNone(reader.capture_peak())
+
     def test_press_boundaries_exclude_earlier_and_later_blocks_across_wrap(self):
         device, reader = self.capture()
         blocks = np.arange(10 * self.frames * 3, dtype=np.float32).reshape(10, self.frames, 3) / 4096

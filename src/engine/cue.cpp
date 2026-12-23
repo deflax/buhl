@@ -135,6 +135,23 @@ void CueBuffer::read(float* out, unsigned long frames, int channels, double rati
 void CueBuffer::readCapture(float* left, float* right, unsigned long frames) noexcept {
     readStereo(left, right, frames, 1, 1.0);
 }
+std::optional<float> CueBuffer::capturePeak() const noexcept {
+    const auto floor = header->resetFloor.load(std::memory_order_acquire);
+    const auto end = header->committed.load(std::memory_order_acquire);
+    if (end == floor) return std::nullopt;
+    // Leave half the ring free for writes while scanning the latest samples.
+    const auto first = end - std::min(end - floor, capacity / 2);
+    float peak = 0.0f;
+    for (auto frame = first; frame < end; ++frame) {
+        const auto sample = unpack(slots[frame & (capacity - 1)].load(std::memory_order_relaxed));
+        peak = std::max({peak, std::abs(sample.left), std::abs(sample.right)});
+    }
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (header->reserved.load(std::memory_order_relaxed) - first > capacity ||
+        header->resetFloor.load(std::memory_order_acquire) != floor)
+        return std::nullopt;
+    return peak;
+}
 void CueBuffer::beginRecording(std::uint64_t lookback) {
     const auto generation = header->generation.load(std::memory_order_acquire);
     const auto floor = header->resetFloor.load(std::memory_order_acquire);

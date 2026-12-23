@@ -286,8 +286,12 @@ direct output.
 Create a loop track in **F4 Tracks**, then assign a capture input and open an
 audio output in **F2 Audio**. In **F6 Params**, select the loop track and open
 **Recorder** in the top-right of its deck section. The full-width recorder view
-shows the capture input and flags anything that still needs setup. Click
-**Back to Params** or press **Esc** to return to the track parameters.
+shows the capture input and flags anything that still needs setup. The **Rec In**
+meter shows the louder channel's peak after boost, even before you start a take.
+Use **Rec In Boost** to add up to **+12 dB** to that track's next recording. Back
+off if the meter shows **OVER** (0 dBFS or higher). The boost affects only new
+takes, not playback or hardware input gain, and lasts until the daemon restarts.
+Click **Back to Params** or press **Esc** to return to the track parameters.
 **Record** targets the selected track without changing the daemon's focus.
 CLI `rec` and MIDI Record still use daemon focus.
 

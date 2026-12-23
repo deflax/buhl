@@ -29,6 +29,8 @@ public:
               StereoChannels pair) noexcept;
     void writeCapture(const float* interleaved, unsigned long frames, int channels, StereoChannels pair) noexcept;
     void readCapture(float* left, float* right, unsigned long frames) noexcept;
+    // Recent stereo peak, without moving any playback or recording cursor.
+    std::optional<float> capturePeak() const noexcept;
     // Independent, off-render reader. Never prime, interpolate or catch up
     // after a discontinuity: a recorded take must be sample-exact.
     void beginRecording(std::uint64_t lookback);
