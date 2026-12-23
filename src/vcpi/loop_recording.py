@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Event
-import time
+from time import monotonic
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
@@ -16,6 +16,7 @@ import numpy as np
 
 from vcpi.audio.backend import require_native
 from vcpi.deck_bank import audio_entry, make_catalog
+from vcpi.loop_analysis import prepare_loop
 from vcpi.resources import repo_root
 
 if TYPE_CHECKING:
@@ -23,10 +24,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 _STALL_SECONDS = 2
-
-
-def valid_loop_tempo(bpm: float) -> bool:
-    return 20 <= bpm <= 400
+_LOOKBACK_SECONDS = 0.06
+_TAIL_SECONDS = 0.15
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,12 +34,12 @@ class RecordingProgress:
     phase: Literal["recording", "saving"]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class _Capture:
     index: int
     generation: int
     reader: Any
-    finished: Event
+    stop: int | None = None
 
 
 class LoopRecorder:
@@ -70,8 +69,8 @@ class LoopRecorder:
         if progress is None:
             return self._status
         if progress.phase == "recording":
-            return f"Recording track {progress.track}. Press Rec to stop."
-        return f"Saving loop for track {progress.track}."
+            return f"Recording track {progress.track}. Press Rec to finish."
+        return f"Analyzing and saving loop for track {progress.track}."
 
     def toggle(self, *, index: int | None = None):
         if self.progress is not None:
@@ -90,14 +89,11 @@ class LoopRecorder:
         path = host.outputs.loop_capture_path(index)
         if path is None:
             raise ValueError(f"Loop track {index + 1} has no active input. Assign .in and open an audio output.")
-        bpm = host.timeline.bpm
-        if not valid_loop_tempo(bpm):
-            raise ValueError("Loop recording requires a clock tempo between 20 and 400 BPM")
         native = require_native()
         reader = native.CueBuffer(path, host.buffer_size, False)
-        target = _Capture(index, track.generation, reader, Event())
-        reader.begin_recording()
-        self._take = target, self._worker.submit(self._record, target, bpm, self.directory)
+        reader.begin_recording(round(_LOOKBACK_SECONDS * host.sample_rate))
+        target = _Capture(index, track.generation, reader)
+        self._take = target, self._worker.submit(self._record, target, self.directory)
         self._progress = RecordingProgress(index + 1, "recording")
         return self.status
 
@@ -105,52 +101,45 @@ class LoopRecorder:
         progress = self.progress
         if progress is None or (index is not None and progress.track != index + 1):
             raise ValueError("No recording to stop on this track.")
+        target, _ = self._take
         if progress.phase == "recording":
-            target, _ = self._take
-            target.reader.end_recording()
-            target.finished.set()
+            target.stop = target.reader.end_recording(round(_TAIL_SECONDS * self._host.sample_rate))
             self._progress = RecordingProgress(progress.track, "saving")
         return self.status
 
-    def _record(self, target: _Capture, bpm: float, directory: Path):
+    def _record(self, target: _Capture, directory: Path):
         native = require_native()
         rate, block = self._host.sample_rate, self._host.buffer_size
         samples = np.empty((rate, 2), dtype=np.float32)
         position = 0
-        deadline = time.monotonic() + _STALL_SECONDS
+        deadline = monotonic() + _STALL_SECONDS
         interval = min(0.005, block / (2 * rate))
+        tail = round(_TAIL_SECONDS * rate)
         while not self._stop.is_set():
-            # Sample the stop flag before reading so an empty read racing the
-            # stop press doesn't skip the final committed frames.
-            finished = target.finished.is_set()
+            stop = target.stop
+            if stop is not None and position >= stop + tail:
+                break
             if position == len(samples):
                 samples.resize((position * 2, 2), refcheck=False)
             count = target.reader.read_recording(samples[position:])
             if count:
                 position += count
-                deadline = time.monotonic() + _STALL_SECONDS
-            elif finished:
-                break
-            elif time.monotonic() >= deadline:
+                deadline = monotonic() + _STALL_SECONDS
+            elif monotonic() >= deadline:
                 raise RuntimeError("audio input stopped delivering samples")
             else:
-                target.finished.wait(interval)
+                self._stop.wait(interval)
         else:
             return None
 
-        if not position:
-            raise ValueError("No audio was captured.")
-        # Estimate how many beats the musician captured at roughly the clock
-        # tempo, then fit that grid to the actual length, not the clock length.
-        beats = max(1, round(position * bpm / (60 * rate)))
-        recorded_bpm = beats * 60 * rate / position
+        take, recorded_bpm = prepare_loop(samples[:position], stop, rate)
         directory.mkdir(parents=True, exist_ok=True)
 
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         path = directory / f"{stamp}-track-{target.index + 1}-{uuid4().hex}.wav"
         temporary = path.with_suffix(".part")
         try:
-            native.save_loop(str(temporary), samples[:position], rate, recorded_bpm)
+            native.save_loop(str(temporary), take, rate)
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
@@ -160,13 +149,15 @@ class LoopRecorder:
         track = self._host.engine.tracks[target.index]
         if track is None or track.generation != target.generation or track.source_type != "loop":
             return f"Saved {path.name} (track changed; not loaded)."
+        if not 0.5 <= self._host.timeline.bpm / bpm <= 2:
+            return f"Saved {path.name} ({bpm:.1f} BPM source), but the mix tempo is outside deck sync range."
         try:
             entry = {**audio_entry(path), "loop_bpm": bpm}
             catalog = make_catalog(path.stem, [entry], loop_source=True, play=True, sync=True)
             self._host._replace_track("update_deck_catalog", target.index, catalog=catalog)
         except (RuntimeError, ValueError) as error:
             return f"Saved {path.name}, but playback could not start: {error}"
-        return f"Track {target.index + 1} playing {path.name}."
+        return f"Track {target.index + 1} loaded {path.name} ({bpm:.1f} BPM source)."
 
     def poll(self):
         if self._take is not None and self._take[1].done():

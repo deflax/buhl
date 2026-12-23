@@ -3,7 +3,6 @@
 #include "transport.hpp"
 #include <juce_core/juce_core.h>
 #include <algorithm>
-#include <array>
 #include <cerrno>
 #include <cmath>
 #include <cstring>
@@ -136,19 +135,25 @@ void CueBuffer::read(float* out, unsigned long frames, int channels, double rati
 void CueBuffer::readCapture(float* left, float* right, unsigned long frames) noexcept {
     readStereo(left, right, frames, 1, 1.0);
 }
-void CueBuffer::beginRecording() {
+void CueBuffer::beginRecording(std::uint64_t lookback) {
     const auto generation = header->generation.load(std::memory_order_acquire);
-    recording = Recording{std::nullopt, header->committed.load(std::memory_order_acquire), generation};
+    const auto floor = header->resetFloor.load(std::memory_order_acquire);
+    const auto end = header->committed.load(std::memory_order_acquire);
+    const auto start = end - std::min({lookback, end - floor, capacity / 4});
+    recording = Recording{std::nullopt, start, start, generation};
 }
-void CueBuffer::endRecording() {
+std::uint64_t CueBuffer::endRecording(std::uint64_t tail) {
     if (!recording) throw std::logic_error("Recording has not started");
-    recording->end = header->committed.load(std::memory_order_acquire);
+    const auto stop = header->committed.load(std::memory_order_acquire);
+    recording->end = stop + tail;
+    return stop - recording->start;
 }
 std::size_t CueBuffer::readRecording(float* output, std::size_t frames) {
     if (!recording) throw std::logic_error("Recording has not started");
     const auto first = recording->cursor;
     if (recording->end == first) return 0;
-    const auto end = recording->end.value_or(header->committed.load(std::memory_order_acquire));
+    const auto committed = header->committed.load(std::memory_order_acquire);
+    const auto end = std::min(recording->end.value_or(committed), committed);
     const auto available = end > first ? end - first : 0;
     if (available > capacity) throw std::runtime_error("Recording buffer overrun");
     const auto count = std::min<std::size_t>(frames, available);
@@ -219,63 +224,6 @@ void CueBuffer::readStereo(float* left, float* right, unsigned long frames, int 
 }
 
 namespace {
-// The deck tempo tracker needs at least 16 supported beats *after* warmup.
-// Recorded loops supply an estimated period; only fit phase here.
-std::size_t firstLoopBeat(const float* samples, std::size_t frames, double period) {
-    constexpr int divisions = 128, radius = 3;
-    if (period < divisions || period >= frames) return 0;
-    struct Phase {
-        double sum = 0, strongest = 0;
-        std::size_t first = 0, hits = 0;
-    };
-    std::array<Phase, divisions> phases{};
-    const auto power = [&](std::size_t i) {
-        const double left = samples[2 * i], right = samples[2 * i + 1];
-        return left * left + right * right;
-    };
-    // About 4 ms per bin at 120 BPM. Use stereo power, not a mono sum:
-    // out-of-phase microphones must not cancel an attack.
-    std::array<double, 3> prior{};
-    std::size_t begin = 0, nextAttack = 0;
-    for (std::size_t bin = 0; begin < frames; ++bin) {
-        const auto end = std::min<std::size_t>(frames, std::llround((bin + 1) * period / divisions));
-        double energy = 0;
-        for (auto i = begin; i < end; ++i) energy += power(i);
-        energy /= end - begin;
-        const double background = (prior[0] + prior[1] + prior[2]) / prior.size();
-        prior[bin % prior.size()] = energy;
-        if (bin >= nextAttack && energy > std::max(1e-8, 2 * background)) {
-            // Locate the actual leading edge, not the quantized bin boundary.
-            auto onset = begin;
-            const double edge = background + 0.04 * (energy - background);
-            while (onset < end && power(onset) <= edge) ++onset;
-            const double strength = std::sqrt(energy - background);
-            for (int delta = -radius; delta <= radius; ++delta) {
-                auto& phase = phases[(bin + divisions + delta) % divisions];
-                if (!phase.hits++) phase.first = onset;
-                const double vote = strength * (radius + 1 - std::abs(delta));
-                phase.sum += vote;
-                phase.strongest = std::max(phase.strongest, vote);
-            }
-            // Adjacent rises in one attack cannot support one another.
-            nextAttack = bin + 2 * radius + 1;
-        }
-        begin = end;
-    }
-    double best = 0, total = 0;
-    std::size_t first = 0;
-    for (const auto& phase : phases) {
-        // A loud isolated pickup must never win over repeated quieter beats.
-        const auto score = phase.sum - phase.strongest;
-        total += score;
-        if (phase.hits >= (frames >= 8 * period ? 3u : 2u) && score > best) {
-            first = phase.first;
-            best = score;
-        }
-    }
-    return best > 2 * total / divisions ? first : 0;
-}
-
 void writeAudio(int fd, const void* data, std::size_t bytes) {
     auto* p = static_cast<const char*>(data);
     while (bytes) {
@@ -289,19 +237,15 @@ void writeAudio(int fd, const void* data, std::size_t bytes) {
 }
 } // namespace
 
-std::size_t saveLoop(const std::string& path, const float* samples, std::size_t frames,
-                     int sampleRate, double bpm) {
+void saveLoop(const std::string& path, const float* samples, std::size_t frames, int sampleRate) {
     validateAudio(sampleRate, 1);
-    if (!std::isfinite(bpm) || bpm <= 0) throw std::invalid_argument("Invalid loop BPM");
     if (path.find('\0') != std::string::npos) throw std::invalid_argument("Invalid loop path");
     // Interleaved float32 is already WAV payload on our little-endian hosts.
-    // Emit both spans directly, preserving every frame without a rotated copy.
     static_assert(JUCE_LITTLE_ENDIAN && std::numeric_limits<float>::is_iec559);
     constexpr int frameBytes = 2 * sizeof(float);
     char header[58]; // RIFF/WAVE, WAVEFORMATEX, fact, data
     if (!frames || frames > (std::numeric_limits<int>::max() - sizeof(header)) / frameBytes)
         throw std::invalid_argument("Invalid loop recording length");
-    const auto first = firstLoopBeat(samples, frames, 60.0 * sampleRate / bpm);
     const auto bytes = static_cast<int>(frames * frameBytes);
     juce::MemoryOutputStream wav(header, sizeof(header));
     wav.write("RIFF", 4);
@@ -325,8 +269,7 @@ std::size_t saveLoop(const std::string& path, const float* samples, std::size_t 
     if (fd < 0) throw fileError("Create loop WAV");
     try {
         writeAudio(fd, header, sizeof(header));
-        writeAudio(fd, samples + first * 2, (frames - first) * frameBytes);
-        writeAudio(fd, samples, first * frameBytes);
+        writeAudio(fd, samples, bytes);
     } catch (...) {
         ::close(fd);
         ::unlink(path.c_str());
@@ -337,7 +280,6 @@ std::size_t saveLoop(const std::string& path, const float* samples, std::size_t 
         ::unlink(path.c_str());
         throw error;
     }
-    return first;
 }
 
 CaptureRouting::CaptureRouting(CaptureSources routes) : sources(std::move(routes)) {

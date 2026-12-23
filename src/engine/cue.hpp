@@ -31,8 +31,8 @@ public:
     void readCapture(float* left, float* right, unsigned long frames) noexcept;
     // Independent, off-render reader. Never prime, interpolate or catch up
     // after a discontinuity: a recorded take must be sample-exact.
-    void beginRecording();
-    void endRecording();
+    void beginRecording(std::uint64_t lookback);
+    std::uint64_t endRecording(std::uint64_t tail);
     std::size_t readRecording(float* interleaved, std::size_t frames);
 private:
     template<typename SampleAt> void writeFrames(unsigned long frames, SampleAt sampleAt) noexcept;
@@ -51,13 +51,12 @@ private:
     bool primed = false;
     struct Recording {
         std::optional<std::uint64_t> end;
-        std::uint64_t cursor, generation;
+        std::uint64_t start, cursor, generation;
     };
     std::optional<Recording> recording;
 };
 
-std::size_t saveLoop(const std::string& path, const float* samples, std::size_t frames,
-                     int sampleRate, double bpm);
+void saveLoop(const std::string& path, const float* samples, std::size_t frames, int sampleRate);
 
 struct CueOutputStats {
     bool active = false;

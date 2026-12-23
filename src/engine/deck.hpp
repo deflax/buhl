@@ -262,6 +262,8 @@ private:
     std::atomic<std::uint64_t> latestRequest{0}, finishedRequest{0}, commitSequence{0};
     std::atomic<int> requestedTrack{1}, appliedTrack{1};
     std::atomic<bool> stopping{false}, playing{false}, buffering{false}, ended{false};
+    std::atomic<bool> takeQueued{false};
+    double queuedTakeDuration = 0; // Control-owned, read only while takeQueued.
     std::atomic<double> positionSeconds{0}, durationSeconds{0}, cueSeconds{unsetCue}, pitchTarget{0}, nudgeTarget{0};
     std::atomic<double> phaseOffset{0};
     std::atomic<double> pitchBase{1};

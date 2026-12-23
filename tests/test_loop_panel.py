@@ -41,8 +41,7 @@ class LoopPanelTests(unittest.TestCase):
         focus = TrackFocus()
         self.outputs = OutputRouting(engine, focus)
         self.host = SimpleNamespace(engine=engine, track_focus=focus, outputs=self.outputs,
-                                    buffer_size=256,
-                                    timeline=SimpleNamespace(bpm=120, cached_snapshot=SimpleNamespace(bpm=120)))
+                                    buffer_size=256, sample_rate=44100)
         self.route = AudioRoute("Stage Box", "ALSA", (3, 4))
         self.outputs._primary = (self.route.endpoint, None, None, {}, [])
         self.outputs.input_preferences.update({0: self.route, 1: self.route})
@@ -87,7 +86,7 @@ class LoopPanelTests(unittest.TestCase):
         self.outputs.input_routes.pop(0)
         self.assertEqual(self.request(track=1)["loop"]["action"], "stop")
         saving = self.stop(recording)
-        self.assertIn("Saving loop for track 1.", saving["recording"])
+        self.assertIn("Analyzing and saving loop for track 1.", saving["recording"])
         self.assertIsNone(saving["loop"]["action"])
         self.assertEqual(self.submit.call_count, 1)
 
@@ -123,10 +122,7 @@ class LoopPanelTests(unittest.TestCase):
         self.host.engine.running = self.host.engine._health[0] = False
         self.assertIsNone(self.request()["loop"]["action"])
         self.host.engine.running = self.host.engine._health[0] = True
-        self.host.timeline.cached_snapshot.bpm = 19
-        view = self.request()["loop"]
-        self.assertIsNone(view["action"])
-        self.assertIn("F9", view["blocker"])
+        self.assertEqual(self.request()["loop"]["action"], "record")
         self.submit.assert_not_called()
 
     def test_params_recorder_is_track_local_with_global_take_status(self):
@@ -187,12 +183,12 @@ class LoopPanelTests(unittest.TestCase):
                 await pilot.click(toggle)
                 await pilot.click(record)
                 await settle()
-                self.assertIn("Saving loop for track 2.", status.render().plain)
+                self.assertIn("Analyzing and saving loop for track 2.", status.render().plain)
                 self.assertTrue(record.disabled)
                 tracks.focus()
                 await pilot.press("down")
                 await settle()
                 self.assertFalse(toggle.display)
-                self.assertIn("Saving loop for track 2.", status.render().plain)
+                self.assertIn("Analyzing and saving loop for track 2.", status.render().plain)
 
         asyncio.run(drive())

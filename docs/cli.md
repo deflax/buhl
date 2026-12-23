@@ -189,20 +189,24 @@ rec status
 
 Open an audio output before recording. `rec` is the master record action;
 you can also press the BeatStep Pro's **Rec** button with its transport
-configured to send MIDI Machine Control (MMC Record Strobe). The first press
-starts recording the focused loop track's active `.in` without waiting for a
-beat. The second stops the same take, even if focus has moved. Neither press
-is quantized.
+configured to send MIDI Machine Control (MMC Record Strobe). Press once to
+record immediately. Start the external source at the part you want, then press
+Rec again near the end of the phrase. Neither press waits for the mix clock.
+Changing focus does not change the take's target.
 
-The recorder uses the starting clock tempo (20–400 BPM) to estimate the nearest
-whole beat count, then derives a source tempo from the actual capture length.
-It finds the first beat and rotates the stereo WAV to start there;
-without a clear beat it keeps the original start.
+The recorder finds a steady source beat (60–200 BPM), starts at a detected
+rhythmic entrance, and trims to whole 4/4 bars near the stop press. A short
+crossfade smooths the wrap. If it can't find a usable grid, the previous take
+stays loaded. Use a steady source with clear attacks; the source does not need
+to match the mix tempo.
 
-The deck plays the resulting take continuously, synced to the current clock.
-While a new take records or saves, the previous loop keeps playing.
-`rec status`, the dashboard, and the [recorder in F6 Params](startup.md#loop-recorder)
-show which track is recording or saving.
+Playback starts on the shared downbeat after the take is ready. The previous
+loop keeps playing until then. As with other synced decks, tempo matching
+changes pitch and supports mix/source ratios from 0.5 to 2.0. Outside that
+range the WAV is saved but does not replace the previous take.
+`rec status`, the dashboard, and the
+[recorder in F6 Params](startup.md#loop-recorder) show recording and saving.
+`rec status` also reports the new take's detected source tempo.
 Every take gets its own file in `loops/`, and you can load those WAVs into
 ordinary decks later. Re-recording keeps the loop track's mixer and effects.
 

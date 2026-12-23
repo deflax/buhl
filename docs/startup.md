@@ -289,11 +289,12 @@ input and flags anything that still needs setup. **Record** targets the selected
 track without changing the daemon's focus. CLI `rec` and MIDI Record still use
 daemon focus.
 
-**Record** starts capture immediately. Press **Stop Recording** on the same
-track to finish the take without waiting for a beat. The status line names
-the active track even if you browse away or close the recorder. Changing selection
-or focus does not retarget a take. The previous loop plays until the new WAV is
-ready for synced playback.
+**Record** starts capture immediately. Press **Stop Recording** near the end
+of the external phrase. buhl finds the source beat and prepares the loop before
+syncing playback to the shared clock. Changing selection or focus does not
+retarget a take. The status line names the active track even if you browse away
+or close the recorder. The previous loop plays until the new take is ready
+and the clock reaches a downbeat.
 
 ## Web display
 

@@ -8,7 +8,7 @@ or `http://<host-ip>:8420` on other installs. You can also use a supported USB
 screen. Enter the `screen` commands below at a `buhl>` prompt.
 A named page stays pinned until you choose another page or run `screen follow`.
 While a loop take is active, every page shows the track and recording state in
-the header: armed for the next bar, recording with a bars-left countdown, or saving.
+the header: recording or analyzing and saving.
 
 ## Overview — `screen overview`
 

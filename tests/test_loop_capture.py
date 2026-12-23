@@ -73,18 +73,11 @@ class LoopCaptureTests(unittest.TestCase):
         self.assertEqual(reader.read_recording(output), self.frames)
         np.testing.assert_array_equal(output, 0.5)
 
-    def test_rotate_at_repeated_beat_not_louder_pickup_and_keep_every_frame(self):
-        period = self.rate * 60 / 127
-        audio = np.zeros((round(16 * period), 2), np.float32)
-        audio[103] = (1, -0.5)
-        first = 3547
-        for beat in range(16):
-            i = first + round(beat * period)
-            audio[i:i + 30] = (0.125, -0.125)
-        audio[-1] = (0.01, 0.02)
+    def test_wav_preserves_downbeat_and_stereo_samples(self):
+        audio = np.arange(60, dtype=np.float32).reshape(-1, 2) / 64
         path = self.root / "take.tmp"
         audio.flags.writeable = False
-        self.assertEqual(self.native.save_loop(str(path), audio, self.rate, 127), first)
+        self.native.save_loop(str(path), audio, self.rate)
         wav = path.read_bytes()
         self.assertEqual(wav[:4], b"RIFF")
         self.assertEqual(struct.unpack_from("<I", wav, 4)[0], len(wav) - 8)
@@ -93,15 +86,14 @@ class LoopCaptureTests(unittest.TestCase):
         data = wav.index(b"data", 36)
         self.assertEqual(struct.unpack_from("<I", wav, data + 4)[0], audio.nbytes)
         saved = np.frombuffer(wav, "<f4", offset=data + 8).reshape(-1, 2)
-        np.testing.assert_array_equal(saved, np.roll(audio, -first, axis=0))
+        np.testing.assert_array_equal(saved, audio)
 
-    def test_no_grid_for_silence_or_isolated_attack_and_no_overwrite(self):
-        audio = np.zeros((self.rate * 8, 2), np.float32)
+    def test_wav_does_not_overwrite_existing_take(self):
+        audio = np.zeros((64, 2), np.float32)
         path = self.root / "silence.wav"
-        self.assertEqual(self.native.save_loop(str(path), audio, self.rate, 120), 0)
+        self.native.save_loop(str(path), audio, self.rate)
         silence = path.read_bytes()
-        audio[1357:1457] = 0.75
+        audio[17:25] = 0.75
         with self.assertRaises(RuntimeError):
-            self.native.save_loop(str(path), audio, self.rate, 120)
+            self.native.save_loop(str(path), audio, self.rate)
         self.assertEqual(path.read_bytes(), silence)
-        self.assertEqual(self.native.save_loop(str(self.root / "attack.wav"), audio, self.rate, 120), 0)

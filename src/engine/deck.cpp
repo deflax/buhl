@@ -418,13 +418,25 @@ void Deck::updateCatalog(const std::string& catalog, Ownership& ownership, const
                 for (auto& stream : streams)
                     if (stream.state.load(std::memory_order_relaxed) == loopReady)
                         stream.state.store(retired, std::memory_order_release);
-                auto phase = phaseOffset.load(std::memory_order_relaxed);
-                commit(prepared, phase, false);
-                // Output can be stopped with the last old block still due on
-                // resume. Keep it only if the active entry actually survived.
-                if (!sameBank || remap[static_cast<std::size_t>(oldTrack - 1)] != newTrack)
-                    for (auto* transport : transports) transport->discardPrevious();
-                if (!refreshing) gain = 0;
+                auto& next = streams[prepared];
+                if (loopSource && oldTrack != 0 && next.request.song.play && next.request.song.sync &&
+                    next.target == 0 && clockReceived.load(std::memory_order_relaxed)) {
+                    // Keep the outgoing take audible until render reaches the
+                    // first downbeat after the new take is ready.
+                    next.state.store(held, std::memory_order_release);
+                    pending = prepared;
+                    queuedTakeDuration = static_cast<double>(next.length) / next.rate;
+                    takeQueued.store(true, std::memory_order_release);
+                } else {
+                    auto phase = phaseOffset.load(std::memory_order_relaxed);
+                    commit(prepared, phase, false);
+                    if (loopSource && !oldTrack && next.request.song.sync)
+                        launchPending = next.request.song.play;
+                    // An old output block can still be due on resume.
+                    if (!sameBank || remap[static_cast<std::size_t>(oldTrack - 1)] != newTrack)
+                        for (auto* transport : transports) transport->discardPrevious();
+                    if (!refreshing) gain = 0;
+                }
             } else {
                 appliedTrack.store(newTrack, std::memory_order_release);
                 streams[current].request.track = newTrack;
@@ -621,6 +633,7 @@ void Deck::retirePending() noexcept {
     if (pending < 0) return;
     streams[pending].state.store(retired, std::memory_order_release);
     pending = -1;
+    takeQueued.store(false, std::memory_order_release);
 }
 void Deck::retireSeekTail() noexcept {
     if (seekTail < 0) return;
@@ -683,7 +696,8 @@ void Deck::commit(int index, double& phase, bool live) noexcept {
     commitSequence.fetch_add(1, std::memory_order_acq_rel);
     if (live && mode == selection) rememberSong(phase);
     const bool replaceSlices = mode == selection || stream.gridSource != streams[current].gridSource;
-    switchStream(index, syncSpeed, liveSeek(mode) && gain > 0);
+    switchStream(index, syncSpeed, (liveSeek(mode) || (loopSource && mode == selection && pending == index)) &&
+                                    gain > 0);
     pending = -1;
     cursor = stream.target;
     snapPending = false;
@@ -725,6 +739,7 @@ void Deck::commit(int index, double& phase, bool live) noexcept {
     stream.state.store(active, std::memory_order_release);
     if (replaceSlices || mode == rewind) updateSliceLoop(replaceSlices);
     lastLeft = lastRight = 0;
+    takeQueued.store(false, std::memory_order_release);
     commitSequence.fetch_add(1, std::memory_order_release);
 }
 void Deck::applyEnd(bool wrap) noexcept {
@@ -1055,14 +1070,22 @@ void Deck::render(float* left, float* right) noexcept {
         const bool playingSeek = pending >= 0 && liveSeek(streams[pending].request.mode) &&
                                  !launchPending && playing.load(std::memory_order_relaxed) &&
                                  cursor < streams[current].length;
+        bool waitingTake = false;
         const auto phaseWindow = frame == 0 ? blockStartWindow : beatStep;
         if (pending >= 0) {
             auto& next = streams[pending];
+            const bool newTake = loopSource && next.request.mode == selection &&
+                                 next.request.song.play && next.request.song.sync && next.target == 0;
+            waitingTake = newTake;
             // Start the blend just ahead of the measured attack, but keep the
             // request and parked cue at the attack itself.
             const bool phraseFade = playingSeek && next.request.mode == phraseJump;
             const auto transition = phraseFade ? std::max(0.0, next.target - phraseFadeFrames(next.rate)) : next.target;
             bool phaseReady = true;
+            if (newTake && clockValid && validSyncSpeed(tempo / next.grid.bpm)) {
+                const auto error = std::remainder(globalBeat, 4.0);
+                phaseReady = error >= 0 && error <= phaseWindow;
+            }
             if ((next.request.mode == cueJump || next.request.mode == beatJump || next.request.mode == phraseJump) &&
                 playingSeek && clockValid &&
                 syncEnabled.load(std::memory_order_relaxed) && next.grid.bpm > 0 &&
@@ -1082,10 +1105,12 @@ void Deck::render(float* left, float* right) noexcept {
                         next.target = advanced;
                 }
             }
-            if (phaseReady && (gain <= 0 || (playingSeek && fadeRemaining == 0)) &&
+            if (phaseReady && (gain <= 0 || newTake || (playingSeek && fadeRemaining == 0)) &&
                 (!phraseFade || transition == next.target || next.primeHead(next.head, transition, mirror))) {
                 if (phraseFade) next.target = transition;
-                commit(pending, phase);
+                commit(pending, phase, !newTake);
+                if (newTake && clockValid && validSyncSpeed(tempo / next.grid.bpm))
+                    syncSpeed = tempo / next.grid.bpm;
             }
         }
         double sourceBefore = 0;
@@ -1155,8 +1180,9 @@ void Deck::render(float* left, float* right) noexcept {
             const auto launch = stream.request.mode == phraseJump && cursor == stream.target &&
                                 loopState.load(std::memory_order_relaxed) == loopOff
                 ? std::max(0.0, cursor - phraseFadeFrames(stream.rate)) : cursor;
-            const auto launchError = activeSync && launch != cursor
-                ? std::remainder(globalBeat + phase - stream.beatAt(launch), 1.0) : phaseError;
+            const auto launchError = !activeSync ? 0 :
+                loopSource && launch == 0 ? std::remainder(globalBeat + phase, 4.0) :
+                launch != cursor ? std::remainder(globalBeat + phase - stream.beatAt(launch), 1.0) : phaseError;
             if ((!activeSync || (launchError >= 0 && launchError <= phaseWindow)) &&
                 (launch == cursor || stream.primeHead(stream.head, launch, mirror))) {
                 cursor = launch;
@@ -1199,7 +1225,7 @@ void Deck::render(float* left, float* right) noexcept {
                 loopTraceReady.store(true, std::memory_order_release);
             }
         }
-        const double targetGain = audible && (pending < 0 || playingSeek) ? 1.0 : 0.0;
+        const double targetGain = audible && (pending < 0 || playingSeek || waitingTake) ? 1.0 : 0.0;
         gain += std::clamp(targetGain - gain, -rampStep, rampStep);
         if (audible) {
             if (activeSync && targetNudge != 0)
@@ -1465,6 +1491,38 @@ DeckStatus Deck::status() const {
         result.loopState = loopStates[loopOff];
         result.ready = false;
         result.state = "empty";
+        return result;
+    }
+    if (takeQueued.load(std::memory_order_acquire)) {
+        // The catalog already holds the incoming take; never save the old
+        // playhead or cue as the new take's session state while it is queued.
+        const auto track = requestedTrack.load(std::memory_order_acquire);
+        const auto& entry = tracks[static_cast<std::size_t>(track - 1)];
+        const auto song = entry.memory->load();
+        result.trackSelect = result.requestedTrackSelect = publicSlot(track);
+        result.trackId = result.requestedTrackId = entry.id;
+        result.trackTitle = entry.title;
+        result.requestId = latestRequest.load(std::memory_order_acquire);
+        result.loading = true;
+        result.ready = false;
+        result.state = "loading";
+        result.duration = queuedTakeDuration;
+        result.position = song.position;
+        result.cue = song.cue;
+        result.pitch = song.pitch;
+        result.pitchBase = song.pitchBase;
+        result.phaseOffset = song.phaseOffset;
+        result.gridOctave = song.gridOctave;
+        result.sync = song.sync;
+        result.play = song.play;
+        result.bpm = entry.loopBpm;
+        result.loopState = loopStates[song.loop.state];
+        result.loopBars = song.loop.bars;
+        result.activeLoopBars = song.loop.activeBars;
+        if (song.loop.activeBars > 0) result.loopStartSeconds = song.loop.start;
+        result.sliceCount = 0;
+        result.songStates.emplace(entry.id, song);
+        result.songBpms.emplace(entry.id, entry.loopBpm);
         return result;
     }
     result.songStates.reserve(tracks.size());

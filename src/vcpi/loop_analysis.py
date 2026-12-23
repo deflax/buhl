@@ -1,0 +1,114 @@
+"""Fit a constant 4/4 source grid to a performed loop, without the mix clock."""
+
+import numpy as np
+from numpy.typing import NDArray
+
+_MIN_BPM = 60
+_MAX_BPM = 200
+_BEATS_PER_BAR = 4
+_SEAM_SECONDS = 0.005
+
+
+def prepare_loop(samples: NDArray[np.float32], stop: int, rate: int) -> tuple[NDArray[np.float32], float]:
+    """Trim to the supported entrance and whole bars, then blend the tail in place."""
+    hop = round(rate * 0.005)
+    windows = samples[:stop // hop * hop].reshape(-1, hop * 2)
+    if len(windows) < 3:
+        raise ValueError("Too little audio to detect a loop beat")
+    peaks = np.maximum(windows.max(axis=1), -windows.min(axis=1))
+    rises = peaks.copy()
+    rises[1:] -= peaks[:-1]
+    _ = np.maximum(rises, 0, out=rises)
+    threshold = max(1e-5, float(rises.max()) * 0.06)
+    onset_bins: list[int] = []
+    refractory = round(0.035 * rate / hop)
+    for i in np.flatnonzero(rises >= threshold):
+        if not onset_bins or i - onset_bins[-1] >= refractory:
+            onset_bins.append(i)
+        elif rises[i] > rises[onset_bins[-1]]:
+            onset_bins[-1] = i
+    if len(onset_bins) < 3:
+        raise ValueError("No steady source beat found; capture at least one bar with clear attacks")
+
+    # Smooth the timing evidence by a few ms before correlation. Refine the
+    # winning grid against the actual attack times, not the correlation bins.
+    pulse = np.zeros_like(rises)
+    weights = np.sqrt(rises[onset_bins])
+    pulse[onset_bins] = weights
+    pulse = np.convolve(pulse, (0.25, 0.5, 1, 0.5, 0.25)).astype(np.float32)
+    low = round(60 * rate / (_MAX_BPM * hop))
+    high = min(len(pulse) - 1, round(60 * rate / (_MIN_BPM * hop)))
+    periods = [float(np.dot(pulse[:-lag], pulse[lag:])) for lag in range(low, high + 1)]
+    candidates = [i for i, score in enumerate(periods) if score > 0
+                  and (i == 0 or score >= periods[i - 1])
+                  and (i == len(periods) - 1 or score > periods[i + 1])]
+
+    attacks = np.asarray(onset_bins) * hop
+    # Locate the leading edge inside each envelope bin (including the
+    # preceding bin in case the strongest rise just follows the attack).
+    for i, pos in enumerate(attacks):
+        begin = max(0, pos - hop)
+        level = np.abs(samples[begin:pos + hop]).max(axis=1)
+        edge = max(float(level[0]) * 1.4, float(peaks[onset_bins[i]]) * 0.12)
+        above = np.flatnonzero(level >= edge)
+        if len(above):
+            attacks[i] = begin + above[0]
+
+    best = None
+    strength = float(weights.sum())
+    tolerance = 0.025 * rate
+    for candidate in sorted(candidates, key=periods.__getitem__, reverse=True)[:12]:
+        lag = (low + candidate) * hop
+        for anchor in attacks[:12]:
+            # Fit the nearby beats first. A fractional hop of error would
+            # otherwise accumulate over longer takes before grid refinement.
+            stop_seed = int(np.searchsorted(attacks, anchor + 12 * lag))
+            fit = _fit_grid(attacks[:stop_seed], anchor, lag, tolerance * 1.5)
+            if fit is None:
+                continue
+            fit = _fit_grid(attacks, anchor, fit[2], tolerance)
+            if fit is None:
+                continue
+            matched, beats, period = fit
+            if not 60 * rate / _MAX_BPM <= period <= 60 * rate / _MIN_BPM:
+                continue
+            start = int(attacks[matched[0]])
+            bars = round((stop - start) / (period * _BEATS_PER_BAR))
+            beat_count = bars * _BEATS_PER_BAR
+            end = start + round(beat_count * period)
+            if (not bars or end > len(samples) or abs(end - stop) > 0.55 * period
+                    or np.max(np.abs(attacks[matched] - start - beats * period)) > tolerance):
+                continue
+            inside = matched[beats < beat_count]
+            coverage = len(inside) / beat_count
+            if len(inside) < 3 or coverage < 0.6:
+                continue
+            score = coverage * float(weights[inside].sum()) / strength - 0.2 * abs(end - stop) / period
+            if best is None or score > best[0]:
+                best = score, start, end, beat_count
+    if best is None:
+        raise ValueError("No steady whole-bar loop found; stop near the end of the source phrase")
+
+    _, start, end, beat_count = best
+    take = samples[start:end]
+    seam = round(rate * _SEAM_SECONDS)
+    # If capture started on the attack, use its first value rather than
+    # sacrificing or fading out the entrance itself.
+    lead_in = samples[start - seam:start] if start >= seam else take[0]
+    blend = np.linspace(0, 1, seam, dtype=np.float32)[:, None]
+    take[-seam:] += (lead_in - take[-seam:]) * blend
+    return take, beat_count * 60 * rate / len(take)
+
+
+def _fit_grid(attacks: NDArray[np.intp], anchor: int, lag: float, tolerance: float
+              ) -> tuple[NDArray[np.intp], NDArray[np.float64], float] | None:
+    slots = np.rint((attacks - anchor) / lag)
+    nearby = np.flatnonzero(np.abs(attacks - anchor - slots * lag) <= tolerance)
+    _, firsts = np.unique(slots[nearby], return_index=True)
+    matched = nearby[firsts]
+    if len(matched) < 3:
+        return None
+    beats = slots[matched] - slots[matched[0]]
+    centered = beats - beats.mean()
+    period = float(centered @ attacks[matched] / (centered @ centered))
+    return matched, beats, period

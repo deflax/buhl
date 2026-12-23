@@ -338,8 +338,8 @@ PYBIND11_MODULE(_vcpi_native, module) {
     py::class_<CueBuffer, std::shared_ptr<CueBuffer>>(module, "CueBuffer")
         .def(py::init<const std::string&, int, bool>(), py::arg("path"), py::arg("frames"),
              py::arg("create"), py::call_guard<py::gil_scoped_release>())
-        .def("begin_recording", &CueBuffer::beginRecording)
-        .def("end_recording", &CueBuffer::endRecording)
+        .def("begin_recording", &CueBuffer::beginRecording, py::arg("lookback") = 0)
+        .def("end_recording", &CueBuffer::endRecording, py::arg("tail") = 0)
         .def("read_recording", [](CueBuffer& buffer, StereoArray output) {
             const auto frames = stereoFrames(output);
             return buffer.readRecording(output.mutable_data(), frames);
@@ -360,12 +360,12 @@ PYBIND11_MODULE(_vcpi_native, module) {
         }, py::arg("frames"), py::arg("channels") = 2, py::arg("ratio") = 1.0,
            py::arg("pair") = py::make_tuple(1, 2),
            "Read from the cue buffer offline instead of opening a playback stream.");
-    module.def("save_loop", [](const std::string& path, const StereoArray& samples, int sampleRate, double bpm) {
+    module.def("save_loop", [](const std::string& path, const StereoArray& samples, int sampleRate) {
         const auto frames = stereoFrames(samples);
         const auto* data = samples.data();
         py::gil_scoped_release release;
-        return saveLoop(path, data, frames, sampleRate, bpm);
-    }, py::arg("path"), py::arg("samples").noconvert(), py::arg("sample_rate"), py::arg("bpm"));
+        saveLoop(path, data, frames, sampleRate);
+    }, py::arg("path"), py::arg("samples").noconvert(), py::arg("sample_rate"));
     py::class_<MultiOutput>(module, "MultiOutput")
         .def(py::init<MultiOutput::Sources, double, int, CaptureSources>(), py::arg("sources"),
              py::arg("master_rate"), py::arg("frames"), py::arg("capture") = CaptureSources{})

@@ -30,11 +30,12 @@ class LoopRecordingTests(unittest.TestCase):
         self.native = require_native()
 
     def test_rec_toggles_the_original_track_and_syncs_the_actual_take(self):
-        block = 1024
+        block = 256
         host = VcpiCore(sample_rate=self.rate, buffer_size=block,
                         session_path=str(self.root / "session.json"))
         self.addCleanup(host.shutdown, save=False)
-        host.timeline.bpm = 120
+        host._stop_deck_clock()
+        host.timeline.bpm = 150
         host.loop_recorder.directory = self.root / "loops"
         output = io.StringIO()
         cli = HostCLI(host, stdout=output, owns_host=False)
@@ -51,8 +52,18 @@ class LoopRecordingTests(unittest.TestCase):
         path = str(self.root / "capture")
         writer = self.native.CueBuffer(path, block, True)
         adc = self.native.MultiOutput([], self.rate, block, [(writer, (2, 1))])
-        pcm = np.full((block, 2), 0.25, dtype=np.float32)
-        pcm[:, 1] = -0.5
+        frame = 0
+        period = 3840  # 125 BPM at 8 kHz, independent of the 150 BPM mix.
+        bar = 4 * period
+        start = 3 * block - 27  # The first kick is already in the capture ring at Rec.
+        second_start = start + bar + 2200
+        pcm = np.zeros((second_start + 2 * bar + 6000, 2), dtype=np.float32)
+        pcm[400:440] = 0.9  # Loud non-grid pickup just ahead of the first kick.
+        for first, beats in ((start, 4), (second_start, 8)):
+            pcm[first:first + beats * period] = (0.03, -0.07)
+            for beat in range(beats):
+                attack = first + beat * period
+                pcm[attack:attack + 80] = (0.65, -0.5) if beat % 4 == 0 else (0.26, -0.3)
 
         def finish_until(predicate):
             deadline = time.monotonic() + 3
@@ -64,12 +75,15 @@ class LoopRecordingTests(unittest.TestCase):
                 self.assertLess(time.monotonic(), deadline, host.loop_recorder.status)
                 time.sleep(0.005)
 
-        def capture(count):
-            for _ in range(count):
-                adc.capture_block(pcm)
-                time.sleep(0.01)
+        def capture_until(end):
+            nonlocal frame
+            while frame < end:
+                adc.capture_block(pcm[frame:frame + block])
+                frame += block
+                time.sleep(0.003)
 
         with patch.object(host.outputs, "loop_capture_path", side_effect={0: path, 1: path}.get):
+            capture_until(3 * block)
             cli.onecmd("focus 3")
             cli.onecmd("rec")
             self.assertIn("Focused track 3 is not a loop track", output.getvalue())
@@ -78,41 +92,53 @@ class LoopRecordingTests(unittest.TestCase):
             cli.onecmd("focus 1")
             host.loop_recorder.poll()
             self.assertIn("Recording track 2.", host.loop_recorder.status)
-            capture(16)
+            # Press a little early; the automatic tail still captures the whole bar.
+            capture_until(start + bar - 360)
             self.assertEqual(host._loaded_track(1).deck["state"], "empty")
             cli.onecmd("rec status")
             self.assertIn("Recording track 2.", output.getvalue())
             cli.onecmd("rec")
-            self.assertIn("Saving loop for track 2.", output.getvalue())
-            adc.capture_block(-pcm)  # Must not extend the take while it saves.
+            self.assertIn("Analyzing and saving loop for track 2.", output.getvalue())
+            self.assertEqual(host._loaded_track(1).deck["state"], "empty")
+            capture_until(start + bar + 1300)
             first = finish_until(lambda track: track.deck["play"])
             self.assertTrue(first.deck["sync"])
-            self.assertAlmostEqual(first.deck["duration"], 16 * block / self.rate)
-            self.assertAlmostEqual(first.deck["bpm"], 117.1875)
+            self.assertAlmostEqual(first.deck["duration"], bar / self.rate)
+            self.assertAlmostEqual(first.deck["bpm"], 125)
+            first_file = Path(first.deck["tracks"][0]["path"])
+            wav = first_file.read_bytes()
+            take = np.frombuffer(wav, "<f4", offset=wav.index(b"data", 36) + 8).reshape(-1, 2)
+            self.assertEqual(len(take), bar)
+            np.testing.assert_array_equal(take[:-40], pcm[start:start + bar - 40, ::-1])
+            np.testing.assert_array_equal(take[-1], pcm[start - 1, ::-1])
+            self.assertLess(float(np.max(np.abs(np.diff(take[-41:], axis=0)))), 0.01)
 
+            capture_until(second_start - 256)
             cli.onecmd("focus 2")
             cli.onecmd("rec")
-            pcm *= 0.5
-            capture(8)
-            first_file = Path(first.deck["tracks"][0]["path"])
+            capture_until(second_start + 2 * bar + 180)
             self.assertEqual(host._loaded_track(1).deck["tracks"][0]["path"], str(first_file))
             cli.onecmd("focus 1")
             host.loop_recorder.request_from_midi()
             host.loop_recorder.poll()
+            capture_until(second_start + 2 * bar + 1600)
             second = finish_until(lambda track: track.deck["tracks"][0]["path"] != str(first_file))
             second_file = Path(second.deck["tracks"][0]["path"])
             cli.onecmd("rec status")
             self.assertIn(second_file.name, output.getvalue())
 
             cli.onecmd("rec")
-            cli.onecmd("rec")  # Stop before the next capture block.
+            capture_until(second_start + 2 * bar + 3800)
+            cli.onecmd("rec")  # Silence must not replace the good take with a false grid.
+            capture_until(second_start + 2 * bar + 5200)
             finish_until(lambda _: host.loop_recorder.progress is None)
-            self.assertIn("No audio was captured", host.loop_recorder.status)
+            self.assertIn("No steady source beat found", host.loop_recorder.status)
+            self.assertEqual(host._loaded_track(1).deck["tracks"][0]["path"], str(second_file))
 
         self.assertEqual(set(host.loop_recorder.directory.iterdir()), {first_file, second_file})
         self.assertEqual(host._loaded_track(0).deck["state"], "empty")
-        self.assertAlmostEqual(second.deck["duration"], 8 * block / self.rate)
-        self.assertAlmostEqual(second.deck["bpm"], 117.1875)
+        self.assertAlmostEqual(second.deck["duration"], 2 * bar / self.rate)
+        self.assertAlmostEqual(second.deck["bpm"], 125)
         self.assertTrue(second.deck["sync"])
         self.assertEqual((second.worker_pid, second.name, second.source_type), (worker, "Synth loop", "loop"))
         self.assertAlmostEqual(second.gain, 0.36)
@@ -141,7 +167,7 @@ class LoopRecordingTests(unittest.TestCase):
             plugin.update_deck_catalog(catalog)
         np.testing.assert_array_equal(runner.render_once(), 0)
         samples = np.full((round(self.rate * self.duration), 2), 0.25, dtype=np.float32)
-        self.native.save_loop(str(path), samples, self.rate, self.bpm)
+        self.native.save_loop(str(path), samples, self.rate)
         plugin.update_deck_catalog(catalog)
         before = plugin.deck_status()
         self.assertEqual((before["track_id"], before["position"], before["beat_offset"]), ("take", 0, 0))
@@ -151,3 +177,35 @@ class LoopRecordingTests(unittest.TestCase):
         audio = runner.render_once()
         self.assertGreater(float(audio.min()), 0.2)
         self.assertLess(float(audio.max()), 0.3)
+
+    def test_first_take_and_replacement_enter_on_bar_not_quarter_note(self):
+        block = 128
+        plugin = self.native.Plugin(make_catalog("empty", [], loop_source=True), self.rate, block, "deck")
+        transport = self.native.Transport(str(self.root / "transport"), block, True)
+        runner = self.native.TrackRunner(transport, plugin, self.rate, block)
+        self.addCleanup(runner.shutdown)
+        beat_frames = round(60 * self.rate / self.bpm)
+
+        def publish(name, value):
+            path = self.root / f"{name}.wav"
+            self.native.save_loop(str(path), np.full((4 * beat_frames, 2), value, np.float32), self.rate)
+            entry = {"id": name, "path": str(path), "title": name, "loop_bpm": self.bpm}
+            plugin.update_deck_catalog(make_catalog(name, [entry], loop_source=True, play=True, sync=True))
+
+        plugin.set_deck_clock(320, 1.25, time.monotonic())
+        publish("first", 0.25)
+        for _ in range(29):  # Pass beats 2 and 3 while remaining short of beat 4.
+            np.testing.assert_array_equal(runner.render_once(), 0)
+        for _ in range(18):
+            audio = runner.render_once()
+        self.assertGreater(float(audio.min()), 0.2)
+        self.assertAlmostEqual(plugin.deck_status()["playback_speed"], 320 / self.bpm, delta=0.01)
+
+        publish("next", -0.25)
+        queued = plugin.deck_status()
+        self.assertEqual((queued["track_id"], queued["position"], queued["state"]), ("next", 0, "loading"))
+        for _ in range(19):  # The old take should still be audible past beat 5.
+            self.assertGreater(float(runner.render_once().min()), 0.2)
+        for _ in range(20):
+            audio = runner.render_once()
+        self.assertLess(float(audio.max()), -0.2)
