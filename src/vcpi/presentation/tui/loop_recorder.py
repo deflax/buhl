@@ -26,8 +26,6 @@ class LoopRecorderControls(Vertical):
     def __init__(self):
         super().__init__()
         self.display = False
-        self.toggle = Button("Recorder", id="loop-toggle", classes="panel-action panel-view-toggle")
-        self.toggle.display = False
         self._target: dict[str, Any] | None = None
         self._capture = Static(id="loop-capture", markup=False)
         self._blocker = Static(id="loop-blocker", markup=False)
@@ -40,21 +38,10 @@ class LoopRecorderControls(Vertical):
         yield self._result
         yield self._record
 
-    def toggle_details(self) -> None:
-        self._set_open(not self.display)
-
-    def _set_open(self, opened: bool) -> None:
-        self.display = opened
-        self.toggle.label = "Hide Recorder" if opened else "Recorder"
-
     def show_target(self, target: dict[str, Any] | None) -> None:
-        previous = self._target
-        if target == previous:
+        if target == self._target:
             return
         self._target = target
-        self.toggle.display = target is not None
-        if target is None or previous is None or target["track"] != previous["track"]:
-            self._set_open(False)
         if target is None:
             return
         self._capture.update(Text.assemble(

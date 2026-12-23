@@ -75,7 +75,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await self.app.pending
             await pilot.pause()
 
-    async def test_playlist_toggle_reveals_song_selection_without_hiding_other_controls(self):
+    async def test_playlist_fills_params_and_retains_song_selection_and_transport(self):
         self.track.deck.update(
             tracks=[{"id": str(i), "title": f"Song {i}"} for i in range(1, 13)],
             track_id="1", requested_track_id="1", duration=90, waveform=b"\x80\x00\x00")
@@ -102,20 +102,33 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             tracks.focus()
             await pilot.press("enter")
             self.assertIs(self.app.focused, toggle)
-            await pilot.press("enter", "tab")
+            await pilot.press("enter")
             self.assertIs(self.app.focused, playlist)
+            self.assertEqual(tracks.region.width, 0)
+            self.assertEqual(slider.region.height, 0)
+            self.assertGreater(playlist.region.width, 90)
             self.assertLess(timeline.region.y, playlist.region.y)
             self.assertLess(playlist.region.y, play.region.y)
-            self.assertGreater(playlist.region.height, 0)
-            self.assertLess(playlist.region.height, playlist.option_count)
+            self.assertGreater(playlist.region.height, 7)
+            height = playlist.region.height
+            await pilot.resize_terminal(100, 34)
+            self.assertEqual(playlist.region.height, height + 8)
             await pilot.press("end", "enter")
             await self.settle(pilot)
             self.assertEqual(self.writes, [("index", 12)])
             self.assertTrue(play.disabled)
             self.assertIn("Requested", playlist.get_option_at_index(11).prompt.plain)
-            await pilot.click(toggle)
+            await pilot.press("escape")
+            self.assertIs(self.app.screen, screen)
+            self.assertIs(self.app.focused, toggle)
             self.assertFalse(playlist.display)
             self.assertGreater(timeline.region.height, 0)
+            self.assertGreater(tracks.region.width, 0)
+            self.assertGreater(slider.region.height, 0)
+            await pilot.click(toggle)
+            self.assertIs(self.app.focused, playlist)
+            await pilot.click("#deck-back")
+            self.assertIs(self.app.focused, toggle)
 
             tracks.focus()
             await pilot.press("down")

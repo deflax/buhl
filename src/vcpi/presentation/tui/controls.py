@@ -453,7 +453,7 @@ class ControlPanel(PanelScreen):
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
             yield self._title
-            yield Label("↑/↓ Select · Tab Controls · Ctrl+R Reload · Esc Close")
+            yield Label("↑/↓ Select · Tab Controls · Ctrl+R Reload · Esc Close", classes="parameter-navigation")
             yield Horizontal(self._tracks, self._controls, classes="split-browser")
             if self._footer is not None:
                 yield self._footer

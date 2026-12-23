@@ -140,10 +140,11 @@ Sliders and switches apply immediately. Type an exact value and press
 
 In **F6 Params**, select a deck or loop track to see its waveform and
 transport above the exposed parameters without changing the daemon's track
-focus. Use **Show Playlist** at the top right of the deck section to reveal the
-song list. From the track list, press **Enter** or **Tab** to focus the button.
-Press **Enter** to open it and **Tab** to browse the songs. Use **Hide Playlist**
-to collapse the list again. Songs are sorted by detected BPM; slot numbers stay the same.
+focus. Use **Show Playlist** at the top right of the deck section to open the
+full-width playlist view. From the track list, press **Enter** or **Tab** to focus
+the button, then **Enter** to open the playlist and start browsing. Click
+**Back to Params** or press **Esc** to return to the track parameters.
+Songs are sorted by detected BPM; slot numbers stay the same.
 Press **Enter** on a song or click it to request it. **Requested** means the
 switch is in progress; **Loaded** marks the song the engine has actually switched
 to. If a request fails, the panel shows the error and leaves the loaded marker
@@ -163,7 +164,7 @@ the current loop bounds. While another song is buffering, the ID and waveform
 stay on the loaded song.
 
 Use the [deck commands](decks.md) for sync, loop, and phrase controls.
-Press **Esc** to return to Command.
+From the track parameters, press **Esc** to return to Command.
 
 ### MIDI Setup
 
@@ -284,10 +285,11 @@ direct output.
 
 Create a loop track in **F4 Tracks**, then assign a capture input and open an
 audio output in **F2 Audio**. In **F6 Params**, select the loop track and open
-**Recorder** in the top-right of its deck section. The recorder shows the capture
-input and flags anything that still needs setup. **Record** targets the selected
-track without changing the daemon's focus. CLI `rec` and MIDI Record still use
-daemon focus.
+**Recorder** in the top-right of its deck section. The full-width recorder view
+shows the capture input and flags anything that still needs setup. Click
+**Back to Params** or press **Esc** to return to the track parameters.
+**Record** targets the selected track without changing the daemon's focus.
+CLI `rec` and MIDI Record still use daemon focus.
 
 **Record** starts capture immediately. Press **Stop Recording** near the end
 of the external phrase. buhl finds the source beat and prepares the loop before
