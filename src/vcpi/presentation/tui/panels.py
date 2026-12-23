@@ -48,6 +48,7 @@ _VCPI_THEME = Theme(
     success=DVAISKA_GREEN,
     accent=BANGFACE_YELLOW,
     warning=BANGFACE_YELLOW,
+    error="#ba3c5b",
     # Keep base colors exact when Textual generates shades. Use the same
     # selection colors in route lists, track lists, and choice buttons.
     variables={
