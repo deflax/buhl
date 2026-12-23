@@ -1,5 +1,7 @@
 """Fit a constant 4/4 source grid to a performed loop, without the mix clock."""
 
+from typing import NamedTuple
+
 import numpy as np
 from numpy.typing import NDArray
 
@@ -9,21 +11,30 @@ _BEATS_PER_BAR = 4
 _SEAM_SECONDS = 0.005
 _MATCH_SECONDS = 0.040
 _MIN_PERIODIC_SUPPORT = 0.20
+_PHASE_AGREEMENT_SECONDS = 0.008
+_PHASE_DEADBAND_SECONDS = 0.002
 
 
-def prepare_loop(samples: NDArray[np.float32], stop: int, rate: int) -> tuple[NDArray[np.float32], float | None]:
-    """Keep the closest complete musical cut, or save the unquantized audio."""
+class _SourceGrid(NamedTuple):
+    start: int
+    period: float
+    beats: NDArray[np.float64]
+    onsets: NDArray[np.intp]
+
+
+def prepare_loop(samples: NDArray[np.float32], stop: int, rate: int
+                 ) -> tuple[NDArray[np.float32], float | None, float]:
+    """Return audio, the fitted BPM if usable, and a one-time phase correction."""
     grid = _find_grid(samples, stop, rate)
     if grid is not None:
-        start, period = grid
-        if (take := _cut_to_grid(samples, stop, rate, start, period)) is not None:
+        if (take := _cut_to_grid(samples, stop, rate, grid)) is not None:
             return take
     if not samples.any():
         raise ValueError("No audio was captured")
-    return samples, None
+    return samples, None, 0.0
 
 
-def _find_grid(samples: NDArray[np.float32], stop: int, rate: int) -> tuple[int, float] | None:
+def _find_grid(samples: NDArray[np.float32], stop: int, rate: int) -> _SourceGrid | None:
     hop = round(rate * 0.005)
     windows = samples[:stop // hop * hop].reshape(-1, hop * 2)
     if len(windows) < 3:
@@ -99,12 +110,16 @@ def _find_grid(samples: NDArray[np.float32], stop: int, rate: int) -> tuple[int,
             fit_quality = 1 - float(np.mean((residual[inside] / tolerance) ** 2))
             score = periodicity * coverage * fit_quality * float(weights[matched[inside]].sum()) / strength
             if best is None or score > best[0]:
-                best = score, start, period
-    return None if best is None else (best[1], best[2])
+                best = score, start, period, beats, matched, inside
+    if best is None:
+        return None
+    _, start, period, beats, matched, inside = best
+    return _SourceGrid(start, period, beats[inside], attacks[matched[inside]])
 
 
-def _cut_to_grid(samples: NDArray[np.float32], stop: int, rate: int, start: int,
-                 period: float) -> tuple[NDArray[np.float32], float] | None:
+def _cut_to_grid(samples: NDArray[np.float32], stop: int, rate: int, grid: _SourceGrid
+                 ) -> tuple[NDArray[np.float32], float, float] | None:
+    start, period = grid.start, grid.period
     # Prefer the nearest bar boundary, including the captured tail. If that
     # boundary is beyond the available audio, use the preceding complete bar.
     beat_count = _BEATS_PER_BAR * max(1, round((stop - start) / (period * _BEATS_PER_BAR)))
@@ -123,7 +138,23 @@ def _cut_to_grid(samples: NDArray[np.float32], stop: int, rate: int, start: int,
     lead_in = samples[start - seam:start] if start >= seam else take[0]
     blend = np.linspace(0, 1, seam, dtype=np.float32)[:, None]
     take[-seam:] += (lead_in - take[-seam:]) * blend
-    return take, beat_count * 60 * rate / len(take)
+    take_period = len(take) / beat_count
+    phase = _estimate_phase(grid, beat_count, take_period, rate)
+    return take, 60 * rate / take_period, phase
+
+
+def _estimate_phase(grid: _SourceGrid, beat_count: int, period: float, rate: int) -> float:
+    # The first transient defines the cut, not the consensus phase. Ignore
+    # it and any attacks in the portion trimmed off the end.
+    later = (grid.beats > 0) & (grid.beats < beat_count)
+    if np.count_nonzero(later) < 3:
+        return 0.0
+    errors = grid.onsets[later] - grid.start - grid.beats[later] * period
+    offset = float(np.median(errors))
+    agreeing = int(np.count_nonzero(np.abs(errors - offset) <= _PHASE_AGREEMENT_SECONDS * rate))
+    if agreeing < 3 or 4 * agreeing < 3 * len(errors) or abs(offset) < _PHASE_DEADBAND_SECONDS * rate:
+        return 0.0
+    return offset / period
 
 
 def _fit_grid(attacks: NDArray[np.intp], anchor: int, lag: float, tolerance: float

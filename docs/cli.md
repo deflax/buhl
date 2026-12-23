@@ -217,6 +217,12 @@ short crossfade instead of changing playback speed.
 Every take gets its own file in `loops/`, and you can load those WAVs into
 ordinary decks later. Re-recording keeps the loop track's mixer and effects.
 
+When the repeating beats agree on a small timing correction, buhl sets the
+take's initial `phase_offset` once so its beat lands on the shared clock.
+`rec status` shows the correction if one was applied. This doesn't change
+the WAV, measure interface latency, or compare the take to another deck.
+You can still adjust `phase_offset` by ear.
+
 If the kicks line up but the loop's **one** lands on the wrong beat of the
 reference, use `set 2 bar_offset -1` (one beat earlier) or
 `set 2 bar_offset 1` (one beat later). Recorded loop tracks accept whole

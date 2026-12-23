@@ -49,7 +49,7 @@ class LoopRecorder:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vcpi-loop")
         self._stop = Event()
         self._midi: SimpleQueue[int] = SimpleQueue()
-        self._take: tuple[_Capture, Future[tuple[Path, float | None, int] | None]] | None = None
+        self._take: tuple[_Capture, Future[tuple[Path, float | None, int, float] | None]] | None = None
         self._progress: RecordingProgress | None = None
         self._status = "Idle."
 
@@ -132,7 +132,7 @@ class LoopRecorder:
         else:
             return None
 
-        take, recorded_bpm = prepare_loop(samples[:position], stop, rate)
+        take, recorded_bpm, phase = prepare_loop(samples[:position], stop, rate)
         directory.mkdir(parents=True, exist_ok=True)
 
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -144,9 +144,9 @@ class LoopRecorder:
         finally:
             temporary.unlink(missing_ok=True)
         beats = round(len(take) * recorded_bpm / (60 * rate)) if recorded_bpm is not None else 0
-        return path, recorded_bpm, beats
+        return path, recorded_bpm, beats, phase
 
-    def _publish(self, target: _Capture, path: Path, bpm: float | None, beats: int):
+    def _publish(self, target: _Capture, path: Path, bpm: float | None, beats: int, phase: float):
         if bpm is None:
             return f"Saved {path.name} unquantized (no reliable beat-aligned cut); playback unchanged."
         track = self._host.engine.tracks[target.index]
@@ -156,13 +156,14 @@ class LoopRecorder:
             return f"Saved {path.name} ({bpm:.1f} BPM source), but the mix tempo is outside deck sync range."
         try:
             entry = {**audio_entry(path), "loop_bpm": bpm}
-            catalog = make_catalog(path.stem, [entry], loop_source=True, play=True, sync=True)
+            catalog = make_catalog(path.stem, [entry], loop_source=True, play=True, sync=True, phase_offset=phase)
             self._host._replace_track("update_deck_catalog", target.index, catalog=catalog)
         except (RuntimeError, ValueError) as error:
             return f"Saved {path.name}, but playback could not start: {error}"
         count, unit = (beats // 4, "bar") if beats % 4 == 0 else (beats, "beat")
         length = f"{count} {unit}{'s' if count != 1 else ''}"
-        return f"Track {target.index + 1} loaded {path.name} ({length} at {bpm:.1f} BPM source)."
+        correction = f", phase {phase:+.3f} beats" if phase else ""
+        return f"Track {target.index + 1} loaded {path.name} ({length} at {bpm:.1f} BPM source{correction})."
 
     def poll(self):
         if self._take is not None and self._take[1].done():

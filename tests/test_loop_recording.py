@@ -63,6 +63,8 @@ class LoopRecordingTests(unittest.TestCase):
             pcm[first:first + beats * period] = (0.03, -0.07)
             for beat in range(beats):
                 attack = first + beat * period
+                if first == second_start and beat:
+                    attack += 160  # Later hits agree the first detected transient is early.
                 pcm[attack:attack + 80] = (0.65, -0.5) if beat % 4 == 0 else (0.26, -0.3)
         pad_start = second_start + 2 * bar + 2200
         pcm[pad_start:] = (0.18, -0.10)
@@ -128,7 +130,8 @@ class LoopRecordingTests(unittest.TestCase):
             second_file = Path(second.deck["tracks"][0]["path"])
             cli.onecmd("rec status")
             self.assertIn(second_file.name, output.getvalue())
-            self.assertIn("2 bars at 125.0 BPM source", output.getvalue())
+            self.assertIn("2 bars at", output.getvalue())
+            self.assertIn("BPM source, phase +", output.getvalue())
 
             cli.onecmd("rec")
             capture_until(second_start + 2 * bar + 3800)
@@ -144,8 +147,9 @@ class LoopRecordingTests(unittest.TestCase):
         raw = np.frombuffer(wav, "<f4", offset=wav.index(b"data", 36) + 8).reshape(-1, 2)
         np.testing.assert_array_equal(raw[-block:], pcm[pad_start:pad_start + block, ::-1])
         self.assertEqual(host._loaded_track(0).deck["state"], "empty")
-        self.assertAlmostEqual(second.deck["duration"], 2 * bar / self.rate)
-        self.assertAlmostEqual(second.deck["bpm"], 125)
+        self.assertAlmostEqual(second.deck["duration"], 2 * bar / self.rate, delta=0.015)
+        self.assertAlmostEqual(second.deck["bpm"], 125, delta=0.6)
+        self.assertAlmostEqual(second.deck["phase_offset"], 0.028, delta=0.008)
         self.assertTrue(second.deck["sync"])
         self.assertEqual((second.worker_pid, second.name, second.source_type), (worker, "Synth loop", "loop"))
         self.assertAlmostEqual(second.gain, 0.36)
@@ -161,6 +165,7 @@ class LoopRecordingTests(unittest.TestCase):
         self.assertTrue(restored.deck["play"])
         self.assertEqual(restored.deck["tracks"][0]["path"], str(second_file))
         self.assertEqual(restored.plugin.values["bar_offset"], -1)
+        self.assertEqual(restored.plugin.values["phase_offset"], second.deck["phase_offset"])
         self.assertEqual((empty.source_type, empty.deck["state"]), ("loop", "empty"))
 
     def test_empty_deck_promotes_in_place_and_wraps_the_whole_take(self):
@@ -242,11 +247,12 @@ class LoopRecordingTests(unittest.TestCase):
         self.addCleanup(runner.shutdown)
         beat_frames = round(60 * self.rate / self.bpm)
 
-        def publish(name, value):
+        def publish(name, value, phase=0):
             path = self.root / f"{name}.wav"
             self.native.save_loop(str(path), np.full((4 * beat_frames, 2), value, np.float32), self.rate)
             entry = {"id": name, "path": str(path), "title": name, "loop_bpm": self.bpm}
-            plugin.update_deck_catalog(make_catalog(name, [entry], loop_source=True, play=True, sync=True))
+            plugin.update_deck_catalog(make_catalog(
+                name, [entry], loop_source=True, play=True, sync=True, phase_offset=phase))
 
         plugin.set_deck_clock(320, 1.25, time.monotonic())
         publish("first", 0.25)
@@ -257,12 +263,13 @@ class LoopRecordingTests(unittest.TestCase):
         self.assertGreater(float(audio.min()), 0.2)
         self.assertAlmostEqual(plugin.deck_status()["playback_speed"], 320 / self.bpm, delta=0.01)
 
-        publish("next", -0.25)
+        publish("next", -0.25, phase=0.25)
         queued = plugin.deck_status()
         self.assertEqual((queued["track_id"], queued["position"], queued["state"]), ("next", 0, "loading"))
         for _ in range(19):  # The old take should still be audible past beat 5.
             self.assertGreater(float(runner.render_once().min()), 0.2)
-        for _ in range(20):
+        # The incoming phase starts its audio before beat 8, not at beat 8.
+        for _ in range(12):
             audio = runner.render_once()
         self.assertLess(float(audio.max()), -0.2)
 

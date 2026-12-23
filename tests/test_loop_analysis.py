@@ -19,8 +19,9 @@ class LoopAnalysisTests(unittest.TestCase):
             samples[at:at + 90] = (0.8, -0.6) if beat % 4 == 0 else (0.4, -0.32)
             if beat % 2:
                 samples[at + 1700:at + 1730] = (0.12, -0.1)  # Offbeat percussion.
-        take, bpm = prepare_loop(samples, end + 100, rate)
+        take, bpm, phase = prepare_loop(samples, end + 100, rate)
         self.assertAlmostEqual(bpm, 60 * rate / period, delta=0.01)
+        self.assertEqual(phase, 0)
         self.assertEqual(len(take), beats * period)
         np.testing.assert_array_equal(take[:90], samples[start:start + 90])
 
@@ -36,7 +37,7 @@ class LoopAnalysisTests(unittest.TestCase):
             samples[at:at + 90] = (0.8, -0.6)
             samples[at + 1550:at + 1600] = (0.25, -0.1875)
         original = samples[start:].copy()
-        take, bpm = prepare_loop(samples, end + 100, rate)
+        take, bpm, _ = prepare_loop(samples, end + 100, rate)
 
         seam = round(rate * 0.005)
         np.testing.assert_array_equal(take[:-seam], original[:len(take) - seam])
@@ -48,9 +49,10 @@ class LoopAnalysisTests(unittest.TestCase):
         pcm = np.zeros((4 * period - 300, 2), dtype=np.float32)
         for beat in range(4):
             pcm[beat * period:beat * period + 75] = (0.9, -0.9)
-        take, bpm = prepare_loop(pcm, len(pcm), rate)
+        take, bpm, phase = prepare_loop(pcm, len(pcm), rate)
         self.assertAlmostEqual(bpm, 125)
         self.assertEqual(len(take), 2 * period)
+        self.assertEqual(phase, 0)
         np.testing.assert_array_equal(take[:-40], pcm[:2 * period - 40])
 
     def test_midbar_stop_cannot_select_a_weaker_pulse_that_fits_whole_bars(self):
@@ -66,7 +68,7 @@ class LoopAnalysisTests(unittest.TestCase):
 
         for press in (stop, 32 * kick_period):
             with self.subTest(stop=press):
-                take, bpm = prepare_loop(pcm, press, rate)
+                take, bpm, _ = prepare_loop(pcm, press, rate)
                 self.assertAlmostEqual(bpm, 160, delta=0.03)
                 self.assertAlmostEqual(len(take), 32 * kick_period, delta=rate // 500)
 
@@ -74,8 +76,9 @@ class LoopAnalysisTests(unittest.TestCase):
         pcm = np.zeros((24000, 2), dtype=np.float32)
         pcm[1337:1441] = (0.9, -0.9)
         original = pcm.copy()
-        take, bpm = prepare_loop(pcm, len(pcm) - 1200, 8000)
+        take, bpm, phase = prepare_loop(pcm, len(pcm) - 1200, 8000)
         self.assertIsNone(bpm)
+        self.assertEqual(phase, 0)
         np.testing.assert_array_equal(take, original)
 
     def test_silence_does_not_replace_a_take_with_an_empty_wave(self):

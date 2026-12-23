@@ -1142,7 +1142,8 @@ void Deck::render(float* left, float* right) noexcept {
             const auto transition = phraseFade ? std::max(0.0, next.target - phraseFadeFrames(next.rate)) : next.target;
             bool phaseReady = true;
             if (newTake && clockValid && validSyncSpeed(tempo / next.grid.bpm)) {
-                const auto error = std::remainder(globalBeat, 4.0);
+                const auto& song = next.request.song;
+                const auto error = std::remainder(globalBeat + song.phaseOffset - song.barOffset, 4.0);
                 phaseReady = error >= 0 && error <= phaseWindow;
             }
             if ((next.request.mode == cueJump || next.request.mode == beatJump || next.request.mode == phraseJump) &&
