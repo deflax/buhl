@@ -37,7 +37,8 @@ class LoopPanelTests(unittest.TestCase):
                                   deck={"play": True, "track_id": "previous"}),
                   InstrumentTrack("Bass loop", "", None, source_type="loop", generation=4)]
         engine = SimpleNamespace(tracks=tracks + [None] * (NUM_TRACKS - len(tracks)),
-                                 running=True, _closed=False, _failure=None, _health=[1], state_lock=RLock())
+                                 running=True, input_latency_ms=None, _closed=False, _failure=None,
+                                 _health=[1], state_lock=RLock())
         focus = TrackFocus()
         self.outputs = OutputRouting(engine, focus)
         self.host = SimpleNamespace(engine=engine, track_focus=focus, outputs=self.outputs,

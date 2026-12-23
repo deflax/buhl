@@ -64,6 +64,7 @@ struct CueOutputStats {
     double sampleRate = 0;
     int channels = 0, inputChannels = 0;
     double blockPeriodMs = 0;
+    std::optional<double> inputLatencyMs;
 };
 // One PortAudio stream and one clock per independent device.
 class MultiOutput {
@@ -101,6 +102,7 @@ private:
     DeviceChannels channels{};
     double sampleRate = 0, ratio = 1;
     double blockPeriodMs = 0;
+    std::optional<double> inputLatencyMs;
     std::atomic<std::uint64_t> callbacks{0};
 };
 

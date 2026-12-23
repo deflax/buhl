@@ -86,7 +86,8 @@ class LoopRecordingTests(unittest.TestCase):
                 frame += block
                 time.sleep(0.003)
 
-        with patch.object(host.outputs, "loop_capture_path", side_effect={0: path, 1: path}.get):
+        capture = {0: (path, None), 1: (path, 25.0)}
+        with patch.object(host.outputs, "loop_capture", side_effect=capture.get):
             capture_until(3 * block)
             cli.onecmd("focus 3")
             cli.onecmd("rec")
@@ -109,6 +110,9 @@ class LoopRecordingTests(unittest.TestCase):
             self.assertTrue(first.deck["sync"])
             self.assertAlmostEqual(first.deck["duration"], bar / self.rate)
             self.assertAlmostEqual(first.deck["bpm"], 125)
+            self.assertEqual(first.deck["phase_offset"], 0)
+            self.assertIn("Driver-reported input latency: 25.0 ms (0.062 beats at 150 BPM; reference only)",
+                          host.loop_recorder.status)
             first_file = Path(first.deck["tracks"][0]["path"])
             wav = first_file.read_bytes()
             take = np.frombuffer(wav, "<f4", offset=wav.index(b"data", 36) + 8).reshape(-1, 2)
@@ -120,6 +124,7 @@ class LoopRecordingTests(unittest.TestCase):
             capture_until(second_start - 256)
             cli.onecmd("focus 2")
             cli.onecmd("rec")
+            capture[1] = (path, None)  # Keep the reference from when this take started.
             capture_until(second_start + 2 * bar + 180)
             self.assertEqual(host._loaded_track(1).deck["tracks"][0]["path"], str(first_file))
             cli.onecmd("focus 1")
@@ -132,6 +137,7 @@ class LoopRecordingTests(unittest.TestCase):
             self.assertIn(second_file.name, output.getvalue())
             self.assertIn("2 bars at", output.getvalue())
             self.assertIn("BPM source, phase +", output.getvalue())
+            self.assertIn("Driver-reported input latency: 25.0 ms", output.getvalue())
 
             cli.onecmd("rec")
             capture_until(second_start + 2 * bar + 3800)
@@ -140,6 +146,7 @@ class LoopRecordingTests(unittest.TestCase):
             finish_until(lambda _: host.loop_recorder.progress is None)
             self.assertIn("unquantized", host.loop_recorder.status)
             self.assertEqual(host._loaded_track(1).deck["tracks"][0]["path"], str(second_file))
+            self.assertIn("Driver-reported input latency unavailable", host.loop_recorder.status)
 
         raw_file, = set(host.loop_recorder.directory.iterdir()) - {first_file, second_file}
         self.assertIn(raw_file.name, host.loop_recorder.status)

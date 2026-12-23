@@ -39,6 +39,7 @@ class _Capture:
     index: int
     generation: int
     reader: Any
+    input_latency_ms: float | None
     stop: int | None = None
 
 
@@ -86,13 +87,14 @@ class LoopRecorder:
         track = host.engine.tracks[index]
         if track is None or track.source_type != "loop":
             raise ValueError(f"Focused track {index + 1} is not a loop track.")
-        path = host.outputs.loop_capture_path(index)
-        if path is None:
+        capture = host.outputs.loop_capture(index)
+        if capture is None:
             raise ValueError(f"Loop track {index + 1} has no active input. Assign .in and open an audio output.")
+        path, input_latency_ms = capture
         native = require_native()
         reader = native.CueBuffer(path, host.buffer_size, False)
         reader.begin_recording(round(_LOOKBACK_SECONDS * host.sample_rate))
-        target = _Capture(index, track.generation, reader)
+        target = _Capture(index, track.generation, reader, input_latency_ms)
         self._take = target, self._worker.submit(self._record, target, self.directory)
         self._progress = RecordingProgress(index + 1, "recording")
         return self.status
@@ -173,6 +175,13 @@ class LoopRecorder:
                 result = take.result()
                 if result is not None:
                     self._status = self._publish(target, *result)
+                    if target.input_latency_ms is None:
+                        self._status += " Driver-reported input latency unavailable."
+                    else:
+                        ms = target.input_latency_ms
+                        bpm = self._host.timeline.bpm
+                        self._status += (f" Driver-reported input latency: {ms:.1f} ms "
+                                         f"({ms * bpm / 60_000:.3f} beats at {bpm:g} BPM; reference only).")
             except Exception as error:
                 self._status = f"Track {target.index + 1} recording failed: {error}"
             self._progress = None

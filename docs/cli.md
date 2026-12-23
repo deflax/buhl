@@ -214,6 +214,10 @@ short crossfade instead of changing playback speed.
 `rec status`, the dashboard, and the
 [recorder in F6 Params](startup.md#loop-recorder) show recording and saving.
 `rec status` also reports the new take's playback length and detected source tempo.
+It also shows the capture stream's driver-reported input latency, if
+available, in milliseconds and beats at the mix tempo when the take finishes.
+This estimate is refreshed when the input stream reopens. It is not a
+loopback measurement and does not change `phase_offset` or the audio.
 Every take gets its own file in `loops/`, and you can load those WAVs into
 ordinary decks later. Re-recording keeps the loop track's mixer and effects.
 

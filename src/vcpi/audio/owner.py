@@ -539,6 +539,7 @@ class _OwnerRuntime:
             "audio_output_index": self.engine.output_index,
             "output_channels": self.engine.output_channels,
             "input_channels": self.engine.input_channels,
+            "input_latency_ms": self.engine.input_latency_ms,
         }
 
     def diagnose(self):

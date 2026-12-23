@@ -131,6 +131,7 @@ private:
 struct OutputFormat {
     double rate;
     unsigned long period;
+    std::optional<double> inputLatencyMs = std::nullopt;
 };
 struct DeviceChannels {
     int playback, capture;

@@ -359,16 +359,32 @@ class RouteReplacementTests(unittest.TestCase):
         outputs = self.host.outputs
         self.engine.audio_devices[0]["max_input_channels"] = 4
         self.engine.buffer_size = 64
+        self.engine.input_latency_ms = 25.0
         self.engine.tracks[0] = InstrumentTrack("Loop", "", SimpleNamespace(input_channels=0),
                                                 source_type="loop")
         outputs.set_input(0, "USB", (4, 3))
-        path = outputs.loop_capture_path(0)
-        self.assertIsNotNone(path)
+        path, latency = outputs.loop_capture(0)
+        self.assertEqual(latency, 25.0)
         self.assertEqual(outputs.input_status(0, running=True), "ready for loop recording")
         self.assertIn([(path, (4, 3))], [request.kwargs.get("capture_paths")
                                          for request in self.engine.request.call_args_list])
         outputs.set_input(0, None)
-        self.assertIsNone(outputs.loop_capture_path(0))
+        self.assertIsNone(outputs.loop_capture(0))
+
+    def test_loop_capture_reports_its_own_stream_not_the_master(self):
+        outputs = self.host.outputs
+        route = AudioRoute("Stage Box", "ALSA", (1, 2))
+        self.engine.tracks[0] = InstrumentTrack("Loop", "", None, source_type="loop")
+        self.engine.input_latency_ms = 12.0
+        outputs.input_routes[0] = route
+        outputs._capture_paths[0] = "stage-capture"
+        stream = SimpleNamespace(error=None, worker=SimpleNamespace(input_latency_ms=25.0))
+        with patch.dict(outputs._secondary, {(route.hostapi_name, route.name): stream}):
+            self.assertEqual(outputs.loop_capture(0), ("stage-capture", 25.0))
+            stream.worker.input_latency_ms = None
+            self.assertEqual(outputs.loop_capture(0), ("stage-capture", None))
+            stream.error = "device disconnected"
+            self.assertIsNone(outputs.loop_capture(0))
 
     def test_cli_and_picker_keep_live_duplex_endpoint_when_scans_miss_it(self):
         outputs = self.host.outputs

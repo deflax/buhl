@@ -354,6 +354,7 @@ void MultiOutput::startDevice(const std::string& expectedName, const std::string
                                        OutputRole::cueReader, &MultiOutput::callback, this);
         sampleRate = format.rate;
         blockPeriodMs = format.period * 1000.0 / sampleRate;
+        inputLatencyMs = format.inputLatencyMs;
         ratio = masterRate / sampleRate;
         capture.reset();
         callbacks.store(0, std::memory_order_relaxed);
@@ -382,6 +383,7 @@ void MultiOutput::stopUnlocked() {
     channels = {};
     sampleRate = 0;
     blockPeriodMs = 0;
+    inputLatencyMs.reset();
     if (outputSession) {
         const auto error = outputSession->close();
         outputSession.reset();
@@ -395,7 +397,7 @@ CueOutputStats MultiOutput::stats() {
     const auto active = stream ? Pa_IsStreamActive(stream) : 0;
     if (active < 0) checkCuePa(active, "Query secondary output");
     return {active == 1, callbacks.load(std::memory_order_relaxed), sampleRate,
-            channels.playback, channels.capture, blockPeriodMs};
+            channels.playback, channels.capture, blockPeriodMs, active == 1 ? inputLatencyMs : std::nullopt};
 }
 void MultiOutput::read(float* output, unsigned long count, int width, double step) noexcept {
     if (width > 2) std::fill_n(output, count * width, 0.0f);

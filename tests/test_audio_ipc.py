@@ -34,6 +34,7 @@ def _state():
     return dict(epoch=0, tracks=[None] * NUM_TRACKS, master_effects=[], master_gain=1.0,
                 channel_map={}, backend_label="test", audio_output_name=None,
                 audio_output_index=None, output_realtime={}, output_channels=0,
+                input_channels=0, input_latency_ms=None,
                 render_workers=1, audio_devices=[], native_dependencies={})
 
 
@@ -94,16 +95,18 @@ def _device_owner(rate, frames, health, control, inputs, updates, cancelled, out
         control.send(block)
         threading.Event().wait(30)
 
-    def start(device, master, cue):
+    def start(device, master, cue, direct, capture):
         if device == "once" and stats.get("opened"):
             raise RuntimeError("device unavailable")
         stats.update(opened=True, running=True, output_channels=2, device=device)
+        if capture:
+            stats.update(input_channels=max(max(pair) for _, pair in capture), input_latency_ms=25.0)
 
     def stop():
         if stats["running"] and stats["device"] == "lost":
             raise OSError("callback ownership unproven")
         was_running = stats["running"]
-        stats.update(running=False, output_channels=0)
+        stats.update(running=False, output_channels=0, input_channels=0, input_latency_ms=None)
         if was_running and stats["device"] == "abort":
             raise RuntimeError("abort and close succeeded")
 
@@ -608,12 +611,16 @@ class OwnerDispatchTests(unittest.TestCase):
 
     def test_abort_and_close_recover_without_replacing_owner(self):
         engine = self.engine
-        engine.start("abort")
+        engine.request("start_audio", output_device="abort", capture_paths=[("driver-test", (1, 2))])
+        self.assertEqual(engine.input_latency_ms, 25.0)
+        engine.sync_state()
+        self.assertEqual(engine.input_latency_ms, 25.0)
         pid = engine.owner_pid
         with self.assertRaisesRegex(RuntimeError, "abort and close succeeded"):
             engine.stop()
         self.assertFalse(engine.running)
         self.assertEqual(engine.output_channels, 0)
+        self.assertIsNone(engine.input_latency_ms)
         engine.start()
         self.assertTrue(engine.running)
         self.assertEqual(engine.owner_pid, pid)

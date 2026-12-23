@@ -56,6 +56,7 @@ class RemoteAudioEngine:
         self.buffer_size = buffer_size
         self.output_channels = 0
         self.input_channels = 0
+        self.input_latency_ms = None
         self.tracks: list[TrackSnapshot | None] = [None] * NUM_TRACKS
         self.master_effects = []
         self.master_gain = 1.0
@@ -247,7 +248,7 @@ class RemoteAudioEngine:
             self.master_effects = state["master_effects"]
             for name in ("master_gain", "channel_map", "backend_label", "audio_output_name",
                          "audio_output_index", "output_realtime", "output_channels", "input_channels", "render_workers",
-                         "audio_devices", "native_dependencies"):
+                         "input_latency_ms", "audio_devices", "native_dependencies"):
                 setattr(self, name, state[name])
             self._state_condition.notify_all()
         if loaded_deck is not None:

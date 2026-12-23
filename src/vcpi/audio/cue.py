@@ -84,7 +84,8 @@ def _cue_child(path, rate, frames, route, reports, stop, destination, capture=()
                     if not stats['active']:
                         raise RuntimeError(f"{route.name}: device disconnected or stream stopped")
                     if not announced:
-                        reports.send_bytes(b'\0' + str(stats['block_period_ms']).encode('ascii'))
+                        metadata = stats['block_period_ms'], stats['input_latency_ms']
+                        reports.send_bytes(b'\0' + json.dumps(metadata).encode('ascii'))
                         announced = True
                     if stats['callbacks'] != previous:
                         previous = stats['callbacks']
@@ -185,8 +186,9 @@ class _CueProcess:
             # Opening and receiving the first callback are separate deadlines.
             # A negotiated long period is not evidence that the driver hung.
             startup = 'cue output did not start in time'
-            period = self._report(max(_START_TIMEOUT, 2 * frames / rate), startup)
-            self.stall_timeout = max(_STALL_TIMEOUT, 2 * float(period) / 1000)
+            period, self.input_latency_ms = json.loads(
+                self._report(max(_START_TIMEOUT, 2 * frames / rate), startup))
+            self.stall_timeout = max(_STALL_TIMEOUT, 2 * period / 1000)
             self._report(max(_START_TIMEOUT, self.stall_timeout), startup)
         except BaseException:
             self.close()

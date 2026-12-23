@@ -60,6 +60,7 @@ struct EngineStats {
     int outputIndex = -1, outputChannels = 0, inputChannels = 0;
     std::uint64_t underruns = 0, renderErrors = 0, callbackCount = 0, deadlineMisses = 0;
     double lastCallbackMs = 0.0, peakCallbackMs = 0.0, blockPeriodMs = 0.0;
+    std::optional<double> inputLatencyMs;
     float outputPeak = 0.0f;
     std::string backendLabel, outputName;
     RealtimeStats realtime;

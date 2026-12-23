@@ -252,15 +252,18 @@ class OutputRouting:
             return sink.error or "capture open; waiting for playback"
         return "waiting for input"
 
-    def loop_capture_path(self, index: int) -> str | None:
-        """Return the track's active capture ring, not a saved input preference."""
+    def loop_capture(self, index: int) -> tuple[str, float | None] | None:
+        """Return the active capture ring and its stream's reported input latency in ms."""
         with self.transaction:
             track = self.engine.tracks[index]
             if track is None or track.source_type != "loop" or track.worker_failure:
                 return None
-            if self.route_is_active(self.input_routes.get(index), running=self.engine.running):
-                return self._capture_paths[index]
-            return None
+            route = self.input_routes.get(index)
+            if not self.route_is_active(route, running=self.engine.running):
+                return None
+            sink = self._secondary.get(self._endpoint_key(route))
+            latency = self.engine.input_latency_ms if sink is None else sink.worker.input_latency_ms
+            return self._capture_paths[index], latency
 
     def set_input(self, index, endpoint, channels=(1, 2)):
         index = self._track_index(index)

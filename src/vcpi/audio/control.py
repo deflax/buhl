@@ -58,6 +58,7 @@ class AudioEngine:
         self.buffer_size = buffer_size
         self.output_channels = 0
         self.input_channels = 0
+        self.input_latency_ms = None
         self._native = None if track_mode else backend.Engine(sample_rate, buffer_size)
         self.runner = None
         self.tracks = [None] * NUM_TRACKS
@@ -645,7 +646,7 @@ class AudioEngine:
             for name in ("eligible_tracks", "underruns", "render_errors", "callback_count",
                          "last_callback_ms", "peak_callback_ms", "deadline_misses",
                          "block_period_ms", "backend_label", "output_name", "output_index",
-                         "output_channels", "input_channels"):
+                         "output_channels", "input_channels", "input_latency_ms"):
                 if name in stats:
                     setattr(self, name, stats[name])
             self.output_realtime = stats["realtime"]

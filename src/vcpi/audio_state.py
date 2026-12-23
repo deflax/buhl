@@ -284,6 +284,7 @@ def capture_state(owner, generations, epoch, devices, cached_master_effects=None
         "audio_output_index": engine.output_index,
         "output_channels": engine.output_channels,
         "input_channels": engine.input_channels,
+        "input_latency_ms": engine.input_latency_ms,
         "render_workers": engine.render_workers,
         "audio_devices": devices,
         "native_dependencies": {"native": backend.HAS_NATIVE},

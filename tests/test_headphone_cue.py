@@ -46,6 +46,7 @@ class DeviceOutput:
         self.callbacks += 1
         return {'active': not (self.callbacks > 1 and self.name == 'Unplugged K2'),
                 'callbacks': self.callbacks, 'sample_rate': 48000, 'channels': 4,
+                'input_latency_ms': None,
                 'block_period_ms': 8000 if self.name == 'Slow K2' else 10}
 
     def stop(self):

@@ -135,6 +135,8 @@ OutputFormat openDevice(PaStream** stream, int index, DeviceChannels& channels,
     if (role != OutputRole::cueReader && format->period * graphRate > frames * info->sampleRate)
         throw std::invalid_argument("Output period exceeds one graph block");
     format->rate = info->sampleRate;
+    if (in && std::isfinite(info->inputLatency) && info->inputLatency > 0)
+        format->inputLatencyMs = info->inputLatency * 1000.0;
     return *format;
 }
 std::vector<DeviceInfo> devices() {
@@ -1045,6 +1047,7 @@ EngineStats Engine::stats() {
     result.outputIndex = outputIndex;
     result.outputChannels = deviceChannels.playback;
     result.inputChannels = deviceChannels.capture;
+    if (result.running) result.inputLatencyMs = outputFormat.inputLatencyMs;
     result.realtime = realtime.stats(outputRealtimePriority);
     return result;
 }

@@ -216,6 +216,7 @@ py::dict engineDict(const EngineStats& info) {
     result["output_index"] = info.outputIndex < 0 ? py::object(py::none()) : py::object(py::int_(info.outputIndex));
     result["output_channels"] = info.outputChannels;
     result["input_channels"] = info.inputChannels;
+    result["input_latency_ms"] = py::cast(info.inputLatencyMs);
     result["output_peak"] = info.outputPeak;
     result["realtime"] = realtimeDict(info.realtime);
     return result;
@@ -397,6 +398,7 @@ PYBIND11_MODULE(_vcpi_native, module) {
             result["block_period_ms"] = info.blockPeriodMs;
             result["channels"] = info.channels;
             result["input_channels"] = info.inputChannels;
+            result["input_latency_ms"] = py::cast(info.inputLatencyMs);
             return result;
         });
     py::class_<CueOutput, MultiOutput>(module, "CueOutput")
