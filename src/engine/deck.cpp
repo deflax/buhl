@@ -17,7 +17,7 @@ constexpr double minimumSyncSpeed = 0.5, maximumSyncSpeed = 2.0;
 constexpr double maximumPitch = 16.0, nudgeDepth = 0.02;
 constexpr double maximumSpeed = maximumSyncSpeed * (1 + maximumPitch / 100) * (1 + nudgeDepth);
 constexpr double clockSnapThreshold = 0.08; // Beats; routine clock correction stays continuous.
-constexpr double loopSnapThreshold = 0.02; // Beats; ignore small callback phase jitter at a seam.
+constexpr double loopSnapThreshold = 0.02; // Beats; ignore small callback phase jitter in loops.
 constexpr double cueWaveformSeconds = 8;
 
 bool phaseSnapEnabled() noexcept {
@@ -804,7 +804,7 @@ void Deck::setPlaying(bool value) {
     playing.store(value, std::memory_order_release);
 }
 void Deck::queueSnap(double phaseChange) noexcept {
-    if (!phaseSnap || launchPending || loopState.load(std::memory_order_relaxed) != loopOff ||
+    if ((!phaseSnap && !loopSource) || launchPending || loopState.load(std::memory_order_relaxed) != loopOff ||
         !clockReceived.load(std::memory_order_relaxed) ||
         !syncEnabled.load(std::memory_order_relaxed) || !playing.load(std::memory_order_relaxed)) return;
     phaseHold = std::remainder(phaseHold - phaseChange, 1.0);
@@ -1223,6 +1223,12 @@ void Deck::render(float* left, float* right) noexcept {
                 if (pending < 0 && std::abs(phaseError) >= clockSnapThreshold)
                     queueSnap(phaseError);
             }
+            // Recorded takes wrap through the same stream and have a fixed
+            // whole-beat grid. Leave that seam alone; correct material clock
+            // drift separately with a crossfade on a shared beat.
+            if (loopSource && !launchPending && pending < 0 && !snapPending &&
+                std::abs(phaseError) > loopSnapThreshold)
+                queueSnap(phaseError);
             if (snapPending) {
                 if (std::isnan(snapBeat)) snapBeat = std::ceil(globalBeat);
                 if (globalBeat >= snapBeat && fadeRemaining == 0) {
@@ -1234,7 +1240,7 @@ void Deck::render(float* left, float* right) noexcept {
                 }
             }
             // Only a freely playing deck eases out ordinary phase drift.
-            if (launchPending || activeBars > 0) syncSpeed = baseSpeed;
+            if (launchPending || loopSource || activeBars > 0) syncSpeed = baseSpeed;
             else {
                 const auto trackingError = snapPending ? std::remainder(phaseError + phaseHold, 1.0) : phaseError;
                 const auto corrected = baseSpeed * (1 + std::clamp(trackingError * 3.0, -0.16, 0.16));

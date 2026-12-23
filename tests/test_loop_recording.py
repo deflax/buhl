@@ -182,6 +182,51 @@ class LoopRecordingTests(unittest.TestCase):
         self.assertGreater(float(audio.min()), 0.2)
         self.assertLess(float(audio.max()), 0.3)
 
+    def test_synced_take_repeats_at_a_fixed_rate_and_rejoins_a_shifted_clock(self):
+        block, source_bpm, mix_bpm = 128, 125, 150
+        beat_frames = 60 * self.rate // source_bpm
+        bar_frames = 4 * beat_frames
+        path = self.root / "pulsed-loop.wav"
+        samples = np.full((bar_frames, 2), 0.2, dtype=np.float32)
+        samples[120:200] = 0.75
+        self.native.save_loop(str(path), samples, self.rate)
+        entry = {"id": "pulses", "path": str(path), "title": "Pulse take", "loop_bpm": source_bpm}
+        plugin = self.native.Plugin(make_catalog("pulses", [entry], loop_source=True, play=True),
+                                    self.rate, block, "deck")
+        transport = self.native.Transport(str(self.root / "transport"), block, True)
+        runner = self.native.TrackRunner(transport, plugin, self.rate, block)
+        self.addCleanup(runner.shutdown)
+        sampled_at = time.monotonic()
+        start_beat = -0.025
+        plugin.set_deck_clock(mix_bpm, start_beat, sampled_at)
+        expected_speed = mix_bpm / source_bpm
+
+        def render(seconds):
+            chunks = []
+            for i in range(round(seconds * self.rate / block)):
+                chunks.append(runner.render_once()[:, 0])
+                status = plugin.deck_status()
+                self.assertTrue(status["sync_active"])
+                self.assertAlmostEqual(status["playback_speed"], expected_speed, places=7)
+                if i % 4 == 0:
+                    time.sleep(0.0005)
+            return np.concatenate(chunks)
+
+        # Send a small phase step while rendered time is still close to wall
+        # time, so it is below the ordinary deck's hard-snap threshold.
+        render(0.064)
+        refreshed_at = time.monotonic()
+        stepped_beat = start_beat + (refreshed_at - sampled_at) * mix_bpm / 60 + 0.055
+        plugin.set_deck_clock(mix_bpm, stepped_beat, refreshed_at)
+        self.assertGreater(float(render(0.7).min()), 0.1)
+        self.assertLess(abs(plugin.deck_status()["beat_phase_error"]), 0.006)
+
+        audio = render(6.5)
+        pulses = np.flatnonzero(np.diff((audio > 0.65).astype(np.int8), prepend=0) > 0)
+        self.assertEqual(len(pulses), 4)
+        np.testing.assert_allclose(np.diff(pulses), bar_frames / expected_speed, atol=1)
+        self.assertGreater(float(audio.min()), 0.1)
+
     def test_first_take_and_replacement_enter_on_bar_not_quarter_note(self):
         block = 128
         plugin = self.native.Plugin(make_catalog("empty", [], loop_source=True), self.rate, block, "deck")

@@ -204,6 +204,9 @@ Playback starts on the shared downbeat after the take is ready. The previous
 loop keeps playing until then. As with other synced decks, tempo matching
 changes pitch and supports mix/source ratios from 0.5 to 2.0. Outside that
 range the WAV is saved but does not replace the previous take.
+Synced takes hold the matched rate across repeats; phase corrections use a
+short crossfade instead of changing playback speed. This does not straighten
+timing variations already in the source.
 `rec status`, the dashboard, and the
 [recorder in F6 Params](startup.md#loop-recorder) show recording and saving.
 `rec status` also reports the new take's detected source tempo.

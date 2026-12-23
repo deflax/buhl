@@ -309,12 +309,15 @@ shared-clock phase jumps (such as a BeatStep restart) realign on the next beat
 with a 5 ms crossfade. A snap can skip or repeat up to half a source beat, but
 doesn't bend pitch to close the phase gap. If the target crosses a song loop
 boundary or isn't buffered yet, the deck retries on the following beat.
-Set `VCPI_DECK_PHASE_SNAP=0` in the daemon environment before startup to use
-continuous speed correction instead of snaps.
+For freely playing ordinary decks, set `VCPI_DECK_PHASE_SNAP=0` in the daemon
+environment before startup to use continuous speed correction instead.
+Recorded takes and active deck loops hold the tempo-matched rate instead of
+bending pitch to chase phase.
 
-Ordinary drift and synced nudge still use gradual speed correction. The host
-sends material tempo changes on its next timing tick rather than waiting for
-the regular clock refresh. A real tempo change still changes pitch.
+On freely playing ordinary decks, drift and synced nudge use gradual speed
+correction. The host sends material tempo changes on its next timing tick
+rather than waiting for the regular clock refresh. A real tempo change still
+changes pitch.
 Routine clock refreshes keep the deck's sample timing continuous so worker
 wake-up jitter doesn't trigger a new pitch correction on every refresh.
 While a synced deck is paused, its displayed BPM and effective pitch reflect
