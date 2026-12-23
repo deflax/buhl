@@ -94,6 +94,7 @@ py::dict deckDict(const DeckStatus& info) {
     result["grid_octave"] = info.gridOctave;
     result["nudge"] = info.nudge;
     result["phase_offset"] = info.phaseOffset;
+    if (info.barOffset) result["bar_offset"] = *info.barOffset;
     result["loop_bars"] = info.loopBars;
     result["active_loop_bars"] = info.activeLoopBars;
     result["loop_state"] = info.loopState;
@@ -138,6 +139,7 @@ py::dict deckDict(const DeckStatus& info) {
         song["grid_octave"] = state.gridOctave;
         song["sync"] = state.sync;
         song["phase_offset"] = state.phaseOffset;
+        if (info.barOffset) song["bar_offset"] = state.barOffset;
         song["play"] = state.play;
         const auto& loop = state.loop;
         if (loop.state != loopOff || loop.bars != 16) {

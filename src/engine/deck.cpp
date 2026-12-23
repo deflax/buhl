@@ -83,6 +83,10 @@ DeckSongState songState(const juce::var& object) {
         state.gridOctave = static_cast<int>(octave);
     }
     state.phaseOffset = number(object, "phase_offset", 0);
+    const auto bar = number(object, "bar_offset", 0);
+    if (!std::isfinite(bar) || bar != std::trunc(bar) || std::abs(bar) > maximumBarOffset)
+        throw std::invalid_argument("Deck bar_offset must be a whole number from -3 to 3");
+    state.barOffset = static_cast<int>(bar);
     state.sync = number(object, "sync", 1) != 0;
     state.play = number(object, "play", 0) != 0;
     if (object.hasProperty("loop")) {
@@ -107,7 +111,8 @@ DeckSongState Deck::SongMemory::load() const noexcept {
             sync.load(std::memory_order_acquire), play.load(std::memory_order_acquire),
             {loop.load(std::memory_order_acquire), loopBars.load(std::memory_order_acquire),
              activeLoopBars.load(std::memory_order_acquire), loopStart.load(std::memory_order_acquire)},
-            pitchBase.load(std::memory_order_acquire), gridOctave.load(std::memory_order_acquire)};
+            pitchBase.load(std::memory_order_acquire), gridOctave.load(std::memory_order_acquire),
+            barOffset.load(std::memory_order_acquire)};
 }
 void Deck::SongMemory::store(const DeckSongState& state) noexcept {
     position.store(state.position, std::memory_order_release);
@@ -116,6 +121,7 @@ void Deck::SongMemory::store(const DeckSongState& state) noexcept {
     pitchBase.store(state.pitchBase, std::memory_order_release);
     gridOctave.store(state.gridOctave, std::memory_order_release);
     phaseOffset.store(state.phaseOffset, std::memory_order_release);
+    barOffset.store(state.barOffset, std::memory_order_release);
     sync.store(state.sync, std::memory_order_release);
     play.store(state.play, std::memory_order_release);
     loop.store(state.loop.state, std::memory_order_release);
@@ -247,6 +253,11 @@ Deck::Deck(const std::string& catalog, double rate, int frames)
     playbackSpeed.store(manualSpeed);
     phaseOffset.store(initialState.phaseOffset);
     syncEnabled.store(initialState.sync);
+    if (loopSource) {
+        barOffset.store(initialState.barOffset);
+        appliedBarOffset = initialState.barOffset;
+        launchPending = initialState.play && initialState.sync && initialState.barOffset != 0;
+    }
     playing.store(initialState.play);
     streams[0].state.store(active);
     cursor = streams[0].target;
@@ -645,7 +656,8 @@ void Deck::rememberSong(double phase) noexcept {
         cursor / streams[current].rate, cueSeconds.load(std::memory_order_relaxed),
         pitchTarget.load(std::memory_order_relaxed), phase,
         syncEnabled.load(std::memory_order_relaxed), playing.load(std::memory_order_relaxed), savedLoop(),
-        pitchBase.load(std::memory_order_relaxed), gridOctave.load(std::memory_order_relaxed)});
+        pitchBase.load(std::memory_order_relaxed), gridOctave.load(std::memory_order_relaxed),
+        barOffset.load(std::memory_order_relaxed)});
 }
 double Deck::phraseFadeFrames(double sourceRate) const noexcept {
     return std::ceil(fadeFrames * maximumSpeed * sourceRate / outputRate);
@@ -707,6 +719,10 @@ void Deck::commit(int index, double& phase, bool live) noexcept {
         const auto& song = stream.request.song;
         phase = song.phaseOffset;
         phaseOffset.store(phase, std::memory_order_release);
+        if (loopSource) {
+            barOffset.store(song.barOffset, std::memory_order_release);
+            appliedBarOffset = song.barOffset;
+        }
         playing.store(song.play, std::memory_order_release);
         cueSeconds.store(std::min(song.cue, static_cast<double>(stream.length) / stream.rate),
                          std::memory_order_release);
@@ -822,6 +838,32 @@ bool Deck::snap(Stream& stream, double error) noexcept {
     stream.head ^= 1;
     cursor = target;
     fadeRemaining = fadeFrames;
+    return true;
+}
+bool Deck::shiftBar(Stream& stream, int target) noexcept {
+    const auto span = static_cast<double>(stream.length);
+    // Use the nearest equivalent frame in the cyclic source. Offsets a full
+    // take apart need no move or crossfade.
+    const auto shift = std::remainder((appliedBarOffset - target) * 60 * stream.rate / stream.grid.bpm, span);
+    if (std::abs(shift) < 1) {
+        appliedBarOffset = target;
+        return true;
+    }
+    const auto next = cursor + shift;
+    const auto turns = static_cast<std::int64_t>(std::floor(next / span));
+    const auto previousZero = stream.sourceZero;
+    stream.sourceZero += turns * stream.length;
+    const auto position = next - turns * span;
+    const auto fadeInput = mirror + static_cast<std::uint64_t>(0.012 * stream.rate);
+    if (stream.read[stream.head] + fadeInput > stream.written.load(std::memory_order_acquire) ||
+        !stream.primeHead(stream.head ^ 1, position, fadeInput)) {
+        stream.sourceZero = previousZero;
+        return false;
+    }
+    stream.head ^= 1;
+    cursor = position;
+    fadeRemaining = fadeFrames;
+    appliedBarOffset = target;
     return true;
 }
 void Deck::resetLoop(LoopError error) noexcept {
@@ -1064,6 +1106,7 @@ void Deck::render(float* left, float* right) noexcept {
     // block; raw nudge release freezes the retained target without a smoothing tail.
     auto phase = phaseOffset.load(std::memory_order_relaxed);
     std::uint64_t wraps = 0;
+    const auto targetBarOffset = barOffset.load(std::memory_order_relaxed);
     for (int frame = 0; frame < blockFrames; ++frame) {
         if (pending >= 0 && (cancelled(streams[pending].request.id) ||
                              streams[pending].failed.load(std::memory_order_acquire))) retirePending();
@@ -1146,6 +1189,11 @@ void Deck::render(float* left, float* right) noexcept {
         }
         phaseError = 0;
         if (activeSync && runRequested) {
+            if (targetBarOffset != appliedBarOffset && !launchPending && pending < 0 && fadeRemaining == 0 &&
+                loopState.load(std::memory_order_relaxed) == loopOff) {
+                const auto onBeat = std::remainder(globalBeat, 1.0);
+                if (onBeat >= 0 && onBeat <= phaseWindow) shiftBar(stream, targetBarOffset);
+            }
             const auto period = loopPhasePeriod(activeLoopBars.load(std::memory_order_relaxed));
             phaseError = std::remainder(globalBeat + phase - stream.beatAt(cursor), period);
             if (snapPending) {
@@ -1177,16 +1225,20 @@ void Deck::render(float* left, float* right) noexcept {
         const bool hasData = stream.read[stream.head] + stream.sinc[stream.head].inputFrames() <= written;
         if (launchPending && runRequested && hasData &&
             latestRequest.load(std::memory_order_relaxed) == finishedRequest.load(std::memory_order_acquire)) {
+            const bool alignBar = loopSource && loopState.load(std::memory_order_relaxed) == loopOff;
+            const bool waitingForBarClock = alignBar && targetBarOffset != 0 && requestedSync && !clockValid;
             const auto launch = stream.request.mode == phraseJump && cursor == stream.target &&
                                 loopState.load(std::memory_order_relaxed) == loopOff
                 ? std::max(0.0, cursor - phraseFadeFrames(stream.rate)) : cursor;
             const auto launchError = !activeSync ? 0 :
-                loopSource && launch == 0 ? std::remainder(globalBeat + phase, 4.0) :
+                alignBar
+                    ? std::remainder(globalBeat + phase - targetBarOffset - stream.beatAt(launch), 4.0) :
                 launch != cursor ? std::remainder(globalBeat + phase - stream.beatAt(launch), 1.0) : phaseError;
-            if ((!activeSync || (launchError >= 0 && launchError <= phaseWindow)) &&
+            if (!waitingForBarClock && (!activeSync || (launchError >= 0 && launchError <= phaseWindow)) &&
                 (launch == cursor || stream.primeHead(stream.head, launch, mirror))) {
                 cursor = launch;
                 phaseError = launchError;
+                if (activeSync && alignBar) appliedBarOffset = targetBarOffset;
                 launchPending = false;
                 if (clockValid && loopState.load(std::memory_order_relaxed) == loopArmed) {
                     // The loop pass didn't see this downbeat while Play was queued.
@@ -1296,12 +1348,21 @@ double Deck::parameter(const std::string& key) const {
     if (key == "nudge") return nudgeTarget.load(std::memory_order_acquire);
     if (key == "sync") return syncEnabled.load(std::memory_order_acquire) ? 1.0 : 0.0;
     if (key == "phase_offset") return phaseOffset.load(std::memory_order_acquire);
+    if (key == "bar_offset" && loopSource) return barOffset.load(std::memory_order_acquire);
     if (key == "loop") return loopRequested(loopState.load(std::memory_order_acquire)) ? 1.0 : 0.0;
     if (key == "loop_bars") return loopBars.load(std::memory_order_acquire);
     throw std::invalid_argument("Unknown deck parameter: " + key);
 }
 double Deck::setParameter(const std::string& key, double value) {
     if (!std::isfinite(value)) throw std::invalid_argument("Deck parameters must be finite");
+    if (key == "bar_offset" && loopSource) {
+        if (std::abs(value) > maximumBarOffset || value != std::trunc(value))
+            throw std::invalid_argument("Deck bar_offset must be a whole number from -3 to 3");
+        if (tracks.empty() || takeQueued.load(std::memory_order_relaxed))
+            throw std::invalid_argument("Wait for a recorded take before setting bar_offset");
+        barOffset.store(static_cast<int>(value), std::memory_order_release);
+        return value;
+    }
     if (tracks.empty()) {
         if (key == "index" && value != 0)
             throw std::invalid_argument("Empty loop source has no selectable track");
@@ -1483,6 +1544,7 @@ std::optional<bool> Deck::command(const std::string& action, double value, doubl
 }
 DeckStatus Deck::status() const {
     DeckStatus result;
+    if (loopSource) result.barOffset = 0;
     result.sliceCount = availableSlices.load(std::memory_order_acquire);
     result.bankId = bank;
     result.syncFilter = syncFilter;
@@ -1512,6 +1574,7 @@ DeckStatus Deck::status() const {
         result.pitch = song.pitch;
         result.pitchBase = song.pitchBase;
         result.phaseOffset = song.phaseOffset;
+        if (loopSource) result.barOffset = song.barOffset;
         result.gridOctave = song.gridOctave;
         result.sync = song.sync;
         result.play = song.play;
@@ -1546,6 +1609,7 @@ DeckStatus Deck::status() const {
         result.duration = durationSeconds.load(std::memory_order_acquire);
         result.cue = cueSeconds.load(std::memory_order_acquire);
         result.pitch = pitchTarget.load(std::memory_order_acquire);
+        if (loopSource) result.barOffset = barOffset.load(std::memory_order_acquire);
         result.pitchBase = pitchBase.load(std::memory_order_acquire);
         result.gridOctave = gridOctave.load(std::memory_order_acquire);
         result.nudge = nudgeTarget.load(std::memory_order_acquire);
@@ -1621,7 +1685,7 @@ DeckStatus Deck::status() const {
         result.songStates.at(tracks[static_cast<std::size_t>(result.trackSelect - 1)].id) = {
             result.position, result.cue, result.pitch, result.phaseOffset, result.sync, result.play,
             {state, result.loopBars, result.activeLoopBars, result.loopStartSeconds.value_or(0)},
-            result.pitchBase, result.gridOctave};
+            result.pitchBase, result.gridOctave, result.barOffset.value_or(0)};
         std::atomic_thread_fence(std::memory_order_acquire);
         if (sequence == commitSequence.load(std::memory_order_acquire)) break;
     }

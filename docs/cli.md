@@ -210,6 +210,14 @@ range the WAV is saved but does not replace the previous take.
 Every take gets its own file in `loops/`, and you can load those WAVs into
 ordinary decks later. Re-recording keeps the loop track's mixer and effects.
 
+If the kicks line up but the loop's **one** lands on the wrong beat of the
+reference, use `set 2 bar_offset -1` (one beat earlier) or
+`set 2 bar_offset 1` (one beat later). Recorded loop tracks accept whole
+numbers from −3 to +3; `0` restores the original bar alignment. A synced take
+shifts on the next beat without changing speed or altering the WAV. The
+correction applies to the whole take, not a smaller deck loop, and is saved
+with the take in the session. Use `phase_offset` for sub-beat adjustments.
+
 ### Hardware outputs
 
 Run `audio output` for exact selectors and channel ranges.

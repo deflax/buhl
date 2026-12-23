@@ -23,6 +23,7 @@ static_assert(std::atomic<double>::is_always_lock_free && std::atomic<std::uint6
 enum LoopState { loopOff, loopArmed, looping, loopResizing, loopExiting };
 inline constexpr const char* loopStates[] = {"off", "armed", "looping", "resize queued", "exit queued"};
 inline constexpr double unsetCue = -1; // Zero is a valid, explicitly set cue.
+inline constexpr int maximumBarOffset = 3;
 struct DeckLoopState {
     LoopState state = loopOff;
     double bars = 16, activeBars = 0;
@@ -33,7 +34,7 @@ struct DeckSongState {
     bool sync = true, play = false;
     DeckLoopState loop;
     double pitchBase = 1;
-    int gridOctave = 0;
+    int gridOctave = 0, barOffset = 0;
 };
 struct DeckStatus {
     std::string bankId, trackId, trackTitle, requestedTrackId, state, error, syncError;
@@ -49,6 +50,7 @@ struct DeckStatus {
     double position = 0, duration = 0, cue = unsetCue, pitch = 0, nudge = 0, phaseOffset = 0;
     double pitchBase = 1;
     int gridOctave = 0;
+    std::optional<int> barOffset;
     bool sync = true, syncActive = false, syncFilter = true;
     double bpm = 0, beatOffset = 0, beatConfidence = 0, playbackSpeed = 1, beatPhaseError = 0;
     std::optional<std::string> waveform; // Three bytes per bin: RMS level, bass share, treble share.
@@ -81,6 +83,7 @@ public:
     void updateCatalog(const std::string& catalog, Ownership& ownership, const std::vector<Transport*>& transports);
     void reorder(const std::vector<int>& slots);
     int trackCount() const noexcept { return static_cast<int>(tracks.size()); }
+    bool supportsBarOffset() const noexcept { return loopSource; }
     const std::string& bankId() const noexcept { return bank; }
     const std::string& bankPath() const noexcept { return locator; }
 private:
@@ -103,6 +106,7 @@ private:
         std::atomic<double> position{0}, cue{unsetCue}, pitch{0}, phaseOffset{0};
         std::atomic<double> pitchBase{1};
         std::atomic<int> gridOctave{0};
+        std::atomic<int> barOffset{0};
         std::atomic<bool> sync{true}, play{false};
         std::atomic<LoopState> loop{loopOff};
         std::atomic<double> loopBars{16}, activeLoopBars{0};
@@ -211,6 +215,7 @@ private:
     void setPhase(double value) noexcept;
     void queueSnap(double phaseChange) noexcept;
     bool snap(Stream& stream, double error) noexcept;
+    bool shiftBar(Stream&, int target) noexcept;
     static bool loopRequested(LoopState state) noexcept;
     void setLoop(LoopState state, bool enabled);
     void resetLoop(LoopError error = noLoopError) noexcept;
@@ -268,6 +273,7 @@ private:
     std::atomic<double> phaseOffset{0};
     std::atomic<double> pitchBase{1};
     std::atomic<int> gridOctave{0};
+    std::atomic<int> barOffset{0};
     std::atomic<bool> syncEnabled{true}, syncActive{false};
     std::atomic<double> detectedBpm{0}, detectedOffset{0}, detectedConfidence{0};
     std::atomic<double> sourceRate{0};
@@ -298,6 +304,7 @@ private:
     double clockAnchorBeat = 0, clockAnchorTime = 0, nextClockTime = 0, syncSpeed = 1;
     bool clockUpdated = false;
     bool launchPending = false; // Explicit Play is armed until the source and clock phases match.
+    int appliedBarOffset = 0;
     bool snapPending = false;
     double phaseHold = 0, snapBeat = 0;
     double loopEnd = 0, loopDownbeat = 0;

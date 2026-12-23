@@ -70,6 +70,8 @@ def _snapshot_cached(host: VcpiCore, sequences, bpm: float, native_states) -> di
                 "phase_offset": status.get("phase_offset", 0),
                 "play": status.get("play", False),
             }
+            if track.source_type == "loop" and "bar_offset" in status:
+                active_state["bar_offset"] = status["bar_offset"]
             if status["cue"] == 0 and status.get("cue_set"):
                 active_state["cue_set"] = True
             current.update(active_state)

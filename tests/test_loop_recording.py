@@ -144,12 +144,16 @@ class LoopRecordingTests(unittest.TestCase):
         self.assertAlmostEqual(second.gain, 0.36)
         self.assertAlmostEqual(second.eq_mid, 2)
 
+        cli.onecmd("set 2 bar_offset -1")
+        self.assertEqual(host._loaded_track(1).plugin.values["bar_offset"], -1)
+
         host.save_session()
         host.restore_session(start_audio=False)
         empty, restored = host._loaded_track(0), host._loaded_track(1)
         self.assertEqual(restored.source_type, "loop")
         self.assertTrue(restored.deck["play"])
         self.assertEqual(restored.deck["tracks"][0]["path"], str(second_file))
+        self.assertEqual(restored.plugin.values["bar_offset"], -1)
         self.assertEqual((empty.source_type, empty.deck["state"]), ("loop", "empty"))
 
     def test_empty_deck_promotes_in_place_and_wraps_the_whole_take(self):
@@ -209,3 +213,54 @@ class LoopRecordingTests(unittest.TestCase):
         for _ in range(20):
             audio = runner.render_once()
         self.assertLess(float(audio.max()), -0.2)
+
+    def test_bar_offset_moves_whole_beats_at_a_live_boundary_in_both_directions(self):
+        block, beat_frames = 128, 1280
+        bpm = self.rate * 60 / beat_frames
+        path = self.root / "beats.wav"
+        levels = np.repeat(np.array([0.1, 0.2, 0.3, 0.4], dtype=np.float32), beat_frames)
+        self.native.save_loop(str(path), np.repeat(levels[:, None], 2, axis=1), self.rate)
+        entry = {"id": "beats", "path": str(path), "title": "Beat markers", "loop_bpm": bpm}
+        plugin = self.native.Plugin(
+            make_catalog("beats", [entry], loop_source=True, play=True, sync=True), self.rate, block, "deck")
+        transport = self.native.Transport(str(self.root / "transport"), block, True)
+        runner = self.native.TrackRunner(transport, plugin, self.rate, block)
+        self.addCleanup(runner.shutdown)
+        plugin.set_deck_clock(bpm, 0, time.monotonic())
+
+        def render(blocks):
+            audio = [runner.render_once() for _ in range(blocks)]
+            self.assertGreater(float(np.min(np.concatenate(audio)[40:])), 0.05)
+            return float(audio[-1].mean())
+
+        # Two blocks either side of each boundary; allow the short blend, not a tempo ramp.
+        self.assertAlmostEqual(render(5), 0.1, delta=0.005)
+        plugin.set_parameter("bar_offset", -1)
+        self.assertAlmostEqual(render(3), 0.1, delta=0.005)
+        self.assertAlmostEqual(render(4), 0.3, delta=0.005)
+        plugin.set_parameter("bar_offset", 1)
+        self.assertAlmostEqual(render(10), 0.2, delta=0.005)
+        plugin.set_parameter("bar_offset", -1)
+        self.assertAlmostEqual(render(10), 0.1, delta=0.005)  # Shift forward through the take's wrap.
+        plugin.set_parameter("bar_offset", 0)
+        self.assertAlmostEqual(render(10), 0.1, delta=0.005)
+        self.assertAlmostEqual(plugin.deck_status()["playback_speed"], 1, delta=0.005)
+        for invalid in (-4, 4, 1.5):
+            with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, "bar_offset"):
+                plugin.set_parameter("bar_offset", invalid)
+
+        # A saved three-beat delay launches beat one on beat four, not on
+        # the very next quarter note after the clock becomes available.
+        restored = self.native.Plugin(
+            make_catalog("beats", [entry], loop_source=True, play=True, sync=True, bar_offset=3),
+            self.rate, block, "deck")
+        restored_transport = self.native.Transport(str(self.root / "restored-transport"), block, True)
+        restored_runner = self.native.TrackRunner(restored_transport, restored, self.rate, block)
+        self.addCleanup(restored_runner.shutdown)
+        np.testing.assert_array_equal(restored_runner.render_once(), 0)
+        restored.set_deck_clock(bpm, 1.25, time.monotonic())
+        for _ in range(16):
+            np.testing.assert_array_equal(restored_runner.render_once(), 0)
+        for _ in range(4):
+            audio = restored_runner.render_once()
+        self.assertAlmostEqual(float(audio.mean()), 0.1, delta=0.005)

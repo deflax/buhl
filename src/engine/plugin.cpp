@@ -314,9 +314,12 @@ PluginMetadata Plugin::metadata() {
 std::vector<ParameterSnapshot> Plugin::parameters() {
     if (deck) {
         std::lock_guard<std::mutex> lock(deckMutex);
-        return {deckParameter("index"), deckParameter("seek"), deckParameter("nudge"),
-                deckParameter("play"), deckParameter("pitch"), deckParameter("sync"),
-                deckParameter("phase_offset"), deckParameter("loop"), deckParameter("loop_bars")};
+        std::vector<ParameterSnapshot> result{
+            deckParameter("index"), deckParameter("seek"), deckParameter("nudge"),
+            deckParameter("play"), deckParameter("pitch"), deckParameter("sync"),
+            deckParameter("phase_offset"), deckParameter("loop"), deckParameter("loop_bars")};
+        if (deck->supportsBarOffset()) result.push_back(deckParameter("bar_offset"));
+        return result;
     }
     ControlOwnership lock(ownership);
     std::vector<ParameterSnapshot> result;
@@ -594,6 +597,12 @@ ParameterSnapshot Plugin::deckParameter(const std::string& key) const {
     } else if (key == "phase_offset") {
         result.low = -0.5;
         result.high = 0.5;
+        result.units = "beats";
+    } else if (key == "bar_offset") {
+        result.kind = "int";
+        result.low = -maximumBarOffset;
+        result.high = maximumBarOffset;
+        result.discrete = true;
         result.units = "beats";
     } else if (key == "loop_bars") {
         result.low = 1.0 / 32;

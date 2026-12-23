@@ -414,6 +414,12 @@ bool Deck::prepareAudio(Stream& stream, double target, bool loopReturn) {
     // Keep a half-beat on either side, including the priming window and fades.
     stream.retain = phaseSnap && stream.grid.bpm > 0 ? static_cast<std::uint64_t>(
         std::ceil(30 * stream.rate / stream.grid.bpm + 0.012 * stream.rate)) + history : 0;
+    if (loopSource && stream.grid.bpm > 0) {
+        const auto shift = std::min(static_cast<double>(stream.length) / 2,
+                                    2 * maximumBarOffset * 60 * stream.rate / stream.grid.bpm);
+        stream.retain = std::max(stream.retain,
+            static_cast<std::uint64_t>(std::ceil(shift + 0.012 * stream.rate)) + history);
+    }
     if (stream.request.mode == phraseJump)
         stream.retain = std::max(stream.retain, static_cast<std::uint64_t>(phraseFadeFrames(stream.rate)) + history);
     const auto extraAhead = loopReturn && stream.grid.bpm > 0
@@ -427,10 +433,13 @@ bool Deck::prepareAudio(Stream& stream, double target, bool loopReturn) {
                              + 2 * decodeFrames)
         stream.capacity *= 2;
     for (auto& channel : stream.ring) channel.resize(stream.capacity + mirror);
-    const auto start = std::max<juce::int64>(0, targetFrame - static_cast<juce::int64>(stream.retain));
+    const auto earliest = targetFrame - static_cast<juce::int64>(stream.retain);
+    const auto start = loopSource ? earliest : std::max<juce::int64>(0, earliest);
     stream.nextSource = (stream.retain == 0 ? targetFrame : start) - history / 2;
     stream.sourceZero = -stream.nextSource;
     const auto prime = static_cast<std::uint64_t>(targetFrame - stream.nextSource - history / 2);
+    if (loopSource && stream.nextSource < 0)
+        stream.nextSource = (stream.nextSource % stream.length + stream.length) % stream.length;
     const auto ahead = static_cast<std::uint64_t>(std::clamp(stream.rate * 0.25, 8192.0,
                                                              static_cast<double>(capacity / 2)));
     const auto goal = prime + extraAhead + std::max(ahead, window);

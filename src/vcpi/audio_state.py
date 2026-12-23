@@ -200,7 +200,7 @@ def _apply_deck_parameters(plugin, status):
     metadata = status.get("parameters")
     if metadata is not None and plugin.parameters != metadata:
         plugin.parameters = metadata
-    for name in ("index", "seek", "nudge", "play", "pitch", "sync", "phase_offset", "loop", "loop_bars"):
+    for name in ("index", "seek", "nudge", "play", "pitch", "sync", "phase_offset", "loop", "loop_bars", "bar_offset"):
         if name == "seek" and "position" in status:
             value = status["position"]
         elif name == "loop" and "loop_state" in status:

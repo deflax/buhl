@@ -98,7 +98,7 @@ def current_song_label(deck: dict, fallback: str = "") -> str:
 
 
 def _song_state(*, cue, pitch, sync, phase_offset, position=None, play=False, cue_set=False,
-                grid_octave=0, pitch_base=1):
+                grid_octave=0, pitch_base=1, bar_offset=0):
     cue, pitch = float(cue), float(pitch)
     if not math.isfinite(cue) or cue < 0:
         raise ValueError("deck cue must be finite and nonnegative")
@@ -114,6 +114,8 @@ def _song_state(*, cue, pitch, sync, phase_offset, position=None, play=False, cu
     position = cue if position is None else float(position)
     if not math.isfinite(position) or position < 0:
         raise ValueError("deck position must be finite and nonnegative")
+    if type(bar_offset) is not int or not -3 <= bar_offset <= 3:
+        raise ValueError("deck bar_offset must be a whole number from -3 to 3")
     if type(sync) is not bool or type(play) is not bool:
         raise ValueError("deck sync and play must be booleans")
     if type(cue_set) is not bool:
@@ -121,6 +123,8 @@ def _song_state(*, cue, pitch, sync, phase_offset, position=None, play=False, cu
     state = {"position": position, "cue": cue, "pitch": pitch, "sync": sync,
              "phase_offset": phase_offset, "play": play, "grid_octave": grid_octave,
              "pitch_base": pitch_base}
+    if bar_offset:
+        state["bar_offset"] = bar_offset
     if cue_set and cue == 0:
         state["cue_set"] = True
     return state
@@ -135,7 +139,7 @@ def validate_loop_bpm(bpm):
 def make_catalog(identity, tracks, *, bank_path=None, track_id=None,
                  cue=0, cue_set=False, pitch=0, sync=True, phase_offset=0,
                  position=None, play=False, song_states=None, sync_filter=True,
-                 grid_octave=0, pitch_base=1,
+                 grid_octave=0, pitch_base=1, bar_offset=0,
                  loop_bars=16, loop_state="off", active_loop_bars=0, loop_start=None,
                  analyze_on_load=True, loop_source=False):
     """Encode a bounded playlist, song state, and load policy."""
@@ -173,12 +177,12 @@ def make_catalog(identity, tracks, *, bank_path=None, track_id=None,
         initial = next(i for i, entry in enumerate(entries, 1) if entry["id"] == track_id)
     initial_state = _song_state(cue=cue, cue_set=cue_set, pitch=pitch, sync=sync,
                                 phase_offset=phase_offset, position=position, play=play,
-                                grid_octave=grid_octave, pitch_base=pitch_base)
+                                grid_octave=grid_octave, pitch_base=pitch_base, bar_offset=bar_offset)
     states = {}
     if song_states is not None:
         if not isinstance(song_states, dict):
             raise ValueError("deck song_states must be an object")
-        optional_fields = {"loop", "cue_set", "grid_octave", "pitch_base"}
+        optional_fields = {"loop", "cue_set", "grid_octave", "pitch_base", "bar_offset"}
         required_fields = initial_state.keys() - optional_fields
         for song_id, state in song_states.items():
             if song_id not in seen:

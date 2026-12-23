@@ -243,6 +243,7 @@ class VcpiCore:
                         pitch=deck["pitch"], sync=deck["sync"],
                         grid_octave=deck.get("grid_octave", 0), pitch_base=deck.get("pitch_base", 1),
                         phase_offset=deck["phase_offset"], position=deck["position"],
+                        bar_offset=deck.get("bar_offset", 0),
                         play=deck["play"], song_states=deck["song_states"])
         catalog = make_catalog(deck["bank_id"], deck["tracks"],
                                bank_path=deck.get("bank_path"),
