@@ -23,6 +23,8 @@ without speeding up or slowing down to catch the beat. An on-beat cue starts on
 the shared beat (adjusted by any saved phase offset); an off-beat cue or resume
 point waits for its matching phase without moving the playhead. Pause cancels
 a queued launch. With sync off or unavailable, Play does not wait for a beat.
+The same matched-rate launch applies when a saved or selected song is already
+set to play.
 Tempo matching still changes pitch when the song and shared BPM differ.
 
 Each deck owns an ordered playlist saved inside the session; no separate JSON
@@ -218,9 +220,10 @@ keeps its loop and playhead. Seeking outside an active loop returns to its
 start; disarm first to seek elsewhere.
 
 Normal wraps happen at the loop end without waiting for the shared clock.
-Loops shorter than one beat sync to their own subdivision and return to
-whole-beat alignment when disarmed. If the continuation isn't buffered at the
-seam, the deck can repeat the loop rather than bend pitch.
+An active synced loop runs at the matched rate instead of bending pitch to
+chase phase. Material phase drift is corrected at the seam with a short
+crossfade. Loops shorter than one beat align to their own subdivision and
+return to whole-beat alignment when disarmed.
 
 A live cue jump with sync active keeps playing until the cue is buffered and
 the shared clock reaches its matching beat phase. Paused or unsynced cue jumps
@@ -543,11 +546,11 @@ again. Set `XDG_CACHE_HOME` before daemon startup to choose a different cache ro
 relative values are ignored.
 
 Set the target with `clock 128`; enable Link normally to follow its shared
-timeline instead. Local tempo changes preserve beat continuity. Sync matches
-tempo and gradually corrects beat phase, rather than jumping the source cursor;
-allow a few seconds to settle after starting, seeking or changing tempo.
-Supported target/source tempo ratios are 0.5–2.0, with up to ±8% temporary phase
-correction. Unsupported ratios report an error and leave playback manual.
+timeline instead. Local tempo changes preserve beat continuity. Outside an
+active loop, sync gradually corrects ordinary beat drift. Playback starts at
+the matched tempo; synced loop wraps correct phase without a pitch ramp.
+Unsupported target/source ratios outside 0.5–2.0 report an error and leave
+playback manual.
 Sync aligns beats, not bars or musical phrases.
 
 Sync uses vinyl-style speed/pitch changes, **not key lock or time stretching**.

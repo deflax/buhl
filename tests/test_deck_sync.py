@@ -566,16 +566,22 @@ class NativeDeckSyncTests(unittest.TestCase):
                 deck = self.deck([song], bpm_hint=120, play=True, sync=True, phase_offset=0.125,
                                  position=15.5, loop_state="looping", loop_start=13.6,
                                  loop_bars=1, active_loop_bars=1)
-                plugin, _ = deck
-                self.clock([deck], plugin.deck_status()["bpm"], beat=2)
+                plugin, runner = deck
+                status = plugin.deck_status()
+                beat = (status["position"] - status["beat_offset"]) * status["bpm"] / 60 - status["phase_offset"]
+                self.clock([deck], status["bpm"], beat=beat)
                 plugin.set_parameter("loop_bars", bars)
-                self.render([deck], 0.7)
+                self.render([deck], 0.55)
                 waiting = plugin.deck_status()
                 self.assertEqual(waiting["loop_state"], "resize queued")
                 self.assertGreaterEqual(waiting["position"], waiting["duration"])
 
-                self.render([deck], 0.35)
-                status = plugin.deck_status()
+                for _ in range(round(0.35 * self.rate / self.frames)):
+                    runner.render_once()
+                    status = plugin.deck_status()
+                    if status["loop_state"] == "looping":
+                        break
+                    time.sleep(0.0005)
                 self.assertEqual((status["loop_state"], status["active_loop_bars"]), ("looping", bars))
                 self.assertEqual((status["armed_loop_wraps"], status["song_wraps"]), (1, 0))
                 self.assertAlmostEqual(status["beat_phase_error"], 0, delta=0.003)
@@ -755,6 +761,36 @@ class NativeDeckSyncTests(unittest.TestCase):
                 self.assertTrue(status["sync_active"])
                 self.assertAlmostEqual(status["playback_speed"], 1, delta=0.02)
 
+    def test_fractional_loop_corrects_phase_at_a_seam_without_chasing_speed(self):
+        self.frames = 64
+        path = self.percussion("loop-phase-step", seconds=24)
+        for bars in (1/32, 1/16, 1/8, 1/4):
+            with self.subTest(bars=bars):
+                deck = self.deck([path], loop_bars=bars)
+                plugin, runner = deck
+                source = plugin.deck_status()
+                tempo = 135
+                speed = tempo / source["bpm"]
+                plugin.deck_command("seek", source["beat_offset"] + 3.8 * 60 / source["bpm"])
+                self.settle_request(deck)
+                self.clock([deck], tempo, 3.7)
+                plugin.set_parameter("play", True)
+                plugin.set_parameter("loop", True)
+                self.render([deck], 0.2)
+                self.assertEqual(plugin.deck_status()["loop_state"], "looping")
+                duration = bars * 240 / tempo
+                for phase in (0.008, 0.048):
+                    wraps = plugin.deck_status()["armed_loop_wraps"]
+                    plugin.set_parameter("phase_offset", phase)
+                    for block in range(round(2.5 * duration * self.rate / self.frames)):
+                        runner.render_once()
+                        status = plugin.deck_status()
+                        self.assertAlmostEqual(status["playback_speed"], speed, delta=0.0001)
+                        if block % 4 == 0:
+                            time.sleep(0.0005)
+                    self.assertGreater(plugin.deck_status()["armed_loop_wraps"], wraps)
+                    self.assertLess(abs(plugin.deck_status()["beat_phase_error"]), 0.003)
+
     def test_shortest_loop_wraps_repeatedly_within_one_output_block(self):
         self.frames = 2048
         start = 1.25
@@ -914,7 +950,8 @@ class NativeDeckSyncTests(unittest.TestCase):
         self.assertGreater(abs(values["after_peak_clock_step_error"]), 0.1)
         self.assertGreater(abs(values["after_peak_phase_error"]), 0.1)
         self.assertGreater(values["after_peak_phase_ms"], 0)
-        self.assertLess(values["after_min_speed"], values["speed_after"] - 0.02)
+        self.assertAlmostEqual(values["after_min_speed"], values["speed_after"], places=7)
+        self.assertAlmostEqual(values["after_max_speed"], values["speed_after"], places=7)
 
     def test_restored_armed_loop_waits_for_shared_clock(self):
         deck = self.deck([self.percussion("restored-armed")], bpm_hint=120, sync=False,
@@ -1497,6 +1534,40 @@ class NativeDeckSyncTests(unittest.TestCase):
                 self.assertAlmostEqual(status["playback_speed"], speed, delta=0.002)
                 self.assertLess(abs(status["beat_phase_error"]), 0.001)
 
+    def test_autoplay_from_saved_position_and_selected_song_enters_at_matched_speed(self):
+        path = self.percussion("autoplay-launch", bpm=100, seconds=24)
+        position = 1.25
+        deck = self.deck([path, path], play=True, position=position,
+                         song_states={"1": {"position": position, "play": True}})
+        plugin, runner = deck
+        status = plugin.deck_status()
+        source_beat = (position - status["beat_offset"]) * status["bpm"] / 60
+        tempo = 125
+        speed = tempo / status["bpm"]
+        self.clock([deck], tempo, beat=source_beat - 0.5)
+        np.testing.assert_array_equal(self.render([deck], 0.1)[0], 0)
+        self.assertEqual(plugin.deck_status()["position"], position)
+
+        def verify_entry():
+            for block in range(round(0.6 * self.rate / self.frames)):
+                runner.render_once()
+                status = plugin.deck_status()
+                if status["position"] > position:
+                    self.assertLessEqual(status["position"] - position, speed * self.frames / self.rate + 1e-5)
+                    self.assertAlmostEqual(status["playback_speed"], speed, delta=0.002)
+                    return
+                if block % 4 == 0:
+                    time.sleep(0.0005)
+            self.fail(f"Deck did not launch: {plugin.deck_status()}")
+
+        verify_entry()
+        self.render([deck], 0.15)
+        plugin.set_parameter("index", 2)
+        selected = self.settle_request(deck)
+        self.assertEqual(selected["track_id"], "1")
+        self.assertEqual(selected["position"], position)
+        verify_entry()
+
     def test_two_different_tempos_converge_in_audio_and_follow_tempo_change(self):
         decks = [self.deck([self.percussion("slow", 90, 0.281)]),
                  self.deck([self.percussion("fast", 150, 0.071)])]
@@ -1847,10 +1918,10 @@ class NativeDeckSyncTests(unittest.TestCase):
         self.assertEqual(synced["pitch"], -3)
         self.assertEqual(synced["phase_offset"], remembered["phase_offset"])
         self.assertEqual(synced["nudge"], 0)
-        self.assertGreater(synced["position"], remembered["position"])
         self.assertEqual(synced["song_states"]["1"]["phase_offset"], -0.2)
         self.assertFalse(synced["song_states"]["1"]["sync"])
-        self.render([deck], 6)
+        self.render([deck], 0.6)
+        self.assertGreater(plugin.deck_status()["position"], remembered["position"])
         self.assertLess(abs(plugin.deck_status()["beat_phase_error"]), 0.015)
 
     def test_playing_jog_uses_current_clock_even_between_render_blocks(self):

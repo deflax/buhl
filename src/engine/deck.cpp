@@ -17,6 +17,7 @@ constexpr double minimumSyncSpeed = 0.5, maximumSyncSpeed = 2.0;
 constexpr double maximumPitch = 16.0, nudgeDepth = 0.02;
 constexpr double maximumSpeed = maximumSyncSpeed * (1 + maximumPitch / 100) * (1 + nudgeDepth);
 constexpr double clockSnapThreshold = 0.08; // Beats; routine clock correction stays continuous.
+constexpr double loopSnapThreshold = 0.02; // Beats; ignore small callback phase jitter at a seam.
 constexpr double cueWaveformSeconds = 8;
 
 bool phaseSnapEnabled() noexcept {
@@ -253,10 +254,10 @@ Deck::Deck(const std::string& catalog, double rate, int frames)
     playbackSpeed.store(manualSpeed);
     phaseOffset.store(initialState.phaseOffset);
     syncEnabled.store(initialState.sync);
+    launchPending = initialState.play && initialState.sync;
     if (loopSource) {
         barOffset.store(initialState.barOffset);
         appliedBarOffset = initialState.barOffset;
-        launchPending = initialState.play && initialState.sync && initialState.barOffset != 0;
     }
     playing.store(initialState.play);
     streams[0].state.store(active);
@@ -715,7 +716,7 @@ void Deck::commit(int index, double& phase, bool live) noexcept {
     snapPending = false;
     phaseHold = 0;
     if (stream.request.mode == selection) {
-        launchPending = false;
+        launchPending = stream.request.song.play && stream.request.song.sync;
         const auto& song = stream.request.song;
         phase = song.phaseOffset;
         phaseOffset.store(phase, std::memory_order_release);
@@ -895,6 +896,7 @@ void Deck::restoreLoop(const DeckLoopState& loop) noexcept {
             (loop.state != loopResizing || anchor + loop.bars * 240.0 * stream.rate / stream.grid.bpm <= stream.length)) {
             loopStart.store(anchor, std::memory_order_release);
             activeLoopBars.store(loop.activeBars, std::memory_order_relaxed);
+            loopPhaseAtSeam = phaseOffset.load(std::memory_order_relaxed);
             loopState.store(loop.state, std::memory_order_release);
             return;
         }
@@ -1004,6 +1006,7 @@ Deck::LoopStep Deck::processLoop(double beat, double phase, double tempo, double
         } else {
             loopError.store(noLoopError, std::memory_order_relaxed);
             positionSeconds.store(cursor / stream.rate, std::memory_order_relaxed);
+            loopPhaseAtSeam = phase;
             loopStart.store(cursor, std::memory_order_release);
             activeLoopBars.store(bars, std::memory_order_relaxed);
             loopState.store(looping, std::memory_order_release);
@@ -1049,7 +1052,19 @@ Deck::LoopStep Deck::processLoop(double beat, double phase, double tempo, double
         target += offset * 60 * stream.rate / stream.grid.bpm;
     }
     if (target >= (downbeat ? loopEndFor(bars) : loopEnd)) target = anchor;
+    if (!downbeat && synced) {
+        // A loop's rate belongs to the tempo ratio. Fix material phase drift
+        // at the seam, preserving the normal fractional overshoot otherwise.
+        const auto error = std::remainder(beat + phase - stream.beatAt(target), oldPeriod);
+        if (phase != loopPhaseAtSeam || std::abs(error) > loopSnapThreshold) {
+            const auto length = loopEnd - anchor;
+            auto offset = std::fmod(target - anchor + error * 60 * stream.rate / stream.grid.bpm, length);
+            if (offset < 0) offset += length;
+            target = anchor + offset;
+        }
+    }
     const auto step = wrapLoop(target, speed, sourceBefore);
+    if (step == loopWrapped) loopPhaseAtSeam = phase;
     if (step == loopWaiting) ++loopWaitFrames;
     if (downbeat && step == loopWrapped) {
         positionSeconds.store(cursor / streams[current].rate, std::memory_order_relaxed);
@@ -1080,6 +1095,7 @@ void Deck::render(float* left, float* right) noexcept {
     }
     const double blockSeconds = blockFrames / outputRate;
     const bool clockValid = clockReceived.load(std::memory_order_relaxed);
+    const bool startingClock = clockValid && nextClockTime == 0;
     if (clockValid) {
         const auto now = monotonicSeconds();
         const auto drift = now - nextClockTime;
@@ -1152,8 +1168,11 @@ void Deck::render(float* left, float* right) noexcept {
                 (!phraseFade || transition == next.target || next.primeHead(next.head, transition, mirror))) {
                 if (phraseFade) next.target = transition;
                 commit(pending, phase, !newTake);
-                if (newTake && clockValid && validSyncSpeed(tempo / next.grid.bpm))
+                if (newTake && clockValid && validSyncSpeed(tempo / next.grid.bpm)) {
+                    // This replacement already matched the downbeat above.
+                    launchPending = false;
                     syncSpeed = tempo / next.grid.bpm;
+                }
             }
         }
         double sourceBefore = 0;
@@ -1194,8 +1213,16 @@ void Deck::render(float* left, float* right) noexcept {
                 const auto onBeat = std::remainder(globalBeat, 1.0);
                 if (onBeat >= 0 && onBeat <= phaseWindow) shiftBar(stream, targetBarOffset);
             }
-            const auto period = loopPhasePeriod(activeLoopBars.load(std::memory_order_relaxed));
+            const auto activeBars = activeLoopBars.load(std::memory_order_relaxed);
+            const auto period = loopPhasePeriod(activeBars);
             phaseError = std::remainder(globalBeat + phase - stream.beatAt(cursor), period);
+            if (startingClock && frame == 0 && !launchPending) {
+                syncSpeed = baseSpeed;
+                // Audio may have started before the first clock packet. Join
+                // the grid with a crossfade rather than a pitch catch-up.
+                if (pending < 0 && std::abs(phaseError) >= clockSnapThreshold)
+                    queueSnap(phaseError);
+            }
             if (snapPending) {
                 if (std::isnan(snapBeat)) snapBeat = std::ceil(globalBeat);
                 if (globalBeat >= snapBeat && fadeRemaining == 0) {
@@ -1206,11 +1233,10 @@ void Deck::render(float* left, float* right) noexcept {
                     } else ++snapBeat;
                 }
             }
-            // Close large gaps faster without seeking; taper back to the clock
-            // tempo as the deck approaches lock.
-            const auto trackingError = snapPending ? std::remainder(phaseError + phaseHold, 1.0) : phaseError;
-            if (launchPending) syncSpeed = baseSpeed;
+            // Only a freely playing deck eases out ordinary phase drift.
+            if (launchPending || activeBars > 0) syncSpeed = baseSpeed;
             else {
+                const auto trackingError = snapPending ? std::remainder(phaseError + phaseHold, 1.0) : phaseError;
                 const auto corrected = baseSpeed * (1 + std::clamp(trackingError * 3.0, -0.16, 0.16));
                 syncSpeed += (corrected - syncSpeed) * pitchStep;
             }
@@ -1234,7 +1260,11 @@ void Deck::render(float* left, float* right) noexcept {
                 alignBar
                     ? std::remainder(globalBeat + phase - targetBarOffset - stream.beatAt(launch), 4.0) :
                 launch != cursor ? std::remainder(globalBeat + phase - stream.beatAt(launch), 1.0) : phaseError;
-            if (!waitingForBarClock && (!activeSync || (launchError >= 0 && launchError <= phaseWindow)) &&
+            // The first clock packet can arrive just after its sampled phase.
+            // Don't wait a full beat for sub-millisecond render latency.
+            const auto launchWindow = startingClock && frame == 0
+                ? std::max(phaseWindow, std::min(blockSeconds, 0.002) * tempo / 60) : phaseWindow;
+            if (!waitingForBarClock && (!activeSync || (launchError >= 0 && launchError <= launchWindow)) &&
                 (launch == cursor || stream.primeHead(stream.head, launch, mirror))) {
                 cursor = launch;
                 phaseError = launchError;

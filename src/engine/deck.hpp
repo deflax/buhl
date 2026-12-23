@@ -308,6 +308,7 @@ private:
     bool snapPending = false;
     double phaseHold = 0, snapBeat = 0;
     double loopEnd = 0, loopDownbeat = 0;
+    double loopPhaseAtSeam = 0;
     double lastClockBeat = std::numeric_limits<double>::quiet_NaN();
     std::uint64_t loopWaitFrames = 0;
     LoopTrace wrapTrace{};
