@@ -24,7 +24,7 @@ class LoopAnalysisTests(unittest.TestCase):
         self.assertEqual(len(take), beats * period)
         np.testing.assert_array_equal(take[:90], samples[start:start + 90])
 
-    def test_supported_beats_are_evened_before_the_take_is_saved(self):
+    def test_timing_variation_is_preserved_in_the_saved_audio(self):
         rate, beats, period = 8000, 16, 3840
         start = 880
         end = start + beats * period
@@ -35,13 +35,11 @@ class LoopAnalysisTests(unittest.TestCase):
             at = start + beat * period + late
             samples[at:at + 90] = (0.8, -0.6)
             samples[at + 1550:at + 1600] = (0.25, -0.1875)
+        original = samples[start:].copy()
         take, bpm = prepare_loop(samples, end + 100, rate)
 
-        strong = take[:, 0] > 0.6
-        attacks = np.flatnonzero(strong & ~np.r_[False, strong[:-1]])
-        grid = np.rint(np.arange(beats) * (len(take) / beats))
-        np.testing.assert_allclose(attacks, grid, atol=2)
-        np.testing.assert_allclose(take[:, 1], -0.75 * take[:, 0], atol=2e-7)
+        seam = round(rate * 0.005)
+        np.testing.assert_array_equal(take[:-seam], original[:len(take) - seam])
         self.assertAlmostEqual(bpm, 125, delta=0.25)
         self.assertLess(float(np.max(take[-40:, 0])), 0.01)
 

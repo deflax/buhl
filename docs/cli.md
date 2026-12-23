@@ -195,19 +195,17 @@ Rec again near the end of the phrase. Neither press waits for the mix clock.
 Changing focus does not change the take's target.
 
 The recorder finds a repeating source beat (60–200 BPM), starts at a detected
-rhythmic entrance, and trims to whole 4/4 bars near the stop press. Before
-saving, it aligns supported beats to an even grid and crossfades the wrap.
-This corrects modest timing drift, not arbitrary tempo changes. If it can't
-find a usable grid, the previous take stays loaded. Use a steady source with
-clear attacks; it does not need to match the mix tempo.
+rhythmic entrance, and trims to whole 4/4 bars near the stop press. A short
+crossfade smooths the wrap; the rest of the take keeps its original timing.
+If it can't find a usable grid, the previous take stays loaded. Use a steady
+source with clear attacks; it does not need to match the mix tempo.
 
 Playback starts on the shared downbeat after the take is ready. The previous
 loop keeps playing until then. As with other synced decks, tempo matching
 changes pitch and supports mix/source ratios from 0.5 to 2.0. Outside that
 range the WAV is saved but does not replace the previous take.
 Synced takes hold the matched rate across repeats; phase corrections use a
-short crossfade instead of changing playback speed. New recordings are aligned
-before saving; existing WAVs are not changed.
+short crossfade instead of changing playback speed.
 `rec status`, the dashboard, and the
 [recorder in F6 Params](startup.md#loop-recorder) show recording and saving.
 `rec status` also reports the new take's detected source tempo.
