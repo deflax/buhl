@@ -8,6 +8,7 @@ Use these guides for startup options, interactive commands, and development.
 - [Interactive CLI](cli.md): conventions, help, completion, track focus, mixer, visualization, status, and shutdown.
 - [Plugins and patches](plugins.md): VST3 discovery, Cardinal and plugdata setup, and plugin commands.
 - [Decks](decks.md): playback, playlists, beat analysis, sync, and MIDI bindings.
+- [BPM and phase detection](beat-detection.md): combined flowchart from source analysis and shared clock to playback.
 - [Audio](audio.md): device commands, diagnostics, benchmarking, and realtime scheduling.
 - [MIDI and timing](midi-and-timing.md): port routing, controllers, sequencing, Ableton Link, and transport.
 - [Sessions](sessions.md): save/load commands, persisted state, and restoration.
