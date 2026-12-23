@@ -196,6 +196,10 @@ record immediately. Start the external source at the part you want, then press
 Rec again near the end of the phrase. Neither press waits for the mix clock.
 Changing focus does not change the take's target.
 
+Creating a loop track scans `loops/` for playable takes recorded on that track
+number and loads the newest one paused. Use `show <track> playlist` to see the
+takes and `set <track> index <slot>` to select one.
+
 The recorder finds a repeating source beat (60–200 BPM), starts at a detected
 rhythmic entrance, and cuts to the nearest complete 4/4 bar boundary in the
 captured audio, including its short tail. If the nearest boundary is beyond
@@ -204,13 +208,13 @@ detected grid, it uses those two beats. A short crossfade smooths the wrap
 without changing the rest of the audio.
 
 The stop position never overrides the detected tempo. If there is no usable
-beat-aligned cut, buhl saves the unquantized WAV without replacing the playing
-loop.
+beat-aligned cut, buhl saves the unquantized WAV without adding it to the loop
+playlist or replacing the playing loop.
 
 Playback starts on the shared downbeat after the take is ready. The previous
 loop keeps playing until then. As with other synced decks, tempo matching
 changes pitch and supports mix/source ratios from 0.5 to 2.0. Outside that
-range the WAV is saved but does not replace the previous take.
+range the take is added to the playlist but does not start automatically.
 Synced takes hold the matched rate across repeats; phase corrections use a
 short crossfade instead of changing playback speed.
 `rec status`, the dashboard, and the
@@ -220,8 +224,10 @@ It also shows the capture stream's driver-reported input latency, if
 available, in milliseconds and beats at the mix tempo when the take finishes.
 This estimate is refreshed when the input stream reopens. It is not a
 loopback measurement and does not change `phase_offset` or the audio.
-Every take gets its own file in `loops/`, and you can load those WAVs into
-ordinary decks later. Re-recording keeps the loop track's mixer and effects.
+Every take gets its own WAV in `loops/`, and you can load those files into
+ordinary decks later. Each playable take refreshes the track’s playlist
+without clearing its mixer or effects. Older recordings without a saved
+grid are not discovered automatically.
 
 When the repeating beats agree on a small timing correction, buhl sets the
 take's initial `phase_offset` once so its beat lands on the shared clock.

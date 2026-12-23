@@ -470,7 +470,7 @@ bool Deck::prepareLoop() {
         int expected = loopReady;
         stream.state.compare_exchange_strong(expected, retired, std::memory_order_acq_rel);
     }
-    if (start < 0 || !slot) return false;
+    if (track == 0 || start < 0 || !slot) return false;
     slot->state.store(preparing, std::memory_order_relaxed);
     slot->request = {id, track, 0, seek};
     slot->target = start;

@@ -218,12 +218,15 @@ class VcpiCore:
                                 preserve_mixer=previous_deck is not None)
         return self._loaded_track(track_index)
 
-    def load_loop(self, track_index: int, name: str | None = None) -> TrackSnapshot:
-        """Create a deck-backed loop track that waits silently for its first take."""
-        from uuid import uuid4
-        from vcpi.deck_bank import make_catalog
+    def load_loop(self, track_index: int, name: str | None = None, *, scan: bool = True) -> TrackSnapshot:
+        """Create a paused loop track, discovering saved takes unless restoring an empty track."""
+        if scan:
+            catalog = self.loop_recorder.catalog_for_track(track_index)
+        else:
+            from uuid import uuid4
+            from vcpi.deck_bank import make_catalog
 
-        catalog = make_catalog(uuid4().hex, [], loop_source=True)
+            catalog = make_catalog(uuid4().hex, [], loop_source=True)
         self._replace_track("load_deck", track_index, catalog=catalog, source_type="loop",
                             name=name if name is not None else f"Loop {track_index + 1}")
         return self._loaded_track(track_index)

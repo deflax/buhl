@@ -114,7 +114,7 @@ def _restore_tracks(host: VcpiCore, tracks, errors: list[str]):
         try:
             match track_kind:
                 case "loop" if track_data["deck"]["tracks"] == []:
-                    track = host.load_loop(idx, track_data.get("name"))
+                    track = host.load_loop(idx, track_data.get("name"), scan=False)
                 case "deck" | "loop":
                     deck = track_data.get("deck")
                     if not isinstance(deck, dict):

@@ -4,8 +4,10 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 import logging
+import math
 import os
 from pathlib import Path
+import re
 from queue import Empty, SimpleQueue
 from threading import Event
 from time import monotonic
@@ -15,7 +17,7 @@ from uuid import uuid4
 import numpy as np
 
 from vcpi.audio.backend import require_native
-from vcpi.deck_bank import audio_entry, make_catalog
+from vcpi.deck_bank import make_catalog
 from vcpi.loop_analysis import prepare_loop
 from vcpi.resources import repo_root
 
@@ -26,6 +28,10 @@ logger = logging.getLogger(__name__)
 _STALL_SECONDS = 2
 _LOOKBACK_SECONDS = 0.06
 _TAIL_SECONDS = 0.15
+_TAKE_STEM = re.compile(
+    r"\d{8}-\d{6}(?:\.\d{6})?-track-(?P<track>[1-9]\d*)-(?P<id>[0-9a-f]{32})"
+    r"(?:-bpm-(?P<bpm>[\d.eE+-]+)-phase-(?P<phase>[\d.eE+-]+))?"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +64,47 @@ class LoopRecorder:
         # Pin focus at the button press; leave route checks and disk I/O to the daemon.
         index, _ = self._host.track_focus.snapshot()
         self._midi.put(index)
+
+    def catalog_for_track(self, index: int, *, deck: dict | None = None,
+                          launch: Path | None = None) -> str:
+        """Find playable takes for this track, retaining grids already known to the deck."""
+        existing = {entry["path"]: entry for entry in deck["tracks"]} if deck else {}
+        identity = deck["bank_id"] if deck and launch is None else uuid4().hex
+        try:
+            files = sorted(self.directory.iterdir(), reverse=True)
+        except FileNotFoundError:
+            files = []
+        entries, states = [], {}
+        selected = None
+        number = str(index + 1)
+        for path in files:
+            if path.suffix != ".wav":
+                continue
+            match = _TAKE_STEM.fullmatch(path.stem)
+            if match is None or match["track"] != number or not path.is_file():
+                continue
+            resolved = str(path.resolve())
+            entry = existing.get(resolved)
+            phase = 0.0
+            if match["bpm"] is not None:
+                try:
+                    bpm, phase = float(match["bpm"]), float(match["phase"])
+                except ValueError:
+                    continue
+                if not math.isfinite(bpm) or bpm <= 0 or not -0.5 <= phase <= 0.5:
+                    continue
+                if entry is None:
+                    entry = {"id": match["id"], "path": resolved, "title": path.stem, "loop_bpm": bpm}
+            if entry is None:
+                continue  # Raw and older WAVs without a known recording grid.
+            entries.append(entry)
+            is_new = path == launch
+            states[entry["id"]] = dict(position=0, cue=0, pitch=0, sync=True, phase_offset=phase, play=is_new)
+            if is_new:
+                selected = entry["id"]
+        if launch is not None and selected is None:
+            raise ValueError("the new take is not in the loop directory")
+        return make_catalog(identity, entries, loop_source=True, track_id=selected, song_states=states)
 
     @property
     def progress(self) -> RecordingProgress | None:
@@ -137,8 +184,11 @@ class LoopRecorder:
         take, recorded_bpm, phase = prepare_loop(samples[:position], stop, rate)
         directory.mkdir(parents=True, exist_ok=True)
 
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        path = directory / f"{stamp}-track-{target.index + 1}-{uuid4().hex}.wav"
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S.%f")
+        stem = f"{stamp}-track-{target.index + 1}-{uuid4().hex}"
+        if recorded_bpm is not None:
+            stem += f"-bpm-{recorded_bpm!r}-phase-{phase!r}"
+        path = directory / f"{stem}.wav"
         temporary = path.with_suffix(".part")
         try:
             native.save_loop(str(temporary), take, rate)
@@ -154,14 +204,14 @@ class LoopRecorder:
         track = self._host.engine.tracks[target.index]
         if track is None or track.generation != target.generation or track.source_type != "loop":
             return f"Saved {path.name} (track changed; not loaded)."
-        if not 0.5 <= self._host.timeline.bpm / bpm <= 2:
-            return f"Saved {path.name} ({bpm:.1f} BPM source), but the mix tempo is outside deck sync range."
+        in_range = 0.5 <= self._host.timeline.bpm / bpm <= 2
         try:
-            entry = {**audio_entry(path), "loop_bpm": bpm}
-            catalog = make_catalog(path.stem, [entry], loop_source=True, play=True, sync=True, phase_offset=phase)
+            catalog = self.catalog_for_track(target.index, deck=track.deck, launch=path if in_range else None)
             self._host._replace_track("update_deck_catalog", target.index, catalog=catalog)
-        except (RuntimeError, ValueError) as error:
-            return f"Saved {path.name}, but playback could not start: {error}"
+        except (OSError, RuntimeError, ValueError) as error:
+            return f"Saved {path.name}, but the playlist could not be refreshed: {error}"
+        if not in_range:
+            return f"Saved {path.name} ({bpm:.1f} BPM source) to the playlist; the mix tempo is outside deck sync range."
         count, unit = (beats // 4, "bar") if beats % 4 == 0 else (beats, "beat")
         length = f"{count} {unit}{'s' if count != 1 else ''}"
         correction = f", phase {phase:+.3f} beats" if phase else ""

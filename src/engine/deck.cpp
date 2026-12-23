@@ -309,7 +309,7 @@ void Deck::updateCatalog(const std::string& catalog, Ownership& ownership, const
     const bool sameBank = !tracks.empty() && replacement.bank == bank;
     std::unordered_map<std::string_view, std::size_t> oldEntries;
     oldEntries.reserve(tracks.size());
-    if (sameBank)
+    if (sameBank || loopSource)
         for (std::size_t i = 0; i < tracks.size(); ++i) oldEntries.emplace(tracks[i].id, i);
     std::vector<int> remap(tracks.size(), 0);
     for (std::size_t i = 0; i < replacement.tracks.size(); ++i) {
@@ -349,7 +349,7 @@ void Deck::updateCatalog(const std::string& catalog, Ownership& ownership, const
         for (int i = 0; i < static_cast<int>(streams.size()); ++i)
             if (i != current && i != seekTail) streams[i].state.store(retired, std::memory_order_release);
         oldTrack = appliedTrack.load(std::memory_order_relaxed);
-        newTrack = sameBank ? remap[static_cast<std::size_t>(oldTrack - 1)] : 0;
+        newTrack = sameBank && oldTrack != 0 ? remap[static_cast<std::size_t>(oldTrack - 1)] : 0;
         refreshActive = newTrack != 0 &&
             (tracks[static_cast<std::size_t>(oldTrack - 1)].bpmHint !=
                  replacement.tracks[static_cast<std::size_t>(newTrack - 1)].bpmHint ||
@@ -377,7 +377,7 @@ void Deck::updateCatalog(const std::string& catalog, Ownership& ownership, const
     try {
         if (prepared >= 0) {
             if (newTrack == 0)
-                newTrack = sameBank
+                newTrack = sameBank && oldTrack != 0
                     ? std::min(publicSlot(oldTrack), static_cast<int>(replacement.tracks.size()))
                     : replacement.initialTrack;
             streams[prepared].state.store(preparing, std::memory_order_release);
@@ -413,7 +413,9 @@ void Deck::updateCatalog(const std::string& catalog, Ownership& ownership, const
             }
             // Capture using the OLD catalog index before swapping vectors.
             // Nothing above mutates remembered state if preparation fails.
-            if (prepared >= 0 && sameBank) rememberSong(phaseOffset.load(std::memory_order_relaxed));
+            const auto outgoing = oldTrack == 0 ? 0 : remap[static_cast<std::size_t>(oldTrack - 1)];
+            if (prepared >= 0 && (sameBank || outgoing != 0) && streams[current].request.track != 0)
+                rememberSong(phaseOffset.load(std::memory_order_relaxed));
             for (std::size_t i = 0; i < tracks.size(); ++i)
                 if (remap[i] != 0)
                     replacement.tracks[static_cast<std::size_t>(remap[i] - 1)].memory.swap(tracks[i].memory);
@@ -436,6 +438,10 @@ void Deck::updateCatalog(const std::string& catalog, Ownership& ownership, const
                     // Keep the outgoing take audible until render reaches the
                     // first downbeat after the new take is ready.
                     next.state.store(held, std::memory_order_release);
+                    // Catalog slots may have shifted, or the outgoing WAV may
+                    // have been removed. Keep feeding its open reader either way.
+                    streams[current].request.track = outgoing;
+                    appliedTrack.store(outgoing != 0 ? outgoing : newTrack, std::memory_order_release);
                     pending = prepared;
                     queuedTakeDuration = static_cast<double>(next.length) / next.rate;
                     takeQueued.store(true, std::memory_order_release);
@@ -1168,6 +1174,7 @@ void Deck::render(float* left, float* right) noexcept {
             if (phaseReady && (gain <= 0 || newTake || (playingSeek && fadeRemaining == 0)) &&
                 (!phraseFade || transition == next.target || next.primeHead(next.head, transition, mirror))) {
                 if (phraseFade) next.target = transition;
+                if (newTake && streams[current].request.track != 0) rememberSong(phase);
                 commit(pending, phase, !newTake);
                 if (newTake && clockValid && validSyncSpeed(tempo / next.grid.bpm)) {
                     // This replacement already matched the downbeat above.
@@ -1621,8 +1628,13 @@ DeckStatus Deck::status() const {
         result.activeLoopBars = song.loop.activeBars;
         if (song.loop.activeBars > 0) result.loopStartSeconds = song.loop.start;
         result.sliceCount = 0;
-        result.songStates.emplace(entry.id, song);
-        result.songBpms.emplace(entry.id, entry.loopBpm);
+        result.songStates.reserve(tracks.size());
+        result.songBpms.reserve(tracks.size());
+        for (const auto& take : tracks) {
+            const auto state = &take == &entry ? song : take.memory->load();
+            result.songStates.emplace(take.id, state);
+            result.songBpms.emplace(take.id, std::ldexp(take.loopBpm, state.gridOctave));
+        }
         return result;
     }
     result.songStates.reserve(tracks.size());

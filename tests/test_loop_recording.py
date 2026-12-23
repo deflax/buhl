@@ -4,6 +4,7 @@ import io
 from pathlib import Path
 import tempfile
 import time
+from types import SimpleNamespace
 from typing import Any
 import unittest
 from unittest.mock import patch
@@ -133,6 +134,9 @@ class LoopRecordingTests(unittest.TestCase):
             capture_until(second_start + 2 * bar + 1600)
             second = finish_until(lambda track: track.deck["tracks"][0]["path"] != str(first_file))
             second_file = Path(second.deck["tracks"][0]["path"])
+            self.assertEqual([entry["path"] for entry in second.deck["tracks"]],
+                             [str(second_file), str(first_file)])
+            self.assertEqual(second.deck["track_id"], second.deck["tracks"][0]["id"])
             cli.onecmd("rec status")
             self.assertIn(second_file.name, output.getvalue())
             self.assertIn("2 bars at", output.getvalue())
@@ -145,7 +149,8 @@ class LoopRecordingTests(unittest.TestCase):
             capture_until(second_start + 2 * bar + 5200)
             finish_until(lambda _: host.loop_recorder.progress is None)
             self.assertIn("unquantized", host.loop_recorder.status)
-            self.assertEqual(host._loaded_track(1).deck["tracks"][0]["path"], str(second_file))
+            self.assertEqual([entry["path"] for entry in host._loaded_track(1).deck["tracks"]],
+                             [str(second_file), str(first_file)])
             self.assertIn("Driver-reported input latency unavailable", host.loop_recorder.status)
 
         raw_file, = set(host.loop_recorder.directory.iterdir()) - {first_file, second_file}
@@ -174,6 +179,45 @@ class LoopRecordingTests(unittest.TestCase):
         self.assertEqual(restored.plugin.values["bar_offset"], -1)
         self.assertEqual(restored.plugin.values["phase_offset"], second.deck["phase_offset"])
         self.assertEqual((empty.source_type, empty.deck["state"]), ("loop", "empty"))
+
+        # A fresh source discovers both usable WAVs without using session state.
+        # Neither the raw recording nor copies attributed to other tracks belong.
+        other_track = host.loop_recorder.directory / second_file.name.replace("-track-2-", "-track-12-")
+        other_track.write_bytes(second_file.read_bytes())
+        second_file.with_suffix(".part").write_bytes(second_file.read_bytes())
+        raw_for_track = raw_file.name.replace("-track-1-", "-track-2-")
+        (host.loop_recorder.directory / raw_for_track).write_bytes(raw_file.read_bytes())
+        cli.onecmd('track 2 loop --name "Reopened loop"')
+        reopened = host._loaded_track(1)
+        self.assertEqual([entry["path"] for entry in reopened.deck["tracks"]],
+                         [str(second_file), str(first_file)])
+        self.assertFalse(reopened.deck["play"])
+        self.assertAlmostEqual(reopened.deck["phase_offset"], second.deck["phase_offset"])
+        cli.onecmd("set 2 index 2")
+        requested = finish_until(lambda track: track.deck["requested_track_id"] == track.deck["tracks"][1]["id"])
+        self.assertAlmostEqual(requested.deck["song_bpms"][requested.deck["requested_track_id"]], 125)
+        # Without an output renderer, the request is visible but cannot commit.
+        cli.onecmd("track 2 loop")
+        selected = host._loaded_track(1)
+
+        # A usable recording at an incompatible mix tempo still refreshes the
+        # list without loading over the selected take.
+        use_later = host.loop_recorder.directory / ("20990101-000000-track-2-" + "f" * 32 + "-bpm-125-phase-0.wav")
+        use_later.write_bytes(first_file.read_bytes())
+        host.timeline.bpm = 300
+        target = SimpleNamespace(index=1, generation=selected.generation)
+        status = host.loop_recorder._publish(target, use_later, 125, 4, 0)
+        updated = host._loaded_track(1)
+        self.assertIn("outside deck sync range", status)
+        self.assertEqual(updated.deck["track_id"], selected.deck["track_id"])
+        self.assertFalse(updated.deck["play"])
+        self.assertEqual([entry["path"] for entry in updated.deck["tracks"]],
+                         [str(use_later), str(second_file), str(first_file)])
+
+        second_file.unlink()
+        cli.onecmd("track 2 loop")
+        self.assertEqual([entry["path"] for entry in host._loaded_track(1).deck["tracks"]],
+                         [str(use_later), str(first_file)])
 
     def test_empty_deck_promotes_in_place_and_wraps_the_whole_take(self):
         block = 256
@@ -253,13 +297,14 @@ class LoopRecordingTests(unittest.TestCase):
         runner = self.native.TrackRunner(transport, plugin, self.rate, block)
         self.addCleanup(runner.shutdown)
         beat_frames = round(60 * self.rate / self.bpm)
+        entries = []
 
         def publish(name, value, phase=0):
             path = self.root / f"{name}.wav"
             self.native.save_loop(str(path), np.full((4 * beat_frames, 2), value, np.float32), self.rate)
-            entry = {"id": name, "path": str(path), "title": name, "loop_bpm": self.bpm}
+            entries.insert(0, {"id": name, "path": str(path), "title": name, "loop_bpm": self.bpm})
             plugin.update_deck_catalog(make_catalog(
-                name, [entry], loop_source=True, play=True, sync=True, phase_offset=phase))
+                name, entries, loop_source=True, play=True, sync=True, phase_offset=phase))
 
         plugin.set_deck_clock(320, 1.25, time.monotonic())
         publish("first", 0.25)
@@ -273,12 +318,15 @@ class LoopRecordingTests(unittest.TestCase):
         publish("next", -0.25, phase=0.25)
         queued = plugin.deck_status()
         self.assertEqual((queued["track_id"], queued["position"], queued["state"]), ("next", 0, "loading"))
+        self.assertEqual(queued["song_bpms"], {"first": self.bpm, "next": self.bpm})
+        self.assertGreater(queued["song_states"]["first"]["position"], 0)
         for _ in range(19):  # The old take should still be audible past beat 5.
             self.assertGreater(float(runner.render_once().min()), 0.2)
         # The incoming phase starts its audio before beat 8, not at beat 8.
         for _ in range(12):
             audio = runner.render_once()
         self.assertLess(float(audio.max()), -0.2)
+        self.assertEqual(plugin.deck_status()["track_id"], "next")
 
     def test_bar_offset_moves_whole_beats_at_a_live_boundary_in_both_directions(self):
         block, beat_frames = 128, 1280

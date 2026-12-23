@@ -59,8 +59,8 @@ HELP_TOPICS = {
                         "True arms a fresh loop for the next shared downbeat. False cancels arming or queues an exit at the current loop end. Re-arming before that end plays straight through until the new loop starts. Changing loop_bars during an active loop keeps its start. The deck command toggles the loop request. See show <track> for the actual loop state."),
     "track loop": ("Create a track for recorded loops", "track <1-16> loop [--name <label>]",
                    "Assign a hardware input with set <track> .in and focus the track before recording.",
-                   "Starts silent. Master Rec captures free of the shared clock, fits the source beat, saves a seam-smoothed WAV, then starts synced loop playback. "
-                   "Loop tracks use the deck controls and retain mixer settings and effects between takes."),
+                   "Loads saved takes for this track number, paused. Master Rec captures free of the shared clock, fits the source beat, refreshes the playlist, and starts the new take when it can sync. "
+                   "Loop tracks use deck controls and retain mixer settings and effects between takes."),
     "rec": ("Capture and prepare a loop take", "rec\nrec status",
             "Focus a loop track with an active input. Run rec to record immediately, then again near the end of the source phrase, even if focus has moved. Use status to check the current or most recent take.",
             "The recorder detects the source tempo, cuts to the nearest available bar (or a shorter beat loop), and crossfades the seam. Takes without a usable beat are saved unquantized. Synced playback follows the shared clock. "
