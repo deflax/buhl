@@ -43,16 +43,42 @@ class LoopAnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(bpm, 125, delta=0.25)
         self.assertLess(float(np.max(take[-40:, 0])), 0.01)
 
-    def test_an_incomplete_take_is_not_stretched_to_fake_a_final_beat(self):
+    def test_incomplete_first_bar_uses_a_half_bar_without_retiming(self):
         rate, period = 8000, 3840
         pcm = np.zeros((4 * period - 300, 2), dtype=np.float32)
         for beat in range(4):
             pcm[beat * period:beat * period + 75] = (0.9, -0.9)
-        with self.assertRaisesRegex(ValueError, "ends before the fitted bar boundary"):
-            _ = prepare_loop(pcm, len(pcm), rate)
+        take, bpm = prepare_loop(pcm, len(pcm), rate)
+        self.assertAlmostEqual(bpm, 125)
+        self.assertEqual(len(take), 2 * period)
+        np.testing.assert_array_equal(take[:-40], pcm[:2 * period - 40])
 
-    def test_isolated_loud_attack_is_not_a_beat_grid(self):
+    def test_midbar_stop_cannot_select_a_weaker_pulse_that_fits_whole_bars(self):
+        rate, kick_period, accent_period = 8000, 3000, 3750
+        # 35 kicks at 160 BPM make 8¾ bars. The weaker accents at 128 BPM
+        # make seven complete bars in exactly the same interval.
+        stop = 35 * kick_period
+        pcm = np.zeros((stop + 1200, 2), dtype=np.float32)
+        for at in range(0, stop, accent_period):
+            pcm[at:at + 90] = (0.32, -0.24)
+        for at in range(0, stop, kick_period):
+            pcm[at:at + 90] = (0.85, -0.65)
+
+        for press in (stop, 32 * kick_period):
+            with self.subTest(stop=press):
+                take, bpm = prepare_loop(pcm, press, rate)
+                self.assertAlmostEqual(bpm, 160, delta=0.03)
+                self.assertAlmostEqual(len(take), 32 * kick_period, delta=rate // 500)
+
+    def test_isolated_attack_is_saved_intact_without_inventing_a_tempo(self):
         pcm = np.zeros((24000, 2), dtype=np.float32)
         pcm[1337:1441] = (0.9, -0.9)
-        with self.assertRaisesRegex(ValueError, "No steady source beat"):
-            prepare_loop(pcm, len(pcm) - 1200, 8000)
+        original = pcm.copy()
+        take, bpm = prepare_loop(pcm, len(pcm) - 1200, 8000)
+        self.assertIsNone(bpm)
+        np.testing.assert_array_equal(take, original)
+
+    def test_silence_does_not_replace_a_take_with_an_empty_wave(self):
+        pcm = np.zeros((12000, 2), dtype=np.float32)
+        with self.assertRaisesRegex(ValueError, "No audio was captured"):
+            _ = prepare_loop(pcm, len(pcm) - 1200, 8000)

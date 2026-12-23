@@ -195,10 +195,15 @@ Rec again near the end of the phrase. Neither press waits for the mix clock.
 Changing focus does not change the take's target.
 
 The recorder finds a repeating source beat (60–200 BPM), starts at a detected
-rhythmic entrance, and trims to whole 4/4 bars near the stop press. A short
-crossfade smooths the wrap; the rest of the take keeps its original timing.
-If it can't find a usable grid, the previous take stays loaded. Use a steady
-source with clear attacks; it does not need to match the mix tempo.
+rhythmic entrance, and cuts to the nearest complete 4/4 bar boundary in the
+captured audio, including its short tail. If the nearest boundary is beyond
+the capture, it uses the previous bar. If only a half-bar is available on the
+detected grid, it uses those two beats. A short crossfade smooths the wrap
+without changing the rest of the audio.
+
+The stop position never overrides the detected tempo. If there is no usable
+beat-aligned cut, buhl saves the unquantized WAV without replacing the playing
+loop.
 
 Playback starts on the shared downbeat after the take is ready. The previous
 loop keeps playing until then. As with other synced decks, tempo matching
@@ -208,7 +213,7 @@ Synced takes hold the matched rate across repeats; phase corrections use a
 short crossfade instead of changing playback speed.
 `rec status`, the dashboard, and the
 [recorder in F6 Params](startup.md#loop-recorder) show recording and saving.
-`rec status` also reports the new take's detected source tempo.
+`rec status` also reports the new take's playback length and detected source tempo.
 Every take gets its own file in `loops/`, and you can load those WAVs into
 ordinary decks later. Re-recording keeps the loop track's mixer and effects.
 

@@ -49,7 +49,7 @@ class LoopRecorder:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vcpi-loop")
         self._stop = Event()
         self._midi: SimpleQueue[int] = SimpleQueue()
-        self._take: tuple[_Capture, Future[tuple[Path, float] | None]] | None = None
+        self._take: tuple[_Capture, Future[tuple[Path, float | None, int] | None]] | None = None
         self._progress: RecordingProgress | None = None
         self._status = "Idle."
 
@@ -143,9 +143,12 @@ class LoopRecorder:
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
-        return path, recorded_bpm
+        beats = round(len(take) * recorded_bpm / (60 * rate)) if recorded_bpm is not None else 0
+        return path, recorded_bpm, beats
 
-    def _publish(self, target: _Capture, path: Path, bpm: float):
+    def _publish(self, target: _Capture, path: Path, bpm: float | None, beats: int):
+        if bpm is None:
+            return f"Saved {path.name} unquantized (no reliable beat-aligned cut); playback unchanged."
         track = self._host.engine.tracks[target.index]
         if track is None or track.generation != target.generation or track.source_type != "loop":
             return f"Saved {path.name} (track changed; not loaded)."
@@ -157,7 +160,9 @@ class LoopRecorder:
             self._host._replace_track("update_deck_catalog", target.index, catalog=catalog)
         except (RuntimeError, ValueError) as error:
             return f"Saved {path.name}, but playback could not start: {error}"
-        return f"Track {target.index + 1} loaded {path.name} ({bpm:.1f} BPM source)."
+        count, unit = (beats // 4, "bar") if beats % 4 == 0 else (beats, "beat")
+        length = f"{count} {unit}{'s' if count != 1 else ''}"
+        return f"Track {target.index + 1} loaded {path.name} ({length} at {bpm:.1f} BPM source)."
 
     def poll(self):
         if self._take is not None and self._take[1].done():

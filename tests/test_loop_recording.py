@@ -64,6 +64,8 @@ class LoopRecordingTests(unittest.TestCase):
             for beat in range(beats):
                 attack = first + beat * period
                 pcm[attack:attack + 80] = (0.65, -0.5) if beat % 4 == 0 else (0.26, -0.3)
+        pad_start = second_start + 2 * bar + 2200
+        pcm[pad_start:] = (0.18, -0.10)
 
         def finish_until(predicate):
             deadline = time.monotonic() + 3
@@ -126,16 +128,21 @@ class LoopRecordingTests(unittest.TestCase):
             second_file = Path(second.deck["tracks"][0]["path"])
             cli.onecmd("rec status")
             self.assertIn(second_file.name, output.getvalue())
+            self.assertIn("2 bars at 125.0 BPM source", output.getvalue())
 
             cli.onecmd("rec")
             capture_until(second_start + 2 * bar + 3800)
-            cli.onecmd("rec")  # Silence must not replace the good take with a false grid.
+            cli.onecmd("rec")  # A beatless pad must not replace the good synced take.
             capture_until(second_start + 2 * bar + 5200)
             finish_until(lambda _: host.loop_recorder.progress is None)
-            self.assertIn("No steady source beat found", host.loop_recorder.status)
+            self.assertIn("unquantized", host.loop_recorder.status)
             self.assertEqual(host._loaded_track(1).deck["tracks"][0]["path"], str(second_file))
 
-        self.assertEqual(set(host.loop_recorder.directory.iterdir()), {first_file, second_file})
+        raw_file, = set(host.loop_recorder.directory.iterdir()) - {first_file, second_file}
+        self.assertIn(raw_file.name, host.loop_recorder.status)
+        wav = raw_file.read_bytes()
+        raw = np.frombuffer(wav, "<f4", offset=wav.index(b"data", 36) + 8).reshape(-1, 2)
+        np.testing.assert_array_equal(raw[-block:], pcm[pad_start:pad_start + block, ::-1])
         self.assertEqual(host._loaded_track(0).deck["state"], "empty")
         self.assertAlmostEqual(second.deck["duration"], 2 * bar / self.rate)
         self.assertAlmostEqual(second.deck["bpm"], 125)

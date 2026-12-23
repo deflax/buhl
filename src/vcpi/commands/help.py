@@ -63,7 +63,7 @@ HELP_TOPICS = {
                    "Loop tracks use the deck controls and retain mixer settings and effects between takes."),
     "rec": ("Capture and prepare a loop take", "rec\nrec status",
             "Focus a loop track with an active input. Run rec to record immediately, then again near the end of the source phrase, even if focus has moved. Use status to check the current or most recent take.",
-            "The recorder detects the source tempo, trims to whole 4/4 bars, and crossfades the seam. Playback follows the shared clock. "
+            "The recorder detects the source tempo, cuts to the nearest available bar (or a shorter beat loop), and crossfades the seam. Takes without a usable beat are saved unquantized. Synced playback follows the shared clock. "
             "Each take is saved separately in loops/. The BeatStep Pro master Rec button does the same when set to MMC."),
     "track vcv": ("Load a VCV patch", "track <1-16> vcv <patch[.vcv]> [--name <label>]",
                   "patch: patch name/path under the patches directory; quote spaces.\n--name: optional display label, otherwise the patch name.",
