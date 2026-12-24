@@ -55,9 +55,9 @@ color, and the function keys switch directly from any panel:
 | Green — Mixing & parameters | **F5** Mixer, **F6** Track Parameters |
 | Purple — Less-used panels | **F9** Clock & Transport, **F10** Sequencer, **F11** Signal Check, **F12** Sessions |
 
-Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, primary actions,
-and focused list selections. Parameter sliders are yellow, enabled switches
-and live meters are green, and selected parameter choices are purple.
+Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, and focused list
+selections. Sliders, enabled switches, and live meters are green. Action
+buttons and selected parameter choices are purple; warnings stay yellow.
 
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
 and any unfinished command stay below it.

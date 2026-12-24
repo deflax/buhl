@@ -62,7 +62,6 @@ _VCPI_THEME = Theme(
         "block-hover-background": _SLATE_HOVER,
         "panel-inactive": _SLATE,
         "panel-hover": _SLATE_HOVER,
-        "panel-view-toggle": DVAISKA_GREEN,
     },
 )
 
@@ -209,13 +208,17 @@ class PanelScreen(Screen[None]):
     PanelScreen .split-sidebar { width: 32; height: 1fr; }
     PanelScreen .split-detail { width: 1fr; height: 1fr; padding: 0 1; }
     PanelScreen .panel-heading { color: $primary; text-style: bold; }
-    PanelScreen .panel-action {
+    PanelScreen Button.panel-action {
         height: 1;
+        background: $secondary-muted;
         border-top: none !important;
         border-bottom: none !important;
     }
     PanelScreen .panel-action:focus { text-style: bold reverse; }
-    PanelScreen Button.panel-view-toggle { color: $panel-view-toggle !important; }
+    PanelScreen Button.panel-action.-primary { background: $secondary; color: $text; }
+    PanelScreen Button.panel-action:hover,
+    PanelScreen Button.panel-action.-primary:hover { background: $secondary-darken-1; }
+    PanelScreen Button.panel-view-toggle { color: $text-secondary; }
     """
 
     def __init__(self) -> None:

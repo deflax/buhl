@@ -395,7 +395,7 @@ class ControlPanel(PanelScreen):
     ControlPanel .parameter-groups { height: auto; }
     ControlPanel .parameter-row, ControlPanel .parameter-controls { height: auto; }
     ControlPanel .parameter-row { margin-bottom: 1; }
-    ControlPanel .parameter-slider { width: 1fr; height: 1; margin-right: 1; color: $accent; }
+    ControlPanel .parameter-slider { width: 1fr; height: 1; margin-right: 1; color: $success; }
     ControlPanel .parameter-slider:focus { background: $boost; }
     ControlPanel .parameter-entry { width: 13; padding: 0 1; }
     ControlPanel .parameter-entry, ControlPanel .parameter-entry:focus,
@@ -412,15 +412,15 @@ class ControlPanel(PanelScreen):
     ControlPanel .parameter-switch.-on .switch--slider { color: $success; }
     ControlPanel .parameter-switch-label { margin-left: 1; }
     ControlPanel .parameter-choices { width: 1fr; height: auto; scrollbar-size-horizontal: 1; }
-    ControlPanel .parameter-choice {
+    ControlPanel Button.panel-action.parameter-choice {
         min-width: 0;
         padding: 0 1;
         margin-right: 1;
         background: $panel-inactive;
         color: $text;
     }
-    ControlPanel .parameter-choice:hover { background: $panel-hover; }
-    ControlPanel .parameter-choice.-selected { background: $secondary; color: $text; text-style: bold; }
+    ControlPanel Button.panel-action.parameter-choice:hover { background: $panel-hover; }
+    ControlPanel Button.panel-action.parameter-choice.-selected { background: $secondary; text-style: bold; }
     ControlPanel .parameter-set {
         min-width: 7;
         margin-left: 1;
