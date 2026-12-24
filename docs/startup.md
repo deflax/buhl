@@ -57,8 +57,10 @@ menu is active. The original function keys still switch panels while editing:
 | Purple — Other panels | **7** Clock & Transport, **8** Sequencer, **9** Signal Check, **0** Sessions | **F9**, **F10**, **F11**, **F12** |
 
 Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, and focused list
-selections. Sliders, enabled switches, and live meters are green. Action
-buttons and selected parameter choices are purple; warnings stay yellow.
+selections. Sliders, enabled switches, and live meters share the success green
+(`#00C600`). Actions and selected parameter choices are purple. Warnings use
+yellow (`#FFFF00`), errors and clipping use red (`#FF0000`), and the Clock's
+stopped indicator uses amber (`#FD971F`).
 
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
 and any unfinished command stay below it.

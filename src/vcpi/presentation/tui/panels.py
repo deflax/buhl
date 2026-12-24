@@ -26,7 +26,9 @@ from textual.widgets import Input, Static
 from vcpi.presentation.command_completion import completion_row
 from vcpi.presentation.logo import PIMPERNEL_ORANGE
 from vcpi.presentation.terminal_text import terminal_literal
-from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN, PANEL_SHORTCUTS, VIOLACEA_VIOLET
+from vcpi.presentation.tui import (
+    BANGFACE_YELLOW, DVAISKA_GREEN, PANEL_SHORTCUTS, STATUS_ERROR, STATUS_WARNING, VIOLACEA_VIOLET,
+)
 
 
 PanelFactory = Callable[[Callable[[dict[str, object]], None]], "PanelScreen"]
@@ -50,15 +52,17 @@ _VCPI_THEME = Theme(
     secondary=VIOLACEA_VIOLET,
     success=DVAISKA_GREEN,
     accent=BANGFACE_YELLOW,
-    warning=BANGFACE_YELLOW,
-    error="#ba3c5b",
-    # Keep the brand colors exact and share the neutral states between lists and buttons.
+    warning=STATUS_WARNING,
+    error=STATUS_ERROR,
+    # Keep palette colors exact and share the neutral states between lists and buttons.
     variables={
         "primary": PIMPERNEL_ORANGE,
         "secondary": VIOLACEA_VIOLET,
         "accent": BANGFACE_YELLOW,
-        "warning": BANGFACE_YELLOW,
+        "warning": STATUS_WARNING,
         "success": DVAISKA_GREEN,
+        "error": STATUS_ERROR,
+        "transport-stopped": "#FD971F",
         "block-cursor-blurred-background": _SLATE,
         "block-hover-background": _SLATE_HOVER,
         "panel-inactive": _SLATE,

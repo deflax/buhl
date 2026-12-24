@@ -4,6 +4,9 @@ VIOLACEA_VIOLET = "#8404D9"
 DVAISKA_GREEN = "#00C600"
 BANGFACE_YELLOW = "#FFE037"
 
+STATUS_WARNING = "#FFFF00"
+STATUS_ERROR = "#FF0000"
+
 
 # Function key, number key, compact label, and group color.
 PANEL_SHORTCUTS = (

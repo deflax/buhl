@@ -126,7 +126,8 @@ class MidiMonitorView(Vertical):
     def receive_monitor(self, operation: str, reply: PanelReply) -> None:
         data = reply.data
         if data is None:
-            self._status.update(Text(reply.error, style="red", no_wrap=True, overflow="ellipsis"))
+            self._status.update(Text(reply.error, style=self.app.current_theme.error,
+                                     no_wrap=True, overflow="ellipsis"))
             return
         if operation == "clear":
             self.clear_history()

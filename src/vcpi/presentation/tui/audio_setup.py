@@ -230,7 +230,7 @@ class AudioSetup(PanelScreen):
             return
         response = reply.data
         if response is None:
-            self._status.update(Text(reply.error, style="red"))
+            self._status.update(Text(reply.error, style=self.app.current_theme.error))
             self._update_controls()
             if action != "targets" and not prompt_focused and not self._targets.has_focus:
                 self._reload.focus()

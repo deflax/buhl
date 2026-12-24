@@ -11,6 +11,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Input, Label, OptionList, Static
 
 from vcpi.presentation.terminal_text import terminal_literal
+from vcpi.presentation.tui import DVAISKA_GREEN, STATUS_WARNING
 from vcpi.presentation.tui.panels import PanelReply, PanelScreen
 
 
@@ -24,6 +25,7 @@ _STATES = {
     "target_empty": "Target track empty",
     "worker_stopped": "Sequencer worker stopped",
 }
+_BANK_STYLES = {"playing": f"bold {DVAISKA_GREEN}", "queued": STATUS_WARNING}
 
 
 def _line(text: str, style: str = "") -> Text:
@@ -33,7 +35,7 @@ def _line(text: str, style: str = "") -> Text:
 def _bank_label(number: int, row: dict[str, Any]) -> Text:
     count, track = row["count"], row["track"]
     target = f"Track {track:02}" if track is not None else "—"
-    style = {"playing": "bold green", "queued": "yellow"}.get(row["state"], "")
+    style = _BANK_STYLES.get(row["state"], "")
     return _line(f"{number:02}  {count:3} {'note' if count == 1 else 'notes':5}  → {target}", style)
 
 
@@ -231,7 +233,7 @@ class SequencerPanel(PanelScreen):
         request = self._inflight or {}
         data = reply.data
         if data is None:
-            self._status.update(_line(reply.error, "red"))
+            self._status.update(_line(reply.error, self.app.current_theme.error))
         else:
             self._show_lists(data)
             bank = data["bank"]
@@ -277,12 +279,13 @@ class SequencerPanel(PanelScreen):
     def _show_bank(self, data: dict[str, Any], edited: bool) -> None:
         before, self._view = self._view, data
         if before is None or edited:
-            self._status.update(_line(data.get("message", ""), "green"))
+            self._status.update(_line(data.get("message", ""), self.app.current_theme.success))
         if before is None or edited or before["revision"] != data["revision"]:
             self._show_editor(data)
         if before is None or before["state"] != data["state"]:
             state = data["state"]
-            color = "green" if state == "playing" else "yellow" if state not in ("empty", "unlinked") else ""
+            theme = self.app.current_theme
+            color = theme.success if state == "playing" else theme.warning if state not in ("empty", "unlinked") else ""
             self._heading.update(Text.assemble((f"Bank {data['bank']:02}  ·  ", "bold"), (_STATES[state], color)))
         if before is None or before["notes"] != data["notes"] or before["step"] != data["step"]:
             self._show_steps(data["notes"], data["step"])
@@ -310,7 +313,8 @@ class SequencerPanel(PanelScreen):
         self._clear.disabled = conflict or (not data["notes"] and data["track"] is None)
         self._unlink.disabled = conflict or data["track"] is None
         if conflict:
-            self._status.update(_line("Bank changed elsewhere. Ctrl+R discards your draft and reloads.", "yellow"))
+            self._status.update(_line("Bank changed elsewhere. Ctrl+R discards your draft and reloads.",
+                                      self.app.current_theme.warning))
 
     def _show_steps(self, notes: list[str], step: int | None) -> None:
         count = len(notes)

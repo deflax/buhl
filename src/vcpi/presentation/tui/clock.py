@@ -127,12 +127,12 @@ class ClockPanel(PanelScreen):
     async def receive_reply(self, reply: PanelReply) -> None:
         request, self._inflight = self._inflight, None
         if reply.data is None:
-            self._status.update(_line(reply.error, "red"))
+            self._status.update(_line(reply.error, self.app.current_theme.error))
         else:
             if request:
                 if request["action"] == "bpm" and self._bpm.value == request["value"]:
                     self._synced_tempo = self._bpm.value
-                self._status.update(_line("Clock control applied.", "green"))
+                self._status.update(_line("Clock control applied.", self.app.current_theme.success))
             self._show_clock(reply.data)
         if self._edits:
             self._send(self._edits.popleft())
@@ -141,10 +141,12 @@ class ClockPanel(PanelScreen):
         before, self._last = self._last or {}, state
         if any(before.get(key) != state[key] for key in ("bpm", "bar", "beat", "running")):
             transport = "RUNNING" if state["running"] else "STOPPED"
+            color = (self.app.current_theme.success if state["running"]
+                     else self.app.theme_variables["transport-stopped"])
             position = ("Position —" if state["bar"] is None else
                         f"Bar {state['bar']} · Beat {state['beat']}/{state['beats_per_bar']}")
             self._position.update(Text.assemble((f"{_tempo_label(state['bpm'])} BPM", "bold"), "  ·  ",
-                                                (transport, "bold green" if state["running"] else "bold yellow"),
+                                                (transport, f"bold {color}"),
                                                 f"  ·  {position}", no_wrap=True, overflow="ellipsis"))
         if before.get("source") != state["source"] or before.get("active") != state["active"]:
             source, active = _SOURCES[state["source"]], _SOURCES[state["active"]]
@@ -162,7 +164,7 @@ class ClockPanel(PanelScreen):
             if "position unconfirmed" not in status:
                 status += f" · Position {'confirmed' if confirmed else 'unconfirmed'}"
             warning = not confirmed or any(word in status for word in ("holdover", "waiting", "acquiring"))
-            self._health.update(_line("Clock status: " + status, "yellow" if warning else ""))
+            self._health.update(_line("Clock status: " + status, self.app.current_theme.warning if warning else ""))
 
         if not self._bpm.has_focus and self._bpm.value == self._synced_tempo:
             tempo = f"{state['bpm']:.15g}"

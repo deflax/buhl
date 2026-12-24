@@ -312,7 +312,7 @@ class TrackSetup(Vertical):
             if focus:
                 (self._load if self._browser.display else self._actions).focus()
         if data is None:
-            self._status.update(Text(reply.error, style="red"))
+            self._status.update(Text(reply.error, style=self.app.current_theme.error))
             if action == "browse" and focus:
                 self._entry.focus()
         elif action == "browse":
@@ -324,5 +324,5 @@ class TrackSetup(Vertical):
             if focus and (action == "apply" or focus_actions):
                 self._actions.focus()
             message = terminal_literal(data.get("message", "Choose an action or Tab to the insert chain."))
-            self._status.update(Text(message, style="green" if action == "apply" else ""))
+            self._status.update(Text(message, style=self.app.current_theme.success if action == "apply" else ""))
         return action == "apply"

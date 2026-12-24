@@ -743,7 +743,7 @@ class TrackWorkspace(PanelScreen):
                 row, _ = self._applying
                 if self._show_applied_value(row):
                     row.revert()
-            self._status.update(Text(reply.error, style="red"))
+            self._status.update(Text(reply.error, style=self.app.current_theme.error))
             return
         previous = self._state
         target = state["track"]

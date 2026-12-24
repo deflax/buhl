@@ -355,14 +355,15 @@ class MidiSetup(PanelScreen):
     def _receive_routing(self, action: str | None, reply: PanelReply) -> None:
         data = reply.data
         if data is None:
-            self._status.update(_line(reply.error, "red"))
+            self._status.update(_line(reply.error, self.app.current_theme.error))
             return
         if "ports" in data:
             self._show_ports(data["ports"], data["discovery_error"])
         self._show_routes(data["tracks"], data["routes"])
         conflict = data.get("conflict")
         message = conflict or data.get("message", "")
-        self._status.update(_line(message, "yellow" if conflict else "green"))
+        theme = self.app.current_theme
+        self._status.update(_line(message, theme.warning if conflict else theme.success))
         if self._subpages.current != "midi-routing" or self.command_prompt.has_focus:
             return
         if action == "route" or not self._ports and self._port_list.has_focus:

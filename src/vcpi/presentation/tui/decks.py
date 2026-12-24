@@ -11,11 +11,17 @@ from textual.widgets import Button, Label, OptionList, Static
 from textual.widgets.option_list import Option
 
 from vcpi.presentation.terminal_text import terminal_literal
+from vcpi.presentation.tui import DVAISKA_GREEN, STATUS_ERROR, STATUS_WARNING
 from vcpi.presentation.tui.deck_timeline import DeckTimeline
 from vcpi.presentation.tui.loop_recorder import LoopRecorderControls
 
 
 _SongRow = tuple[int, str, float | None, str]
+_SONG_MARKER_STYLES = {
+    "Loaded": f"bold {DVAISKA_GREEN}",
+    "Requested": f"bold {STATUS_WARNING}",
+    "Failed": f"bold {STATUS_ERROR}",
+}
 
 
 def _time(seconds: float) -> str:
@@ -241,6 +247,6 @@ class DeckControls(Vertical):
     @staticmethod
     def _song_prompt(slot: int, title: str, bpm: float | None, marker: str) -> Text:
         tempo = f"{bpm:.1f} BPM" if bpm else "pending" if bpm is None else "no grid"
-        style = {"Loaded": "bold green", "Requested": "bold yellow", "Failed": "bold red"}.get(marker, "dim")
+        style = _SONG_MARKER_STYLES.get(marker, "dim")
         return Text.assemble(f"{slot:>4}  {tempo:>10}  ", (f"{marker:9} ", style), terminal_literal(title),
                              no_wrap=True, overflow="ellipsis")

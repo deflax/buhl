@@ -10,17 +10,18 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Input, Label, OptionList, Static
 
 from vcpi.presentation.terminal_text import terminal_literal
+from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN, STATUS_ERROR, STATUS_WARNING
 from vcpi.presentation.tui.panels import PanelReply, PanelScreen
 
 
 def _session_details(data: dict[str, Any]) -> Text:
     text = Text(terminal_literal(data["name"]))
     if data["error"]:
-        text.append("\nError: " + terminal_literal(data["error"]), style="red")
+        text.append("\nError: " + terminal_literal(data["error"]), style=STATUS_ERROR)
         return text
 
     def section(title: str, rows: list[Any]) -> None:
-        text.append("\n" + title, style="bold yellow")
+        text.append("\n" + title, style=f"bold {BANGFACE_YELLOW}")
         if not rows:
             text.append(" · None", style="dim")
 
@@ -38,12 +39,12 @@ def _session_details(data: dict[str, Any]) -> Text:
 
 
 def _result(data: dict[str, Any]) -> Text:
-    style = "red" if data["errors"] else "yellow" if data["warnings"] else "green"
+    style = STATUS_ERROR if data["errors"] else STATUS_WARNING if data["warnings"] else DVAISKA_GREEN
     text = Text(terminal_literal(data["message"]), style=style)
     for warning in data["warnings"]:
-        text.append("\nWarning: " + terminal_literal(warning), style="yellow")
+        text.append("\nWarning: " + terminal_literal(warning), style=STATUS_WARNING)
     for error in data["errors"]:
-        text.append("\nError: " + terminal_literal(error), style="red")
+        text.append("\nError: " + terminal_literal(error), style=STATUS_ERROR)
     return text
 
 
@@ -219,7 +220,7 @@ class SessionsPanel(PanelScreen):
             if self._selected() != self._target:
                 self._inspect()
             elif data is None:
-                self._details.update(Text(reply.error, style="red"))
+                self._details.update(Text(reply.error, style=self.app.current_theme.error))
             else:
                 self._details.update(_session_details(data))
                 self._revision = data["revision"]
@@ -243,7 +244,7 @@ class SessionsPanel(PanelScreen):
             if not self.command_prompt.has_focus:
                 self._list.focus()
         if data is None:
-            self._show_status(Text(reply.error, style="red"))
+            self._show_status(Text(reply.error, style=self.app.current_theme.error))
         elif action == "cancel":
             self._show_status("Cancelled. No changes made.")
         else:

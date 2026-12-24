@@ -7,9 +7,13 @@ from typing import Any
 from rich.text import Text
 from textual.widgets import Static
 
+from vcpi.presentation.tui import DVAISKA_GREEN, STATUS_WARNING
+
 
 _WAVE_ROWS = 3
 _BARS = " ▁▂▃▄▅▆▇█"
+_CURRENT_MARKER_STYLE = f"bold {DVAISKA_GREEN}"
+_PENDING_MARKER_STYLE = f"bold {STATUS_WARNING}"
 
 
 @lru_cache(maxsize=1)
@@ -49,14 +53,14 @@ def render_timeline(timeline: dict[str, Any] | None, width: int) -> Text:
     jump = column(pending / duration) if pending is not None else None
     cursors = [" "] * width
     cursors[head] = "◆" if head == jump else "▲"
-    legend = Text("◆ now+pending" if head == jump else "▲ now", style="bold green")
+    legend = Text("◆ now+pending" if head == jump else "▲ now", style=_CURRENT_MARKER_STYLE)
     if jump is not None and jump != head:
         cursors[jump] = "△"
-        legend.append("  △ pending", style="bold yellow")
+        legend.append("  △ pending", style=_PENDING_MARKER_STYLE)
     cursor = Text("".join(cursors))
-    cursor.stylize("bold green", head, head + 1)
+    cursor.stylize(_CURRENT_MARKER_STYLE, head, head + 1)
     if jump is not None and jump != head:
-        cursor.stylize("bold yellow", jump, jump + 1)
+        cursor.stylize(_PENDING_MARKER_STYLE, jump, jump + 1)
 
     ruler = ["─"] * width
     loop = timeline["loop"]
