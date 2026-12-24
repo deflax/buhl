@@ -114,10 +114,10 @@ on the daemon's focused track. Use **↑/↓** in the channel list (or click) to
 browse all 16 tracks, Cue, and Master without changing daemon focus. The bars
 show live peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
 
-On a loaded track, fader, mute, and solo stay visible above the scrolling
-controls. Open **EQ / Delay** to show the rest of the mix controls. **F5**
-focuses the fader; **F6** returns to the last focused source, deck, or insert
-control on the selected track. Neither key changes the selected channel.
+On a loaded track, source and deck controls come first, followed by the
+mixer and then insert parameters. Open **EQ / Delay** to show the rest of the
+mix controls. **F5** jumps to the fader; **F6** returns to the last focused
+source, deck, or insert control. Neither key changes the selected channel.
 Use **Tab** to move between controls and **Ctrl+R** from the list to reload.
 
 Select Master to adjust its level, or Cue for on/off, level, and cue/master

@@ -249,7 +249,10 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await self.settle(pilot)
             self.assertEqual(self.writes, [("play", True), ("play", False)])
 
-    async def test_pinned_mix_and_parameters_edit_the_same_browsed_track(self):
+    async def test_source_mixer_and_inserts_keep_the_same_browsed_track(self):
+        insert = PluginSnapshot(5, name="Delay", parameters={"bypass": ParameterSnapshot(kind="bool")},
+                                values={"bypass": False})
+        self.lead.effects.append(insert)
         deck_gain, lead_gain = self.track.gain, self.lead.gain
         async with self.app.run_test(size=(80, 24)) as pilot:
             await self.settle(pilot)
@@ -259,6 +262,10 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.press("down")
             await self.settle(pilot)
             parameter = screen.query_one("#track-parameters .parameter-switch")
+            fader = screen.query_one("#quick-mix .parameter-slider")
+            insert_switch = screen.query_one("#insert-parameters .parameter-switch")
+            self.assertLess(parameter.region.y, fader.region.y)
+            self.assertLess(fader.region.y, insert_switch.region.y)
             parameter.focus()
             await pilot.press("space", "f5", "left")
             await self.settle(pilot)
@@ -269,21 +276,21 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tracks.highlighted, 1)
             self.assertEqual(self.host.track_focus.snapshot()[0], 0)
             self.assertIn("█", tracks.get_option_at_index(1).prompt.plain)
-            fader = screen.query_one("#quick-mix .parameter-slider")
             self.assertIs(self.app.focused, fader)
-            fader_region = fader.region
-            self.assertGreater(fader_region.width, 1)
 
             await pilot.click("#mix-details-toggle")
             eq = screen.query("#mix-details .parameter-slider").first()
             self.assertIs(self.app.focused, eq)
+            self.assertLess(fader.region.y, eq.region.y)
+            self.assertLess(eq.region.y, insert_switch.region.y)
             await pilot.press("right")
             await self.settle(pilot)
             self.assertGreater(self.lead.eq_low, 0)
-            await pilot.press("f6")
-            self.assertIs(self.app.focused, parameter)
-            self.assertGreater(screen.query_one("#parameter-controls").scroll_y, 0)
-            self.assertEqual(fader.region, fader_region)
+            insert_switch.focus()
+            await pilot.press("f5", "f6")
+            self.assertIs(self.app.focused, insert_switch)
+            await pilot.press("f5")
+            self.assertIs(self.app.focused, fader)
             await pilot.click(screen.query("#quick-mix .parameter-switch").first())
             await self.settle(pilot)
             self.assertTrue(self.lead.muted)

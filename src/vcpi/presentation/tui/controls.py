@@ -454,7 +454,7 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace #parameter-status, TrackWorkspace #recording-status { height: auto; }
     TrackWorkspace #recording-status { color: $warning; }
     TrackWorkspace #parameter-controls { width: 1fr; height: 1fr; }
-    TrackWorkspace #mix-strip { dock: top; height: 2; margin-bottom: 1; display: none; }
+    TrackWorkspace #mix-strip { height: 2; margin-bottom: 1; display: none; }
     TrackWorkspace.-mix-strip #mix-strip { display: block; }
     TrackWorkspace #quick-mix { width: 1fr; height: 2; }
     TrackWorkspace #quick-mix .parameter-row { width: 1fr; margin: 0 1 0 0; }
@@ -495,11 +495,13 @@ class TrackWorkspace(PanelScreen):
                                       tooltip="Show or hide EQ and delay")
         self._mix_details = Vertical(id="mix-details", classes="parameter-groups")
         self._deck_controls = DeckControls(self._deck_view_changed)
-        self._groups = Vertical(id="track-parameters", classes="parameter-groups")
-        self._scroll = VerticalScroll(self._mix_details, self._deck_controls, self._groups, id="parameter-controls")
+        self._source = Vertical(id="track-parameters", classes="parameter-groups")
+        self._inserts = Vertical(id="insert-parameters", classes="parameter-groups")
+        mix_strip = Horizontal(self._quick, self._details_toggle, id="mix-strip")
+        self._scroll = VerticalScroll(self._deck_controls, self._source, mix_strip, self._mix_details,
+                                      self._inserts, id="parameter-controls")
         self._scroll.can_focus = False
-        self._controls = Vertical(
-            self._scroll, Horizontal(self._quick, self._details_toggle, id="mix-strip"), classes="split-detail")
+        self._controls = Vertical(self._scroll, classes="split-detail")
         self._setup = TrackSetup(self._request_setup, self._set_setup_reviewing)
         self._setup.display = False
         self._recording_status = Static(id="recording-status", markup=False)
@@ -623,7 +625,8 @@ class TrackWorkspace(PanelScreen):
             self._focus_controls()
 
     def on_descendant_focus(self, event: events.DescendantFocus) -> None:
-        if self._groups in event.widget.ancestors or self._deck_controls in event.widget.ancestors:
+        ancestors = event.widget.ancestors
+        if self._source in ancestors or self._inserts in ancestors or self._deck_controls in ancestors:
             self._last_parameter = event.widget
 
     def focus_shortcut(self, key: str) -> None:
@@ -671,8 +674,9 @@ class TrackWorkspace(PanelScreen):
         return True
 
     def _focus_controls(self) -> None:
-        if not (self._deck_controls.focus_first() or self._focus_first_row(self._groups)
-                or self._focus_first_row(self._mix_details) or self._focus_first_row(self._quick)):
+        if not (self._deck_controls.focus_first() or self._focus_first_row(self._source)
+                or self._focus_first_row(self._inserts) or self._focus_first_row(self._mix_details)
+                or self._focus_first_row(self._quick)):
             self._tracks.focus()
 
     @on(Button.Pressed, "#mix-details-toggle")
@@ -681,7 +685,6 @@ class TrackWorkspace(PanelScreen):
         self._mix_details.display = self._details_open
         self._details_toggle.variant = "primary" if self._details_open else "default"
         if self._details_open:
-            self._scroll.scroll_home(animate=False)
             self._focus_first_row(self._mix_details)
 
     @on(DeckControls.Apply)
@@ -781,18 +784,22 @@ class TrackWorkspace(PanelScreen):
             self._rendered_track = identity
         mix = state["mix"]
         numbered = isinstance(target, int)
-        pinned = numbered and bool(mix)
-        self.set_class(pinned, "-mix-strip")
-        self._mix_details.display = not numbered or (pinned and self._details_open)
-        quick = [p for p in mix if p["name"] in _QUICK_CONTROLS] if pinned else []
-        details = [p for p in mix if p["name"] not in _QUICK_CONTROLS] if pinned else mix
+        has_track_mix = numbered and bool(mix)
+        self.set_class(has_track_mix, "-mix-strip")
+        self._mix_details.display = not numbered or (has_track_mix and self._details_open)
+        quick = [p for p in mix if p["name"] in _QUICK_CONTROLS] if has_track_mix else []
+        details = [p for p in mix if p["name"] not in _QUICK_CONTROLS] if has_track_mix else mix
         await self._render_section(self._quick, [{"parameters": quick}], compact=True)
         await self._render_section(
             self._mix_details, [{"parameters": details}],
             empty="Open a cue output in Audio Setup (F2) before adjusting Cue." if option.cue_closed else None)
-        empty = ("No editable parameters." if option.name is not None
-                 else "Load a source to mix this track or edit its parameters.")
-        await self._render_section(self._groups, state["groups"], empty=empty if numbered else None)
+        source, inserts = [], []
+        for group in state["groups"]:
+            (source if group["fx"] == 0 else inserts).append(group)
+        empty = ("No editable source parameters." if option.name is not None
+                 else "Press F4 to load a source.")
+        await self._render_section(self._source, source, empty=empty if numbered else None)
+        await self._render_section(self._inserts, inserts)
         if action == "read":
             self._scroll.scroll_home(animate=False)
         if self._selected() != target:
