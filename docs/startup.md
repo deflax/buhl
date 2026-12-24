@@ -53,7 +53,7 @@ menu is active. Function keys still switch their panels while editing:
 | Group | Number keys | Function keys |
 |---|---|---|
 | Yellow — Setup | **1** Command, **2** Audio, **3** MIDI | **F1**, **F2**, **F3** |
-| Green — Track workspace | Click **Tracks** | — |
+| Green — Track workspace | **5** Tracks | **F5** |
 | Purple — Other panels | **7** Clock & Transport, **8** Sequencer, **9** Signal Check, **0** Sessions | **F9**, **F10**, **F11**, **F12** |
 
 Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, and focused list
@@ -67,7 +67,7 @@ The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
 and any unfinished command stay below it.
 Inside a panel, the prompt is aligned to the right.
 Click a label to open its panel. **Tracks** combines setup, track parameters,
-and mixer controls in one workspace without a number or function key.
+and mixer controls in one workspace.
 In panels, the current panel label is orange and underlined. **1** (with an
 empty command line), **F1**, or **Ctrl+D** returns to Command. At an empty
 Command prompt, **Ctrl+D** disconnects.
@@ -114,8 +114,8 @@ to routing without discarding pending edits.
 
 ### Track Workspace
 
-Click **Tracks** in the menu or enter `tracks` at the `buhl>` prompt to open
-the workspace on the daemon's focused track. Use **↑/↓** in the channel list (or click) to
+Press **5** or **F5**, click **Tracks**, or enter `tracks` at the `buhl>` prompt
+to open the workspace on the daemon's focused track. Use **↑/↓** in the channel list (or click) to
 browse all 16 tracks, Cue, and Master without changing daemon focus. The bars
 show live peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
 
@@ -143,17 +143,16 @@ commits the change.
 
 #### Source and insert setup
 
-Click **Setup** in the workspace header to open source and insert setup
-for the selected channel. Browse Pd or VCV patches, create a loop, load a deck file or
+The **Source & Inserts** pane sits beside the live controls and follows the selected channel.
+Browse Pd or VCV patches, create a loop, load a deck file or
 playlist directory, or add a VST3 effect. You can also enter an asset name or
 path on the daemon. Turn off the deck's sync filter to browse audio without
 a beat grid. **Master** has an insert chain but no source; **Cue** has neither.
 
 For a loaded track, click **Clear Track** in the workspace header to review
-unloading its source and removing its inserts. Select an insert in Setup to review
-removing just that insert. Choose **Confirm** to apply a change or **Cancel**
-to leave the setup unchanged. **Back to Tracks** cancels a preview and
-returns to the selected channel's live controls.
+unloading its source and removing its inserts. Select an insert in **Source & Inserts**
+to review removing just that insert. Choose **Confirm** to apply a change or
+**Cancel** (or **Esc**) to leave it unchanged.
 
 ### Decks in the Track Workspace
 
@@ -290,7 +289,7 @@ direct output.
 
 ### Loop Recorder
 
-Create a loop track in **Tracks → Setup**, then assign a capture input and
+Choose **Create loop** under **Source & Inserts** in **Tracks**, then assign a capture input and
 open an audio output in **F2 Audio**. Select the loop track in **Tracks** to
 see **Rec**, its capture input, and anything that still needs setup. The **Rec In**
 meter shows the louder channel's peak after boost, even before you start a take.

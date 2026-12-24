@@ -50,7 +50,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         self.setup_edits = []
         self.server = VcpiServer(self.host, Path("unused.sock"))
         page = (PARAMETER_PANEL_REQUEST, TrackWorkspace)
-        self.app = _PanelApp({"tracks": page}, "tracks", Text("> "), self.request, Buffer(),
+        self.app = _PanelApp({"f5": page, "f2": page}, "f5", Text("> "), self.request, Buffer(),
                              lambda key: None)
 
     def set_parameter(self, index, name, value, *, fx_index=None):
@@ -211,13 +211,24 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await self.settle(pilot)
             self.assertTrue(self.plugin.values["play"])
 
-    async def test_old_track_shortcuts_no_longer_steal_command_digits(self):
+    async def test_tracks_shortcuts_navigate_without_stealing_digits_from_edits(self):
         self.app._edit_prompt = lambda key: self.app.buffer.insert_text(key.data)
         async with self.app.run_test(size=(80, 24)) as pilot:
             await self.settle(pilot)
+            await pilot.press("f2")
+            await self.settle(pilot)
+            self.assertEqual(self.app.active_page, "f2")
+            await pilot.press("5")
+            await self.settle(pilot)
+            self.assertEqual(self.app.active_page, "f5")
+            await pilot.press("f2")
+            await self.settle(pilot)
+            self.assertEqual(self.app.active_page, "f2")
+            await pilot.press("f5")
+            await self.settle(pilot)
+            self.assertEqual(self.app.active_page, "f5")
             screen = self.app.screen
             tracks = screen.query_one("#parameter-tracks")
-            await pilot.press("f4", "f5", "f6")
             self.assertIs(self.app.focused, tracks)
             await pilot.press("4", "5", "6")
             self.assertEqual(self.app.buffer.text, "456")
@@ -363,13 +374,14 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                 tracks = screen.query_one("#parameter-tracks", OptionList)
                 tracks.focus()
                 await pilot.press("down")
-                await pilot.click("#workspace-setup")
                 await self.settle(pilot)
                 actions = screen.query_one("#track-actions", OptionList)
-                self.assertIs(self.app.focused, actions)
+                self.assertIs(self.app.focused, tracks)
+                self.assertGreater(actions.region.width, 0)
+                self.assertGreater(screen.query_one("#track-parameters").region.width, 0)
+                await pilot.click(actions, offset=(2, 1))
                 self.assertEqual(tracks.highlighted, 1)
                 self.assertIn("Lead", tracks.get_option_at_index(1).prompt.plain)
-                await pilot.press("enter")
                 await self.settle(pilot)
                 assets = screen.query_one("#track-assets", OptionList)
                 self.assertIn("New lead", assets.get_option_at_index(0).prompt.plain)
@@ -379,7 +391,6 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(tracks.disabled)
                 self.assertGreater(tracks.region.width, 0)
                 await pilot.click("#track-confirm")
-                await pilot.click("#workspace-setup")
                 await self.settle(pilot)
 
                 self.assertIs(self.app.screen, screen)
@@ -388,8 +399,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(tracks.highlighted, 1)
                 self.assertEqual(self.host.track_focus.snapshot()[0], 0)
                 enabled = screen.query_one("#track-parameters .parameter-switch")
-                self.assertIs(self.app.focused, enabled)
-                await pilot.press("space")
+                await pilot.click(enabled)
                 await self.settle(pilot)
                 self.assertFalse(self.host.engine.tracks[1].plugin.values["enabled"])
 
@@ -413,7 +423,6 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Delay", confirmation)
             self.assertEqual(self.setup_edits, [])
             await pilot.click("#track-cancel")
-            await pilot.click("#workspace-setup")
             await self.settle(pilot)
             self.assertIs(self.host.engine.tracks[1], self.lead)
 
@@ -427,11 +436,9 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tracks.highlighted, 1)
             self.assertEqual([o.id for o in screen.query_one("#track-actions", OptionList).options],
                              ["pd", "vcv", "deck", "loop"])
-            await pilot.click("#workspace-setup")
-            await self.settle(pilot)
             self.assertFalse(release.display)
 
-    async def test_back_to_tracks_cancels_an_inflight_setup_preview(self):
+    async def test_escape_cancels_an_inflight_setup_preview(self):
         started, release = Event(), Event()
         request = self.app._request
         preview_token = []
@@ -450,17 +457,16 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         async with self.app.run_test(size=(80, 24)) as pilot:
             await self.settle(pilot)
             screen = self.app.screen
-            await pilot.click("#workspace-setup")
-            await self.settle(pilot)
+            screen.query_one("#track-actions").focus()
             try:
                 await pilot.press("end", "enter")
                 self.assertTrue(await asyncio.to_thread(started.wait, 2))
-                await pilot.click("#workspace-setup")
+                await pilot.press("escape")
             finally:
                 release.set()
             await self.settle(pilot)
             self.assertIs(self.app.screen, screen)
-            self.assertIs(self.app.focused, screen.query("#track-parameters .parameter-slider").first())
+            self.assertIs(self.app.focused, screen.query_one("#track-actions"))
             self.assertFalse(screen.query_one("#parameter-tracks").disabled)
             self.assertFalse(screen.query_one("#track-review").display)
             self.assertEqual(self.setup_edits, [])
@@ -475,14 +481,12 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             tracks.focus()
             await pilot.press("end", "up")
             await self.settle(pilot)
-            await pilot.click("#workspace-setup")
-            await self.settle(pilot)
             self.assertIs(self.app.focused, tracks)
             self.assertIn("Cue has no source or inserts", screen.query_one("#track-status").render().plain)
-            await pilot.press("down", "enter")
+            await pilot.press("down")
             await self.settle(pilot)
             actions = screen.query_one("#track-actions", OptionList)
-            self.assertIs(self.app.focused, actions)
+            self.assertIs(self.app.focused, tracks)
             self.assertEqual([o.id for o in actions.options], ["fx"])
             inserts = screen.query_one("#track-inserts", OptionList)
             inserts.focus()
@@ -491,7 +495,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.click("#track-confirm")
             await self.settle(pilot)
             self.assertEqual(self.setup_edits, [("remove", None, "Limiter")])
-            await pilot.click("#workspace-setup")
-            await self.settle(pilot)
+            tracks.focus()
+            await pilot.press("enter")
             self.assertIs(self.app.screen, screen)
             self.assertIs(self.app.focused, screen.query_one("#mix-details .parameter-slider"))

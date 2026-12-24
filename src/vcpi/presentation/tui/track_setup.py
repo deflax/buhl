@@ -16,7 +16,7 @@ from vcpi.presentation.tui.panels import PanelReply
 _ACTIONS = {
     "pd": "Load Pd patch",
     "vcv": "Load VCV patch",
-    "deck": "Load deck file or directory",
+    "deck": "Load deck",
     "loop": "Create loop",
     "fx": "Add VST3 effect",
     "clear": "Clear source",
@@ -34,7 +34,7 @@ class TrackSetup(Vertical):
     TrackSetup #track-actions { height: auto; max-height: 8; }
     TrackSetup #track-inserts, TrackSetup #track-assets { height: 1fr; }
     TrackSetup .track-buttons { height: 1; }
-    TrackSetup .track-buttons Button { width: auto; min-width: 9; margin-right: 1; }
+    TrackSetup .track-buttons Button { width: 1fr; min-width: 0; padding: 0; margin-right: 1; }
     TrackSetup #track-status { height: auto; max-height: 2; }
     """
 
@@ -115,7 +115,7 @@ class TrackSetup(Vertical):
 
     def _read_target(self) -> None:
         if self._target == "cue":
-            self._status.update("Cue has no source or inserts. Use Back to Tracks for Cue controls.")
+            self._status.update("Cue has no source or inserts.")
         else:
             self._send("read", {"target": self._target}, "Reading track setup…")
 
@@ -290,7 +290,7 @@ class TrackSetup(Vertical):
     def close_view(self) -> bool:
         if self.cancel_review():
             return True
-        if self._browser.display and not self._busy:
+        if self._browser.display:
             self._show_overview()
             return True
         return False
@@ -307,6 +307,8 @@ class TrackSetup(Vertical):
                 or action == "browse" and self._view is None):
             self._focus_pending = focus_actions
             self._read_target()
+            return False
+        if action == "browse" and not self._browser.display:
             return False
         if action == "release" and data is not None:
             self._show_view(data)

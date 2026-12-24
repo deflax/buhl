@@ -151,7 +151,7 @@ class LoopPanelTests(unittest.TestCase):
                 reply, _ = self.server._run_command(protocol + " " + json.dumps(payload), "params")
                 return reply.splitlines()
 
-            app = _PanelApp({"tracks": (PARAMETER_PANEL_REQUEST, TrackWorkspace)}, "tracks", Text("> "),
+            app = _PanelApp({"f5": (PARAMETER_PANEL_REQUEST, TrackWorkspace)}, "f5", Text("> "),
                             request, Buffer(), lambda key: None)
             self.host.engine.tracks[2] = InstrumentTrack("Deck", "", None, source_type="deck",
                                                         deck={"track_id": "song", "duration": 30})

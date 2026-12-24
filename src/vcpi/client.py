@@ -139,7 +139,7 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
         pages = {
             "f2": (AUDIO_SETUP_REQUEST, AudioSetup),
             "f3": (MIDI_SETUP_REQUEST, MidiSetup),
-            "tracks": (PARAMETER_PANEL_REQUEST, TrackWorkspace),
+            "f5": (PARAMETER_PANEL_REQUEST, TrackWorkspace),
             "f9": (CLOCK_PANEL_REQUEST, ClockPanel),
             "f10": (SEQUENCER_PANEL_REQUEST, SequencerPanel),
             "f11": (SIGNAL_PANEL_REQUEST, SignalCheckPanel),
@@ -181,7 +181,7 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
     @bindings.add("enter", filter=has_focus(DEFAULT_BUFFER) & tracks_command)
     def open_tracks(event) -> None:
         event.current_buffer.reset()
-        open_panel(event.app, "tracks")
+        open_panel(event.app, "f5")
 
     shortcuts = FormattedText()
     for key, number, label, color in PANEL_MENU:

@@ -21,8 +21,8 @@ class LoopRecorderControls(Vertical):
     LoopRecorderControls { height: auto; margin-top: 1; }
     LoopRecorderControls #loop-blocker { color: $warning; }
     LoopRecorderControls #loop-boost { height: 1; }
-    LoopRecorderControls #loop-boost-value { width: 23; }
-    LoopRecorderControls .loop-boost-step { min-width: 5; width: 7; margin-right: 1; }
+    LoopRecorderControls #loop-boost-value { width: 1fr; }
+    LoopRecorderControls .loop-boost-step { min-width: 5; width: 6; }
     """
 
     def __init__(self):
@@ -59,7 +59,7 @@ class LoopRecorderControls(Vertical):
         ))
         self._show_level(target["peak_dbfs"], target["input_live"])
         boost = target["boost_db"]
-        self._boost.update(Text.assemble(("Rec In Boost  ", "bold"), f"{boost:+d} dB" if boost else "0 dB"))
+        self._boost.update(Text.assemble(("Rec In Boost ", "bold"), f"{boost:+d} dB" if boost else "0 dB"))
         self._down.disabled = not target["boost_editable"] or boost == 0
         self._up.disabled = not target["boost_editable"] or boost == target["boost_max_db"]
         self._blocker.display = bool(target["blocker"])

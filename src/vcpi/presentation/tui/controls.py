@@ -468,10 +468,12 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace #mix-strip .parameter-entry { width: 8; }
     TrackWorkspace #mix-strip .parameter-switch { padding: 0; }
     TrackWorkspace #mix-strip .parameter-switch-label { display: none; }
+    TrackWorkspace TrackSetup.split-detail { width: 24; }
     TrackWorkspace.-narrow .split-sidebar { width: 19; }
     TrackWorkspace.-deck-view #mix-strip,
     TrackWorkspace.-deck-view .parameter-groups,
     TrackWorkspace.-deck-view .parameter-navigation { display: none; }
+    TrackWorkspace.-deck-view TrackSetup { display: none; }
     """
 
     def __init__(self, request: Callable[[dict[str, object]], None]):
@@ -486,12 +488,10 @@ class TrackWorkspace(PanelScreen):
         self._rows: dict[tuple[int | None, str], _ParameterRow] = {}
         self._rendered_track: tuple[int | str, int | None] | None = None
         self._layouts: dict[Widget, list] = {}
-        self._leaving_setup = False
         self._options: dict[int | str, Any] = {}
         self._option_keys: tuple[int | str, ...] = ()
         self._heading = self.heading
         self._title = Label(self._heading, id="workspace-title", classes="panel-heading", markup=False)
-        self._setup_toggle = Button("Setup", id="workspace-setup", classes="panel-action")
         self._release = Button("Clear Track", id="workspace-release", classes="panel-action")
         self._release.display = False
         self._tracks = OptionList(id="parameter-tracks", classes="split-sidebar")
@@ -505,14 +505,13 @@ class TrackWorkspace(PanelScreen):
         self._scroll.can_focus = False
         self._controls = Vertical(self._scroll, classes="split-detail")
         self._setup = TrackSetup(self._request_setup, self._set_setup_reviewing)
-        self._setup.display = False
         self._recording_status = Static(id="recording-status", markup=False)
         self._recording_status.display = False
         self._status = Static(id="parameter-status", markup=False)
 
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
-            yield Horizontal(self._title, self._setup_toggle, self._release, classes="workspace-header")
+            yield Horizontal(self._title, self._release, classes="workspace-header")
             yield Label("↑/↓ Select · Enter/Tab Controls · Ctrl+R Reload", classes="parameter-navigation")
             yield Horizontal(self._tracks, self._controls, self._setup, classes="split-browser")
             yield self._recording_status
@@ -524,7 +523,7 @@ class TrackWorkspace(PanelScreen):
         self.set_interval(self.refresh_interval, self._refresh)
 
     def on_resize(self, event: events.Resize) -> None:
-        self.set_class(event.size.width < 90, "-narrow")
+        self.set_class(event.size.width < 100, "-narrow")
 
     def _selected(self) -> int | str | None:
         row = self._tracks.highlighted
@@ -533,7 +532,7 @@ class TrackWorkspace(PanelScreen):
     def _update_release_button(self) -> None:
         target = self._selected()
         self._release.display = (
-            self._controls.display and isinstance(target, int) and self._state is not None
+            not self._tracks.disabled and isinstance(target, int) and self._state is not None
             and self._state["track"] == target and self._options[target].name is not None
         )
 
@@ -580,21 +579,17 @@ class TrackWorkspace(PanelScreen):
             self._request({"track": track})
 
     def action_reload(self) -> None:
-        if self._setup.display:
-            if (target := self._selected()) is not None:
-                self._setup.select_target(target, reload=True)
-        elif self._tracks.has_focus:
+        target = self._selected()
+        if self._tracks.has_focus:
             if self._busy is None:
-                self._read(self._selected())
+                self._read(target)
             elif self._busy != "read":
                 self._reload_pending = True
+        if target is not None and (self._tracks.has_focus or self._setup.has_focus_within):
+            self._setup.select_target(target, reload=True)
 
     def action_close(self) -> None:
-        if self._setup.display:
-            if not self._setup.close_view():
-                self._back_to_controls()
-            return
-        if not self._deck_controls.close_view():
+        if not (self._setup.close_view() or self._deck_controls.close_view()):
             self.return_to_prompt()
 
     def prepare_departure(self) -> bool:
@@ -602,6 +597,8 @@ class TrackWorkspace(PanelScreen):
 
     def _set_setup_reviewing(self, reviewing: bool) -> None:
         self._tracks.disabled = reviewing
+        self._scroll.disabled = reviewing
+        self._update_release_button()
 
     def _deck_view_changed(self, playlist: bool) -> None:
         self.set_class(playlist, "-deck-view")
@@ -617,57 +614,25 @@ class TrackWorkspace(PanelScreen):
         if target is None:
             return
         self._update_release_button()
-        if self._setup.display:
-            self._setup.select_target(target)
         if target != self._state["track"]:
             if self._busy is None:
                 self._read(target)
             else:
                 self._controls.disabled = True
+        self._setup.select_target(target)
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         if event.option_list is not self._tracks:
             return
-        if self._setup.display:
-            self._setup.focus_actions()
-        elif not self._controls.disabled:
+        if not self._controls.disabled:
             self._focus_controls()
-
-    def _show_setup(self) -> None:
-        self._deck_controls.close_view()
-        self._controls.display = self._status.display = self._release.display = False
-        self._setup.display = True
-        self._setup_toggle.label = "Back to Tracks"
-
-    @on(Button.Pressed, "#workspace-setup")
-    def _toggle_setup(self) -> None:
-        if self._setup.display:
-            self._back_to_controls()
-        elif (target := self._selected()) is not None:
-            self._show_setup()
-            self._setup.select_target(target, reload=True)
-            if target == "cue":
-                self._tracks.focus()
-            else:
-                self._setup.focus_actions()
 
     @on(Button.Pressed, "#workspace-release")
     def _release_track(self) -> None:
         target = self._selected()
         if self._release.display and isinstance(target, int) and self._busy != "setup":
-            self._show_setup()
+            self._deck_controls.close_view()
             self._setup.review_release(target)
-
-    def _back_to_controls(self) -> None:
-        if (self._setup.cancel_review() or self._controls.disabled or self._busy == "setup"):
-            self._leaving_setup = True
-            return
-        self._leaving_setup = False
-        self._setup.display = False
-        self._setup_toggle.label = "Setup"
-        self._controls.display = self._status.display = True
-        self._update_release_button()
-        self._focus_controls()
 
     @staticmethod
     def _focus_first_row(container: Widget) -> bool:
@@ -683,7 +648,7 @@ class TrackWorkspace(PanelScreen):
         if not (self._deck_controls.focus_first() or self._focus_first_row(self._source)
                 or self._focus_first_row(self._inserts) or self._focus_first_row(self._mix_details)
                 or self._focus_first_row(self._quick)):
-            self._tracks.focus()
+            self._setup.focus_actions()
 
     @on(DeckControls.Apply)
     @on(LoopRecorderControls.Apply)
@@ -709,8 +674,8 @@ class TrackWorkspace(PanelScreen):
         action = self._busy
         if action == "setup":
             self._busy = None
-            if self._setup.receive_reply(reply, focus=not (
-                self.departing or self.command_prompt.has_focus or self._leaving_setup
+            if self._setup.receive_reply(reply, focus=not self.departing and (
+                self._setup.has_focus_within or self._tracks.has_focus
             )):
                 self._reload_pending = True
             if self._busy is not None:
@@ -733,8 +698,6 @@ class TrackWorkspace(PanelScreen):
             ):
                 self._reload_pending = False
                 self._read(self._selected())
-            elif self._leaving_setup:
-                self._back_to_controls()
 
     def _show_applied_value(self, row: _ParameterRow) -> bool:
         return (self._applying is not None and row is self._applying[0] and row not in self._queued_edits
@@ -758,6 +721,8 @@ class TrackWorkspace(PanelScreen):
         options = state["strips"]
         if previous is None or options != previous["strips"]:
             self._update_options(options, wanted)
+        if previous is None:
+            self._setup.select_target(wanted)
         self._state = state
         if wanted != target:
             self._controls.disabled = True
@@ -791,9 +756,8 @@ class TrackWorkspace(PanelScreen):
         source, inserts = [], []
         for group in state["groups"]:
             (source if group["fx"] == 0 else inserts).append(group)
-        empty = ("No editable source parameters." if option.name is not None
-                 else "Open Setup to load a source.")
-        await self._render_section(self._source, source, empty=empty if numbered else None)
+        empty = "No editable source parameters." if numbered and option.name is not None else None
+        await self._render_section(self._source, source, empty=empty)
         await self._render_section(self._inserts, inserts)
         if action == "read":
             self._scroll.scroll_home(animate=False)
