@@ -55,7 +55,7 @@ from vcpi.commands.track_setup import TRACK_SETUP_REQUEST
 from vcpi.presentation.client_display import display_response
 from vcpi.presentation.command_completion import MUTED_PROMPT_TEXT, completion_row
 from vcpi.presentation.flow_display import display_flow
-from vcpi.presentation.logo import logo_colour
+from vcpi.presentation.logo import PIMPERNEL_ORANGE
 from vcpi.presentation.show_request import parse_show
 from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.presentation.tui import PANEL_SHORTCUTS
@@ -66,10 +66,7 @@ END_OF_RESPONSE = "\x00"
 CONFIRMATION_REQUEST = "\x04"
 
 _PROMPT_TEXT = f"{DISPLAY_NAME}> "
-_PROMPT = FormattedText([
-    (f"#{bytes(logo_colour(i, i, 3, 3)).hex()}", letters)
-    for i, letters in enumerate((DISPLAY_NAME[:1], DISPLAY_NAME[1:2], DISPLAY_NAME[2:]))
-] + [("", _PROMPT_TEXT[len(DISPLAY_NAME):])])
+_PROMPT = FormattedText([(PIMPERNEL_ORANGE, _PROMPT_TEXT)])
 
 
 def _prompt_hint() -> str:

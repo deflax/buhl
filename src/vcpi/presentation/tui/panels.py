@@ -24,6 +24,7 @@ from textual.timer import Timer
 from textual.widgets import Input, Static
 
 from vcpi.presentation.command_completion import completion_row
+from vcpi.presentation.logo import PIMPERNEL_ORANGE
 from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN, PANEL_SHORTCUTS, VIOLACEA_VIOLET
 
@@ -44,18 +45,19 @@ _SLATE = "#506176"
 _SLATE_HOVER = "#5D7189"
 _VCPI_THEME = Theme(
     name="vcpi",
-    primary=VIOLACEA_VIOLET,
+    primary=PIMPERNEL_ORANGE,
+    secondary=VIOLACEA_VIOLET,
     success=DVAISKA_GREEN,
     accent=BANGFACE_YELLOW,
     warning=BANGFACE_YELLOW,
     error="#ba3c5b",
-    # Keep base colors exact when Textual generates shades. Use the same
-    # selection colors in route lists, track lists, and choice buttons.
+    # Keep the brand colors exact and share the neutral states between lists and buttons.
     variables={
-        "primary": VIOLACEA_VIOLET,
+        "primary": PIMPERNEL_ORANGE,
+        "secondary": VIOLACEA_VIOLET,
         "accent": BANGFACE_YELLOW,
         "warning": BANGFACE_YELLOW,
-        "block-cursor-background": VIOLACEA_VIOLET,
+        "success": DVAISKA_GREEN,
         "block-cursor-blurred-background": _SLATE,
         "block-hover-background": _SLATE_HOVER,
         "panel-inactive": _SLATE,
@@ -159,7 +161,7 @@ class _CommandPrompt(Static, can_focus=True):
 class _ShortcutTab(Static):
     DEFAULT_CSS = """
     _ShortcutTab { width: auto; height: 1; padding-right: 1; }
-    _ShortcutTab.-active { text-style: bold underline; }
+    _ShortcutTab.-active { color: $primary; text-style: bold underline; }
     _ShortcutTab:hover { text-style: underline; }
     """
 
@@ -206,7 +208,7 @@ class PanelScreen(Screen[None]):
     PanelScreen .split-browser { height: 1fr; }
     PanelScreen .split-sidebar { width: 32; height: 1fr; }
     PanelScreen .split-detail { width: 1fr; height: 1fr; padding: 0 1; }
-    PanelScreen .panel-heading { color: $accent; text-style: bold; }
+    PanelScreen .panel-heading { color: $primary; text-style: bold; }
     PanelScreen .panel-action {
         height: 1;
         border-top: none !important;

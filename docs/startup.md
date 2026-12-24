@@ -55,12 +55,16 @@ color, and the function keys switch directly from any panel:
 | Green — Mixing & parameters | **F5** Mixer, **F6** Track Parameters |
 | Purple — Less-used panels | **F9** Clock & Transport, **F10** Sequencer, **F11** Signal Check, **F12** Sessions |
 
+Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, primary actions,
+and focused list selections. Parameter sliders are yellow, enabled switches
+and live meters are green, and selected parameter choices are purple.
+
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
 and any unfinished command stay below it.
 Inside a panel, the prompt is aligned to the right.
 On Command, the bar shows the available panel shortcuts; use those function
 keys to keep native mouse scrolling and text selection. Inside a panel the shortcuts are also
-clickable and the current panel is underlined. **F1** or **Ctrl+D** returns to
+clickable and the current panel label is orange and underlined. **F1** or **Ctrl+D** returns to
 Command. At an empty Command prompt, **Ctrl+D** disconnects.
 Start typing on any panel to edit `buhl>` in place, unless a value field has focus.
 Press **Enter** to submit and see the result on Command. The prompt uses the same
