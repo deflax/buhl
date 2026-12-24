@@ -67,10 +67,8 @@ def _view(engine, target) -> dict[str, object]:
     index = _index(target)
     with engine.state_lock:
         track, effects, identity = _selection(engine, index)
-        tracks = [None if item is None else {"name": item.name, "kind": item.source_type}
-                  for item in engine.tracks]
         return {
-            "target": target, "tracks": tracks, "identity": identity,
+            "target": target, "identity": identity,
             "source": None if track is None else {
                 "name": track.name, "kind": track.source_type, "detail": _detail(track),
             },
@@ -214,10 +212,9 @@ def track_setup_request(host: "VcpiCore", payload: str, pending: dict[str, Track
     request = json.loads(payload)
     if not isinstance(request, dict):
         raise ValueError("Expected a Track Setup request.")
-    if not request or request.keys() == {"target"}:
+    if request.keys() == {"target"}:
         pending.pop(client_id, None)
-        target = request["target"] if request else host.track_focus.snapshot()[0] + 1
-        return _view(host.engine, target)
+        return _view(host.engine, request["target"])
     action = request.get("action")
     if action == "browse":
         return _browse(host, request)

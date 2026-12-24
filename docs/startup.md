@@ -51,8 +51,8 @@ color, and the function keys switch directly from any panel:
 
 | Group | Shortcuts |
 |---|---|
-| Yellow — Setup | **F1** Command, **F2** Audio, **F3** MIDI, **F4** Tracks |
-| Green — Track workspace | **F5** focus mixer controls, **F6** focus track parameters |
+| Yellow — Setup | **F1** Command, **F2** Audio, **F3** MIDI |
+| Green — Track workspace | **F4** source and insert setup, **F5** mixer controls, **F6** track parameters |
 | Purple — Less-used panels | **F9** Clock & Transport, **F10** Sequencer, **F11** Signal Check, **F12** Sessions |
 
 Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, and focused list
@@ -109,10 +109,10 @@ to routing without discarding pending edits.
 
 ### Track Workspace
 
-Press **F5** or **F6** at `buhl>` to open the same workspace, starting on the
-daemon's focused track. Use **↑/↓** in the channel list (or click) to browse all
-16 tracks, Cue, and Master without changing daemon focus. The bars show live
-peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
+Press **F4**, **F5**, or **F6** at `buhl>` to open the same workspace, starting
+on the daemon's focused track. Use **↑/↓** in the channel list (or click) to
+browse all 16 tracks, Cue, and Master without changing daemon focus. The bars
+show live peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
 
 On a loaded track, fader, mute, and solo stay visible above the scrolling
 controls. Open **EQ / Delay** to show the rest of the mix controls. **F5**
@@ -135,6 +135,19 @@ live updates don't move a focused slider or replace the exact value you're
 working on. A submitted edit still shows the value the engine accepts.
 Deck seeks and song selections show a **Pending** value until playback
 commits the change.
+
+#### Source and insert setup
+
+Press **F4** to open setup for the selected channel without leaving the
+workspace. Browse Pd or VCV patches, create a loop, load a deck file or
+playlist directory, or add a VST3 effect. You can also enter an asset name or
+path on the daemon. Turn off the deck's sync filter to browse audio without
+a beat grid. **Master** has an insert chain but no source; **Cue** has neither.
+
+Select an insert to preview its removal. Loading, clearing, and removing
+inserts all require confirmation. Choose **Confirm** to apply or **Cancel**
+to leave the setup unchanged. Leaving the preview with **F5** or **F6**
+cancels it and keeps the selected channel.
 
 ### Decks in the Track Workspace
 
@@ -220,20 +233,6 @@ monitoring is active. Leaving the view, switching panels, or disconnecting
 stops capture for that client. Press **Esc** or **Ctrl+G** to return to the
 previous MIDI page.
 
-### Track Setup
-
-Press **F4** to see a track's source and insert chain, or choose **Master** to
-see its inserts. Press **Enter** on a track to open its actions. Browse Pd or
-VCV patches, create a loop track, or append a VST3 effect. You can also enter an
-asset name or path on the daemon. For a deck, choose an audio file or load a whole directory as a
-playlist. Turn off the sync-ready filter for audio that doesn't need a beat grid.
-
-Select an insert to preview its removal. Loading, clearing, and removing inserts
-all show a preview before making changes.
-Read what will change, then choose **Confirm** to apply or **Cancel** to keep
-playing the current setup. Use **F6** for track parameters and deck transport,
-and **F2** or **F3** to configure audio or MIDI routing.
-
 ### Sessions
 
 Press **F12** to browse named [sessions](sessions.md). The preview shows what the
@@ -284,7 +283,7 @@ direct output.
 
 ### Loop Recorder
 
-Create a loop track in **F4 Tracks**, then assign a capture input and open an
+Create a loop track in **F4 Setup**, then assign a capture input and open an
 audio output in **F2 Audio**. In **F6 Params**, select the loop track and open
 **Recorder** in the top-right of its deck section. The full-width recorder view
 shows the capture input and flags anything that still needs setup. The **Rec In**

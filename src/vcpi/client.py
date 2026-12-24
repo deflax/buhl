@@ -50,7 +50,6 @@ from vcpi.commands.parameter_panel import PARAMETER_PANEL_REQUEST
 from vcpi.commands.sequencer_panel import SEQUENCER_PANEL_REQUEST
 from vcpi.commands.sessions_panel import SESSIONS_PANEL_REQUEST
 from vcpi.commands.signal_panel import SIGNAL_PANEL_REQUEST
-from vcpi.commands.track_setup import TRACK_SETUP_REQUEST
 from vcpi.presentation.client_display import display_response
 from vcpi.presentation.command_completion import MUTED_PROMPT_TEXT, completion_row
 from vcpi.presentation.flow_display import display_flow
@@ -130,12 +129,11 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
         from vcpi.presentation.tui.sequencer import SequencerPanel
         from vcpi.presentation.tui.sessions import SessionsPanel
         from vcpi.presentation.tui.signal_check import SignalCheckPanel
-        from vcpi.presentation.tui.track_setup import TrackSetup
 
         pages = {
             "f2": (AUDIO_SETUP_REQUEST, AudioSetup),
             "f3": (MIDI_SETUP_REQUEST, MidiSetup),
-            "f4": (TRACK_SETUP_REQUEST, TrackSetup),
+            "f4": (PARAMETER_PANEL_REQUEST, TrackWorkspace),
             "f5": (PARAMETER_PANEL_REQUEST, TrackWorkspace),
             "f6": (PARAMETER_PANEL_REQUEST, TrackWorkspace),
             "f9": (CLOCK_PANEL_REQUEST, ClockPanel),

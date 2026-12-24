@@ -371,7 +371,7 @@ class TrackSetupSocketTests(unittest.TestCase):
             tracks=[self.track] + [None] * (NUM_TRACKS - 1),
         )
         self.host = SimpleNamespace(
-            engine=self.engine, patches_dir=root, track_focus=SimpleNamespace(snapshot=lambda: (0, None)),
+            engine=self.engine, patches_dir=root,
             midi=SimpleNamespace(midimix=SimpleNamespace(refresh_leds=Mock())),
             load_pd_patch=Mock(), remove_instrument=Mock(), remove_effect=Mock(), load_effect=Mock(),
             prepare_deck_load=VcpiCore.prepare_deck_load, load_deck_catalog=Mock(),
@@ -385,7 +385,7 @@ class TrackSetupSocketTests(unittest.TestCase):
     def test_browse_and_preview_do_not_load_and_confirmation_is_one_use(self):
         (self.root / "New pads.pd").touch()
         item, = self.request(action="browse", kind="pd")["items"]
-        view = self.request()
+        view = self.request(target=1)
         self.assertEqual((view["target"], view["source"]["name"]), (1, "Current pads"))
         preview = self.request(action="preview", target=1, identity=view["identity"], edit="load",
                                kind="pd", value=item["value"])
@@ -420,7 +420,7 @@ class TrackSetupSocketTests(unittest.TestCase):
     def test_confirmed_clear_rejects_a_new_playlist_on_the_same_deck_worker(self):
         self.track.source_type = "deck"
         self.track.deck = {"bank_id": "original"}
-        view = self.request()
+        view = self.request(target=1)
         clear = self.request(action="preview", target=1, identity=view["identity"], edit="clear")
         self.track.deck["bank_id"] = "replacement"
         with self.assertRaises(ValueError):

@@ -17,10 +17,12 @@ from textual.widget import Widget
 from textual.widgets import Button, Input, Label, OptionList, Static, Switch
 from textual.widgets.input import Selection
 
+from vcpi.commands.track_setup import TRACK_SETUP_REQUEST
 from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.presentation.tui.decks import DeckControls
 from vcpi.presentation.tui.loop_recorder import LoopRecorderControls
 from vcpi.presentation.tui.panels import PanelReply, PanelScreen
+from vcpi.presentation.tui.track_setup import TrackSetup
 
 
 class _Slider(Widget, can_focus=True):
@@ -475,6 +477,7 @@ class TrackWorkspace(PanelScreen):
         self._busy: str | None = None
         self._applying: tuple[_ParameterRow | None, dict[str, object]] | None = None
         self._queued_edits: dict[_ParameterRow | None, dict[str, object]] = {}
+        self._queued_setup: dict[str, object] | None = None
         self._reload_pending = False
         self._rows: dict[tuple[int | None, str], _ParameterRow] = {}
         self._rendered_track: tuple[int | str, int | None] | None = None
@@ -497,6 +500,8 @@ class TrackWorkspace(PanelScreen):
         self._scroll.can_focus = False
         self._controls = Vertical(
             self._scroll, Horizontal(self._quick, self._details_toggle, id="mix-strip"), classes="split-detail")
+        self._setup = TrackSetup(self._request_setup, self._set_setup_reviewing)
+        self._setup.display = False
         self._recording_status = Static(id="recording-status", markup=False)
         self._recording_status.display = False
         self._status = Static(id="parameter-status", markup=False)
@@ -504,8 +509,8 @@ class TrackWorkspace(PanelScreen):
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
             yield self._title
-            yield Label("↑/↓ Select · F5 Mix · F6 Params · Ctrl+R Reload · Esc Close", classes="parameter-navigation")
-            yield Horizontal(self._tracks, self._controls, classes="split-browser")
+            yield Label("↑/↓ Select · F4 Setup · F5 Mix · F6 Params · Ctrl+R Reload", classes="parameter-navigation")
+            yield Horizontal(self._tracks, self._controls, self._setup, classes="split-browser")
             yield self._recording_status
             yield self._status
 
@@ -564,15 +569,28 @@ class TrackWorkspace(PanelScreen):
             self._request({"track": track})
 
     def action_reload(self) -> None:
-        if self._tracks.has_focus:
+        if self._setup.display:
+            if (target := self._selected()) is not None:
+                self._setup.select_target(target, reload=True)
+        elif self._tracks.has_focus:
             if self._busy is None:
                 self._read(self._selected())
             elif self._busy != "read":
                 self._reload_pending = True
 
     def action_close(self) -> None:
+        if self._setup.display:
+            if not self._setup.close_view():
+                self.focus_shortcut("f6")
+            return
         if not self._deck_controls.close_view():
             self.return_to_prompt()
+
+    def prepare_departure(self) -> bool:
+        return self._setup.cancel_review()
+
+    def _set_setup_reviewing(self, reviewing: bool) -> None:
+        self._tracks.disabled = reviewing
 
     def _deck_view_changed(self, view: str | None) -> None:
         self.set_class(view == "recorder", "-recorder-view")
@@ -583,15 +601,25 @@ class TrackWorkspace(PanelScreen):
             self._tracks.focus()
 
     def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
-        if (event.option_list is self._tracks and self._state is not None
-                and self._selected() != self._state["track"]):
+        if event.option_list is not self._tracks or self._state is None:
+            return
+        target = self._selected()
+        if target is None:
+            return
+        if self._setup.display:
+            self._setup.select_target(target)
+        if target != self._state["track"]:
             if self._busy is None:
-                self._read(self._selected())
+                self._read(target)
             else:
                 self._controls.disabled = True
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        if event.option_list is self._tracks and not self._controls.disabled:
+        if event.option_list is not self._tracks:
+            return
+        if self._setup.display:
+            self._setup.focus_actions()
+        elif not self._controls.disabled:
             self._focus_controls()
 
     def on_descendant_focus(self, event: events.DescendantFocus) -> None:
@@ -599,10 +627,27 @@ class TrackWorkspace(PanelScreen):
             self._last_parameter = event.widget
 
     def focus_shortcut(self, key: str) -> None:
-        if self._state is None or self._controls.disabled:
+        target = self._selected()
+        if key == "f4" and target is not None:
+            self._pending_shortcut = None
+            if not self._setup.display:
+                self._deck_controls.close_view()
+                self._controls.display = self._status.display = False
+                self._setup.display = True
+                self._setup.select_target(target, reload=True)
+            if target == "cue":
+                self._tracks.focus()
+            else:
+                self._setup.focus_actions()
+            return
+        if (target is None or (self._setup.display and self._setup.cancel_review())
+                or self._controls.disabled or self._busy == "setup"):
             self._pending_shortcut = key
             return
         self._pending_shortcut = None
+        if self._setup.display:
+            self._setup.display = False
+            self._controls.display = self._status.display = True
         if key == "f5":
             self._deck_controls.close_view()
             if self._focus_first_row(self._quick):
@@ -649,21 +694,46 @@ class TrackWorkspace(PanelScreen):
                 and None not in self._queued_edits):
             self._enqueue_edit(None, event.payload)
 
+    def _request_setup(self, data: dict[str, object]) -> None:
+        if self._busy is None:
+            self._send_setup(data)
+        else:
+            self._queued_setup = data
+
+    def _send_setup(self, data: dict[str, object]) -> None:
+        self._busy = "setup"
+        self._request_panel(TRACK_SETUP_REQUEST, data)
+
     async def receive_reply(self, reply: PanelReply) -> None:
         action = self._busy
-        if action != "refresh" or not self._queued_edits:
-            await self._show_reply(reply, action)
-        self._applying = None
-        self._busy = None
+        if action == "setup":
+            self._busy = None
+            if self._setup.receive_reply(reply, focus=not (
+                self.departing or self.command_prompt.has_focus or self._pending_shortcut
+            )):
+                self._reload_pending = True
+            if self._busy is not None:
+                return
+        else:
+            if action != "refresh" or not self._queued_edits:
+                await self._show_reply(reply, action)
+            self._applying = None
+            self._busy = None
         if self._queued_edits:
             row = next(iter(self._queued_edits))
             self._send_edit(row, self._queued_edits.pop(row))
-        elif self._reload_pending or (
-            self._state is not None and self._selected() != self._state["track"]
-            and (action != "read" or reply.data is not None)
-        ):
-            self._reload_pending = False
-            self._read(self._selected())
+        elif self._queued_setup is not None:
+            data, self._queued_setup = self._queued_setup, None
+            self._send_setup(data)
+        elif not self.departing:
+            if self._reload_pending or (
+                self._state is not None and self._selected() != self._state["track"]
+                and (action != "read" or reply.data is not None)
+            ):
+                self._reload_pending = False
+                self._read(self._selected())
+            elif self._pending_shortcut is not None:
+                self.call_after_refresh(self._focus_pending_shortcut)
 
     def _show_applied_value(self, row: _ParameterRow) -> bool:
         return (self._applying is not None and row is self._applying[0] and row not in self._queued_edits
@@ -729,8 +799,6 @@ class TrackWorkspace(PanelScreen):
             self._controls.disabled = True
             return
         self._controls.disabled = False
-        if self._pending_shortcut is not None:
-            self.call_after_refresh(self._focus_pending_shortcut)
         if action != "refresh":
             style = self.app.current_theme.success if action == "apply" else None
             self._status.update(Text(state.get("message", ""), style=style))

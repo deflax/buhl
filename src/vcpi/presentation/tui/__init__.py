@@ -10,7 +10,7 @@ PANEL_SHORTCUTS = (
     ("f1", "Command", BANGFACE_YELLOW),
     ("f2", "Audio", BANGFACE_YELLOW),
     ("f3", "MIDI", BANGFACE_YELLOW),
-    ("f4", "Tracks", BANGFACE_YELLOW),
+    ("f4", "Setup", DVAISKA_GREEN),
     ("f5", "Mixer", DVAISKA_GREEN),
     ("f6", "Params", DVAISKA_GREEN),
     ("f9", "Clock", VIOLACEA_VIOLET),

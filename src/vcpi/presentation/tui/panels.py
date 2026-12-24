@@ -242,6 +242,10 @@ class PanelScreen(Screen[None]):
     def focus_shortcut(self, key: str) -> None:
         """Focus a section when multiple shortcuts open this screen."""
 
+    def _request_panel(self, protocol: str, data: dict[str, object]) -> None:
+        """Send a secondary protocol request through this screen's reply stream."""
+        self._panel_app._send(self, protocol, data)
+
     def return_to_prompt(self) -> None:
         self._panel_app.action_return_to_prompt()
 

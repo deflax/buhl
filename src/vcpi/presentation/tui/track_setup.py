@@ -5,13 +5,12 @@ from typing import Any
 
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Checkbox, Input, Label, OptionList, Static
 from textual.widgets.option_list import Option
 
 from vcpi.presentation.terminal_text import terminal_literal
-from vcpi.presentation.tui.panels import PanelReply, PanelScreen
+from vcpi.presentation.tui.panels import PanelReply
 
 
 _ACTIONS = {
@@ -28,9 +27,9 @@ def _line(text: str) -> Text:
     return Text(terminal_literal(text), no_wrap=True, overflow="ellipsis")
 
 
-class TrackSetup(PanelScreen):
-    BINDINGS = [Binding("escape", "close", show=False), Binding("ctrl+r", "reload", show=False)]
+class TrackSetup(Vertical):
     DEFAULT_CSS = """
+    TrackSetup #track-review, TrackSetup #track-editor { height: 1fr; }
     TrackSetup #track-source { height: auto; max-height: 3; }
     TrackSetup #track-actions { height: auto; max-height: 8; }
     TrackSetup #track-inserts, TrackSetup #track-assets { height: 1fr; }
@@ -39,28 +38,28 @@ class TrackSetup(PanelScreen):
     TrackSetup #track-status { height: auto; max-height: 2; }
     """
 
-    def __init__(self, request: Callable[[dict[str, object]], None]):
-        super().__init__()
+    def __init__(self, request: Callable[[dict[str, object]], None],
+                 set_reviewing: Callable[[bool], None]):
+        super().__init__(classes="split-detail")
         self._request = request
+        self._set_reviewing = set_reviewing
         self._busy: str | None = None
         self._target: int | str | None = None
+        self._request_target: int | str | None = None
         self._view: dict[str, Any] | None = None
-        self._open_target: int | str | None = None
+        self._focus_pending = False
         self._kind = ""
         self._items: list[dict[str, Any]] = []
         self._chosen = ""
         self._token: str | None = None
         self._cancel_requested = False
 
-        self._title = Label("Track Setup", classes="panel-heading")
-        self._tracks = OptionList(id="track-targets", classes="split-sidebar")
         self._source = Static(markup=False)
         self._source_area = VerticalScroll(self._source, id="track-source")
         self._actions = OptionList(id="track-actions")
         self._inserts = OptionList(id="track-inserts")
         self._chain = Static(classes="panel-heading", markup=False)
-        self._overview = Vertical(self._source_area, self._actions, self._chain, self._inserts,
-                                  classes="split-detail")
+        self._overview = Vertical(self._source_area, self._actions, self._chain, self._inserts)
 
         self._asset_title = Label(classes="panel-heading")
         self._assets = OptionList(id="track-assets")
@@ -70,66 +69,62 @@ class TrackSetup(PanelScreen):
         self._browse = Button("Browse", classes="panel-action panel-view-toggle")
         self._back = Button("Back", classes="panel-action panel-view-toggle")
         self._browser = Vertical(self._asset_title, self._assets, self._entry, self._sync,
-                                 Horizontal(self._load, self._browse, self._back, classes="track-buttons"),
-                                 classes="split-detail")
-        self._workspace = Horizontal(self._tracks, self._overview, self._browser, classes="split-browser")
+                                 Horizontal(self._load, self._browse, self._back, classes="track-buttons"))
+        self._editor = Vertical(self._overview, self._browser, id="track-editor")
 
         self._confirmation = Static(markup=False)
         self._review_text = VerticalScroll(self._confirmation)
         self._cancel = Button("Cancel", id="track-cancel", classes="panel-action")
         self._confirm = Button("Confirm", id="track-confirm", classes="panel-action", variant="warning")
         self._review = Vertical(Label("Review change", classes="panel-heading"), self._review_text,
-                                Horizontal(self._cancel, self._confirm, classes="track-buttons"))
+                                Horizontal(self._cancel, self._confirm, classes="track-buttons"), id="track-review")
         self._status = Static(id="track-status", markup=False)
 
-    def compose_page(self) -> ComposeResult:
-        with Vertical(classes="split-page"):
-            yield self._title
-            yield Label("↑/↓ Browse · Enter Choose · Tab Controls · Ctrl+R Reload · Esc Cancel/Close")
-            yield self._workspace
-            yield self._review
-            yield self._status
+    def compose(self) -> ComposeResult:
+        yield Label("Source & Inserts", classes="panel-heading")
+        yield self._editor
+        yield self._review
+        yield self._status
 
     def on_mount(self) -> None:
-        self._review.display = False
-        self.action_reload()
-
-    def _selected(self) -> int | str | None:
-        index = self._tracks.highlighted
-        if index is None:
-            return None
-        return "master" if index == 16 else index + 1
+        self._review.display = self._overview.display = self._browser.display = False
 
     def _send(self, action: str, payload: dict[str, object], status: str) -> None:
         self._busy = action
+        self._request_target = self._target
         self._status.update(status)
         self._request(payload)
 
-    def action_reload(self) -> None:
-        if self._busy is not None or self._review.display:
+    def select_target(self, target: int | str, *, reload: bool = False) -> None:
+        if target == self._target and (not reload or self._busy or self._review.display):
             return
-        self._target = self._selected()
+        self._target = target
+        self._focus_pending = False
         self._view = None
         self._overview.display = self._browser.display = False
-        if not self.command_prompt.has_focus:
-            self._tracks.focus()
-        self._title.update("Track Setup")
-        self._send("read", {} if self._target is None else {"target": self._target}, "Reading track setup…")
+        if not self._busy:
+            self._read_target()
 
-    def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
-        if event.option_list is self._tracks and self._selected() != self._target:
-            self._open_target = None
-            self.action_reload()
+    def _read_target(self) -> None:
+        if self._target == "cue":
+            self._status.update("Cue has no source or inserts. Use F5 for Cue controls.")
+        else:
+            self._send("read", {"target": self._target}, "Reading track setup…")
+
+    def focus_actions(self) -> None:
+        if self._review.display:
+            self._cancel.focus()
+        elif self._browser.display:
+            (self._assets if self._items or self._busy else self._entry).focus()
+        elif self._view is not None:
+            self._actions.focus()
+        elif self._busy:
+            self._focus_pending = True
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
-        if event.option_list is self._tracks and self._busy == "read":
-            self._open_target = self._selected()
+        if self._busy or self._review.display or self._view is None:
             return
-        if self._busy or self._review.display or self._view is None or self._target != self._selected():
-            return
-        if event.option_list is self._tracks:
-            self._show_overview()
-        elif event.option_list is self._actions and self._overview.display:
+        if event.option_list is self._actions and self._overview.display:
             kind = event.option.id
             if kind == "clear":
                 self._preview("clear")
@@ -164,12 +159,6 @@ class TrackSetup(PanelScreen):
         self._view = data
         target = self._target = data["target"]
         master = target == "master"
-        self._title.update("Track Setup · Master" if master else f"Track Setup · Track {target:02}")
-        self._tracks.clear_options().add_options(
-            _line(f"{i:02}  {row['kind']} · {row['name']}" if row else f"{i:02}  Empty")
-            for i, row in enumerate(data["tracks"], 1)
-        ).add_option("Master")
-        self._tracks.highlighted = 16 if master else target - 1
         source = data["source"]
         actions = [] if master else ["pd", "vcv", "deck", "loop"]
         if master or source:
@@ -191,6 +180,7 @@ class TrackSetup(PanelScreen):
         )
         self._inserts.display = bool(effects)
         if effects:
+            self._inserts.highlighted = 0
             self._chain.update("Inserts · Enter to review removal")
         else:
             self._chain.update("No inserts. " + ("Choose Add VST3 effect." if master or source
@@ -216,10 +206,12 @@ class TrackSetup(PanelScreen):
             payload["path"] = path
         self._send("browse", payload, "Browsing…")
 
-    def _show_assets(self, data: dict[str, Any]) -> None:
+    def _show_assets(self, data: dict[str, Any], *, focus: bool) -> None:
         self._items = data["items"]
         self._assets.add_options(_line(("▸ " if item["directory"] else "  ") + item["label"])
                                  for item in self._items)
+        if self._items:
+            self._assets.highlighted = 0
         self._choose(data["path"] or "")
         if self._kind == "deck":
             if any(not item["directory"] for item in self._items):
@@ -230,7 +222,7 @@ class TrackSetup(PanelScreen):
             self._status.update("Choose an item or type a name or path. Load opens a preview.")
         else:
             self._status.update("None found. Enter a name or full path, or choose Back.")
-        if not self.command_prompt.has_focus:
+        if focus:
             (self._assets if self._items else self._entry).focus()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -241,11 +233,11 @@ class TrackSetup(PanelScreen):
         button = event.button
         if self._review.display:
             if button is self._cancel:
-                self.action_close()
+                self.cancel_review()
             elif button is self._confirm and not self._busy and self._token:
                 self._send("apply", {"action": "apply", "token": self._token}, "Applying change…")
             return
-        if self._busy or not self._browser.display or self._selected() != self._target:
+        if self._busy or not self._browser.display:
             return
         if button is self._back:
             self._show_overview()
@@ -262,8 +254,9 @@ class TrackSetup(PanelScreen):
 
     def _preview(self, edit: str, **fields: object) -> None:
         assert self._view is not None
-        self._workspace.display = False
+        self._editor.display = False
         self._review.display = True
+        self._set_reviewing(True)
         self._confirmation.update("")
         self._confirm.disabled = True
         self._cancel.focus()
@@ -271,53 +264,65 @@ class TrackSetup(PanelScreen):
         self._send("preview", {"action": "preview", "target": self._target, "identity": self._view["identity"],
                                "edit": edit, **fields}, "Preparing preview…")
 
-    def action_close(self) -> None:
+    def cancel_review(self) -> bool:
+        if not self._review.display:
+            return False
         if self._busy == "preview":
             self._cancel_requested = True
         elif self._token and not self._busy:
             self._send("cancel", {"action": "cancel", "token": self._token}, "Cancelling…")
-        else:
-            self.return_to_prompt()
+        return True
 
-    async def receive_reply(self, reply: PanelReply) -> None:
+    def close_view(self) -> bool:
+        if self.cancel_review():
+            return True
+        if self._browser.display and not self._busy:
+            self._show_overview()
+            return True
+        return False
+
+    def receive_reply(self, reply: PanelReply, *, focus: bool) -> bool:
+        """Return whether the live controls should be reread after a setup edit."""
         action, self._busy = self._busy, None
         data = reply.data
-        prompt_focused = self.command_prompt.has_focus
+        focus_actions, self._focus_pending = self._focus_pending, False
         if action == "browse":
             self._entry.disabled = False
         # Arrow keys can move faster than the daemon. Only populate the highlighted target.
-        if action in ("read", "browse") and self._selected() != self._target:
-            self.action_reload()
-            return
+        if (action == "read" and self._request_target != self._target
+                or action == "browse" and self._view is None):
+            self._focus_pending = focus_actions
+            self._read_target()
+            return False
         if action == "preview" and data is not None:
             self._token = data["token"]
             if self._cancel_requested:
-                self.action_close()
-                return
+                self.cancel_review()
+                return False
             self._confirmation.update("\n".join(map(terminal_literal, data["confirmation"].split("\n"))))
             self._review_text.scroll_home(animate=False)
             self._confirm.disabled = False
             self._status.update("Esc cancels. Tab to Confirm to apply this change.")
-            return
+            return False
         if self._review.display:
             self._token = None
             self._review.display = False
-            self._workspace.display = True
-            if not prompt_focused:
+            self._editor.display = True
+            self._set_reviewing(False)
+            if focus:
                 (self._load if self._browser.display else self._actions).focus()
         if data is None:
             self._status.update(Text(reply.error, style="red"))
-            if action == "browse" and not prompt_focused:
+            if action == "browse" and focus:
                 self._entry.focus()
         elif action == "browse":
-            self._show_assets(data)
+            self._show_assets(data, focus=focus)
         elif action == "cancel":
             self._status.update("Cancelled. No changes made.")
         else:
             self._show_view(data)
-            if not prompt_focused and (action == "apply" or self._open_target == self._target):
+            if focus and (action == "apply" or focus_actions):
                 self._actions.focus()
-            self._open_target = None
-            self._status.update(Text(terminal_literal(data.get("message", "Change applied." if action == "apply"
-                                                          else "Select a track or Master. Enter opens actions.")),
-                                     style="green" if action == "apply" else ""))
+            message = terminal_literal(data.get("message", "Choose an action or Tab to the insert chain."))
+            self._status.update(Text(message, style="green" if action == "apply" else ""))
+        return action == "apply"

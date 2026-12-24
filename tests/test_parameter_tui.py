@@ -1,7 +1,10 @@
 """Exercise parameter edits and mouse routing when deck controls change shape."""
 
+import asyncio
 import json
-from threading import RLock
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event, RLock
 from types import SimpleNamespace
 import unittest
 
@@ -11,9 +14,11 @@ from textual.widgets import OptionList
 
 from vcpi.audio_state import ParameterSnapshot, PluginSnapshot, TrackSnapshot
 from vcpi.commands.parameter_panel import PARAMETER_PANEL_REQUEST, parameter_panel_request
+from vcpi.commands.track_setup import TRACK_SETUP_REQUEST
 from vcpi.models import TrackFocus
 from vcpi.presentation.tui.controls import TrackWorkspace
 from vcpi.presentation.tui.panels import _PanelApp
+from vcpi.server import VcpiServer
 
 
 class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
@@ -31,15 +36,21 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         engine = SimpleNamespace(state_lock=RLock(), tracks=[self.track, self.lead],
                                  set_parameter=self.set_parameter, deck_command=self.deck_command,
                                  set_track_state=self.set_track_state, running=True,
-                                 track_peak=lambda index: (0.5, 0.1)[index], master_peak=0.25, master_gain=1.0)
+                                 track_peak=lambda index: (0.5, 0.1)[index], master_peak=0.25, master_gain=1.0,
+                                 master_effects=[PluginSnapshot(3, name="Limiter")])
         engine.set_master_gain = lambda value: setattr(engine, "master_gain", value)
         self.cue_state = SimpleNamespace(armed=False, route=None, level=0.5, mix=0.0)
         cue = SimpleNamespace(snapshot=lambda: self.cue_state)
         self.host = SimpleNamespace(engine=engine, track_focus=TrackFocus(), outputs=SimpleNamespace(cue=cue),
                                     loop_recorder=SimpleNamespace(progress=None),
                                     midi=SimpleNamespace(midimix=SimpleNamespace(refresh_leds=lambda _: None)))
+        self.host.load_pd_patch = self.load_patch
+        self.host.remove_effect = self.remove_effect
+        self.host.remove_instrument = self.remove_instrument
+        self.setup_edits = []
+        self.server = VcpiServer(self.host, Path("unused.sock"))
         page = (PARAMETER_PANEL_REQUEST, TrackWorkspace)
-        self.app = _PanelApp(dict.fromkeys(("f5", "f6"), page), "f6", Text("> "), self.request, Buffer(),
+        self.app = _PanelApp(dict.fromkeys(("f4", "f5", "f6"), page), "f6", Text("> "), self.request, Buffer(),
                              lambda key: None)
 
     def set_parameter(self, index, name, value, *, fx_index=None):
@@ -68,12 +79,30 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             setattr(track, field, value)
         return track
 
+    def load_patch(self, index, path):
+        self.setup_edits.append(("load", index, path))
+        old = self.host.engine.tracks[index]
+        plugin = PluginSnapshot(4, parameters={"enabled": ParameterSnapshot(kind="bool")}, values={"enabled": True})
+        self.host.engine.tracks[index] = TrackSnapshot(
+            Path(path).stem, path, plugin, generation=old.generation + 1, source_type="pd")
+
+    def remove_effect(self, index, slot):
+        effects = self.host.engine.master_effects if index is None else self.host.engine.tracks[index].effects
+        self.setup_edits.append(("remove", index, effects.pop(slot).name))
+
+    def remove_instrument(self, index):
+        self.setup_edits.append(("clear", index))
+        self.host.engine.tracks[index] = None
+
     def request(self, protocol, data):
+        if protocol == TRACK_SETUP_REQUEST:
+            reply, _ = self.server._run_command(protocol + " " + json.dumps(data), "test")
+            return reply.splitlines()
         return [json.dumps(parameter_panel_request(self.host, json.dumps(data)))]
 
     async def settle(self, pilot):
         await pilot.pause()
-        if self.app.pending is not None:
+        while self.app.pending is not None:
             await self.app.pending
             await pilot.pause()
 
@@ -291,3 +320,106 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.press("f6")
             self.assertIs(self.app.focused, screen.query_one("#mix-details .parameter-switch"))
             self.assertEqual(len(screen.query("#track-parameters .parameter-row")), 0)
+
+    async def test_setup_loads_a_patch_and_params_follow_without_changing_track(self):
+        with TemporaryDirectory() as directory:
+            self.host.patches_dir = Path(directory)
+            path = self.host.patches_dir / "New lead.pd"
+            path.touch()
+            async with self.app.run_test(size=(80, 24)) as pilot:
+                await self.settle(pilot)
+                screen = self.app.screen
+                tracks = screen.query_one("#parameter-tracks", OptionList)
+                tracks.focus()
+                await pilot.press("down", "f4")
+                await self.settle(pilot)
+                actions = screen.query_one("#track-actions", OptionList)
+                self.assertIs(self.app.focused, actions)
+                self.assertEqual(tracks.highlighted, 1)
+                self.assertIn("Lead", tracks.get_option_at_index(1).prompt.plain)
+                await pilot.press("enter")
+                await self.settle(pilot)
+                assets = screen.query_one("#track-assets", OptionList)
+                self.assertIn("New lead", assets.get_option_at_index(0).prompt.plain)
+                await pilot.press("enter", "enter")
+                await self.settle(pilot)
+                self.assertEqual(self.setup_edits, [])
+                self.assertTrue(tracks.disabled)
+                self.assertGreater(tracks.region.width, 0)
+                await pilot.click("#track-confirm")
+                await pilot.press("f6")
+                await self.settle(pilot)
+
+                self.assertIs(self.app.screen, screen)
+                self.assertEqual(self.setup_edits, [("load", 1, path.stem)])
+                self.assertIn("New lead", tracks.get_option_at_index(1).prompt.plain)
+                self.assertEqual(tracks.highlighted, 1)
+                self.assertEqual(self.host.track_focus.snapshot()[0], 0)
+                enabled = screen.query_one("#track-parameters .parameter-switch")
+                self.assertIs(self.app.focused, enabled)
+                await pilot.press("space")
+                await self.settle(pilot)
+                self.assertFalse(self.host.engine.tracks[1].plugin.values["enabled"])
+
+    async def test_f5_cancels_an_inflight_setup_preview(self):
+        started, release = Event(), Event()
+        request = self.app._request
+        preview_token = []
+
+        def delayed_request(protocol, data):
+            if protocol == TRACK_SETUP_REQUEST and data.get("action") == "preview":
+                reply = request(protocol, data)
+                preview_token.append(json.loads(reply[0])["token"])
+                started.set()
+                if not release.wait(5):
+                    raise TimeoutError("Preview was not released")
+                return reply
+            return request(protocol, data)
+
+        self.app._request = delayed_request
+        async with self.app.run_test(size=(80, 24)) as pilot:
+            await self.settle(pilot)
+            screen = self.app.screen
+            await pilot.press("f4")
+            await self.settle(pilot)
+            try:
+                await pilot.press("end", "enter")
+                self.assertTrue(await asyncio.to_thread(started.wait, 2))
+                await pilot.press("f5")
+            finally:
+                release.set()
+            await self.settle(pilot)
+            self.assertIs(self.app.screen, screen)
+            self.assertIs(self.app.focused, screen.query_one("#quick-mix .parameter-slider"))
+            self.assertFalse(screen.query_one("#parameter-tracks").disabled)
+            self.assertFalse(screen.query_one("#track-review").display)
+            self.assertEqual(self.setup_edits, [])
+            with self.assertRaisesRegex(ValueError, "no longer valid"):
+                request(TRACK_SETUP_REQUEST, {"action": "apply", "token": preview_token[0]})
+
+    async def test_setup_handles_cue_and_master_in_the_shared_channel_list(self):
+        async with self.app.run_test(size=(80, 24)) as pilot:
+            await self.settle(pilot)
+            screen = self.app.screen
+            tracks = screen.query_one("#parameter-tracks", OptionList)
+            tracks.focus()
+            await pilot.press("end", "up", "f4")
+            await self.settle(pilot)
+            self.assertIs(self.app.focused, tracks)
+            self.assertIn("Cue has no source or inserts", screen.query_one("#track-status").render().plain)
+            await pilot.press("down", "enter")
+            await self.settle(pilot)
+            actions = screen.query_one("#track-actions", OptionList)
+            self.assertIs(self.app.focused, actions)
+            self.assertEqual([o.id for o in actions.options], ["fx"])
+            inserts = screen.query_one("#track-inserts", OptionList)
+            inserts.focus()
+            await pilot.press("enter")
+            await self.settle(pilot)
+            await pilot.click("#track-confirm")
+            await self.settle(pilot)
+            self.assertEqual(self.setup_edits, [("remove", None, "Limiter")])
+            await pilot.press("f5")
+            await self.settle(pilot)
+            self.assertIs(self.app.screen, screen)
+            self.assertIs(self.app.focused, screen.query_one("#mix-details .parameter-slider"))
