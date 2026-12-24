@@ -1,19 +1,8 @@
 """Built-in mixer controls exposed through get, set, and the terminal mixer."""
 
-import json
-from typing import TYPE_CHECKING
-
 from vcpi.models import MAX_DELAY_MS, MIXER_EQ_MAX_DB, MIXER_EQ_MIN_DB
 
 from .context import track_index
-
-if TYPE_CHECKING:
-    from vcpi.host import VcpiCore
-
-
-MIXER_PANEL_REQUEST = "\x02mixer"
-_PANEL_VIEW = {"target"}
-_PANEL_WRITE = _PANEL_VIEW | {"generation", "name", "value"}
 
 
 _EQ_RANGE = (MIXER_EQ_MIN_DB, MIXER_EQ_MAX_DB)
@@ -127,42 +116,33 @@ def control(ctx, target, name, raw_value=None):
     _emit_control(ctx.emit, name, actual, bounds, units, describe=raw_value is None)
 
 
-def _panel_snapshot(host, target):
-    engine = host.engine
-    cue = host.outputs.cue.snapshot()
+def mixer_panel_state(engine, tracks, target, track, cue):
+    """Build the workspace's meter list and selected mixer controls under the engine lock."""
     running = engine.running
-    with engine.state_lock:
-        gain = engine.master_gain
-        strips = []
-        for index, track in enumerate(engine.tracks):
-            strips.append({
-                "target": index + 1,
-                "name": track.name if track is not None else None,
-                "peak": engine.track_peak(index) if running and track is not None else 0,
-                "muted": track.muted if track is not None else False,
-                "solo": track.solo if track is not None else False,
-            })
-        strips.extend((
-            {"target": "cue", "name": "Cue", "peak": 0, "armed": cue.armed, "ready": cue.route is not None},
-            {"target": "master", "name": "Master", "peak": engine.master_peak if running else 0},
-        ))
-        if target == "master":
-            parameters = [_panel_control(MASTER_CONTROL, "Master level", gain, CONTROLS)]
-            generation = None
-        elif target == "cue":
-            parameters = [] if cue.route is None else [
-                _panel_control(name, label, getattr(cue, CUE_CONTROLS[name][0]), CUE_CONTROLS)
-                for name, label in _CUE_LABELS.items()
-            ]
-            generation = None
-        else:
-            track = engine.tracks[track_index(target)]
-            parameters = [] if track is None else [
-                _panel_control(name, label, getattr(track, CONTROLS[name][0]), CONTROLS)
-                for name, label in _TRACK_LABELS.items()
-            ]
-            generation = None if track is None else track.generation
-    return {"target": target, "strips": strips, "generation": generation, "groups": [{"parameters": parameters}]}
+    strips = [
+        {"target": index + 1, "name": item.name if item is not None else None,
+         "peak": engine.track_peak(index) if running and item is not None else 0,
+         "muted": item.muted if item is not None else False,
+         "solo": item.solo if item is not None else False}
+        for index, item in enumerate(tracks)
+    ]
+    strips.extend((
+        {"target": "cue", "name": "Cue", "peak": 0, "armed": cue.armed, "ready": cue.route is not None},
+        {"target": "master", "name": "Master", "peak": engine.master_peak if running else 0},
+    ))
+    if target == "master":
+        parameters = [_panel_control(MASTER_CONTROL, "Master level", engine.master_gain, CONTROLS)]
+    elif target == "cue":
+        parameters = [] if cue.route is None else [
+            _panel_control(name, label, getattr(cue, CUE_CONTROLS[name][0]), CUE_CONTROLS)
+            for name, label in _CUE_LABELS.items()
+        ]
+    else:
+        parameters = [] if track is None else [
+            _panel_control(name, label, getattr(track, CONTROLS[name][0]), CONTROLS)
+            for name, label in _TRACK_LABELS.items()
+        ]
+    return strips, parameters
 
 
 def _panel_control(name, label, value, controls):
@@ -171,18 +151,8 @@ def _panel_control(name, label, value, controls):
             "units": units.strip(), "value": value, "choices": (), "bounds": bounds or ()}
 
 
-def mixer_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
-    request = json.loads(payload)
-    if request == {}:
-        return _panel_snapshot(host, host.track_focus.snapshot()[0] + 1)
-    if not isinstance(request, dict) or request.keys() not in (_PANEL_VIEW, _PANEL_WRITE):
-        raise ValueError("expected a mixer target and, when editing, a control and value")
-    target = request["target"]
+def apply_mixer_panel_edit(host, target, request) -> None:
     index = track_index(target) if type(target) is int else None
-    if index is None and target not in ("master", "cue"):
-        raise ValueError("expected a track number, master, or cue")
-    if "value" not in request:
-        return _panel_snapshot(host, target)
 
     generation = request["generation"]
     if index is not None:
@@ -204,6 +174,3 @@ def mixer_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
             raise ValueError(f"{name} requires a number")
         value = _parse_value(name, value, bounds)
     _mixer_value(host, target, name, field, value)
-    reply = _panel_snapshot(host, target)
-    reply["message"] = "Mixer updated."
-    return reply

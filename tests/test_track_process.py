@@ -715,11 +715,12 @@ class SpawnedTrackTests(unittest.TestCase):
         worker = self.worker()
         runtime = self.owner_runtime(worker.test_engine)
         # Without a render commit the acknowledged slot is still just a request.
+        cue = SimpleNamespace(snapshot=lambda: SimpleNamespace(armed=False, route=None))
         host = SimpleNamespace(engine=SimpleNamespace(
-            state_lock=threading.RLock(), tracks=runtime.engine.tracks,
+            state_lock=threading.RLock(), tracks=runtime.engine.tracks, running=False,
             set_parameter=lambda index, name, value, fx_index=None: runtime.track_request(
                 index, "set_parameter", name=name, value=value, fx_index=fx_index),
-        ), loop_recorder=SimpleNamespace(progress=None))
+        ), loop_recorder=SimpleNamespace(progress=None), outputs=SimpleNamespace(cue=cue))
 
         def panel_parameter(snapshot, name):
             return next(parameter for parameter in snapshot["groups"][0]["parameters"] if parameter["name"] == name)

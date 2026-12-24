@@ -1,10 +1,11 @@
-"""Shared live controls and editor for Textual panels."""
+"""The live track workspace and its control widgets."""
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Callable
 from math import isfinite
-from typing import Any
+from typing import Any, NamedTuple
 
 from rich.text import Text
 from textual import events, on
@@ -17,6 +18,8 @@ from textual.widgets import Button, Input, Label, OptionList, Static, Switch
 from textual.widgets.input import Selection
 
 from vcpi.presentation.terminal_text import terminal_literal
+from vcpi.presentation.tui.decks import DeckControls
+from vcpi.presentation.tui.loop_recorder import LoopRecorderControls
 from vcpi.presentation.tui.panels import PanelReply, PanelScreen
 
 
@@ -90,6 +93,10 @@ class _Slider(Widget, can_focus=True):
     def on_mouse_up(self, event: events.MouseUp) -> None:
         if event.button == 1 and self.app.mouse_captured is self:
             self._seek_pointer(event, released=True)
+            self._end_drag()
+
+    def on_blur(self) -> None:
+        if self.app.mouse_captured is self:
             self._end_drag()
 
     def on_unmount(self) -> None:
@@ -180,8 +187,9 @@ class _ParameterRow(Vertical):
             self.row = row
             self.value = value
 
-    def __init__(self, slot: int | None, token: int | None, parameter: dict[str, Any]):
+    def __init__(self, slot: int | None, token: int | None, parameter: dict[str, Any], *, compact: bool):
         super().__init__(classes="parameter-row")
+        self._compact = compact
         self.key = slot, parameter["name"]
         self.token = token
         self.parameter = parameter
@@ -198,8 +206,9 @@ class _ParameterRow(Vertical):
             self._choices = _ChoiceStrip(choices, self._submit)
         else:
             self._entry = _ExactValueInput(placeholder="Exact value", classes="parameter-entry")
-            self._set = Button("Set", classes="panel-action parameter-set", variant="primary",
-                               tooltip="Write the exact value")
+            if not compact:
+                self._set = Button("Set", classes="panel-action parameter-set", variant="primary",
+                                   tooltip="Write the exact value")
             if parameter["bounds"]:
                 self._slider = _Slider(self._adjust, self._seek,
                                        commit_on_release=parameter.get("commit_on_release", False))
@@ -222,13 +231,20 @@ class _ParameterRow(Vertical):
 
     def compose(self) -> ComposeResult:
         yield self._label
-        if self._slider is not None:
-            yield self._slider
-        controls = (self._switch, self._switch_label, self._choices, self._entry, self._set)
-        yield Horizontal(*(widget for widget in controls if widget is not None), classes="parameter-controls")
+        if self._compact and self._slider is not None:
+            yield Horizontal(self._slider, self._entry, classes="parameter-controls")
+        else:
+            if self._slider is not None:
+                yield self._slider
+            controls = (self._switch, self._switch_label, self._choices, self._entry, self._set)
+            yield Horizontal(*(widget for widget in controls if widget is not None), classes="parameter-controls")
 
     def _update_label(self) -> None:
         name, label = self.parameter["name"], self.parameter["label"]
+        if self._compact:
+            value = f" · {_display(self._value)}" if self._slider is not None else ""
+            self._label.update(label + value)
+            return
         caption = label if label == name else f"{label} · {name}"
         current = _display(self._value, self.parameter["units"])
         if self._slider is not None:
@@ -383,53 +399,76 @@ def _same_layout(old, new) -> bool:
     return True
 
 
-class ControlPanel(PanelScreen):
-    heading: str
-    target_field: str
-    options_field: str
-    refresh_interval = 0.5
+# Six cells in 10 dB steps from -60 dBFS. Clip indication is separate.
+_METER_THRESHOLDS = tuple(10 ** (db / 20) for db in range(-60, 0, 10))
+_QUICK_CONTROLS = {".gain", ".mute", ".solo"}
+
+
+class _Strip(NamedTuple):
+    name: str | None
+    bars: int
+    clipping: bool
+    flags: str
+    cue_closed: bool
+
+
+class TrackWorkspace(PanelScreen):
+    heading = "Track Workspace"
+    refresh_interval = 0.25
 
     BINDINGS = [Binding("escape", "close", "Close", show=False),
                 Binding("ctrl+r", "reload", "Reload", show=False)]
     DEFAULT_CSS = """
-    ControlPanel .parameter-groups { height: auto; }
-    ControlPanel .parameter-row, ControlPanel .parameter-controls { height: auto; }
-    ControlPanel .parameter-row { margin-bottom: 1; }
-    ControlPanel .parameter-slider { width: 1fr; height: 1; margin-right: 1; color: $success; }
-    ControlPanel .parameter-slider:focus { background: $boost; }
-    ControlPanel .parameter-entry { width: 13; padding: 0 1; }
-    ControlPanel .parameter-entry, ControlPanel .parameter-entry:focus,
-    ControlPanel .parameter-switch, ControlPanel .parameter-switch:focus {
+    TrackWorkspace .parameter-groups { height: auto; }
+    TrackWorkspace .parameter-row, TrackWorkspace .parameter-controls { height: auto; }
+    TrackWorkspace .parameter-row { margin-bottom: 1; }
+    TrackWorkspace .parameter-slider { width: 1fr; height: 1; margin-right: 1; color: $success; }
+    TrackWorkspace .parameter-slider:focus { background: $boost; }
+    TrackWorkspace .parameter-entry { width: 13; padding: 0 1; }
+    TrackWorkspace .parameter-entry, TrackWorkspace .parameter-entry:focus,
+    TrackWorkspace .parameter-switch, TrackWorkspace .parameter-switch:focus {
         height: 1;
         border: none;
     }
-    ControlPanel .parameter-switch { padding: 0 1; }
-    ControlPanel .parameter-switch:focus { background: $boost; }
-    ControlPanel .parameter-switch .switch--slider {
+    TrackWorkspace .parameter-switch { padding: 0 1; }
+    TrackWorkspace .parameter-switch:focus { background: $boost; }
+    TrackWorkspace .parameter-switch .switch--slider {
         color: #A7B8CF;
         background: $panel-inactive;
     }
-    ControlPanel .parameter-switch.-on .switch--slider { color: $success; }
-    ControlPanel .parameter-switch-label { margin-left: 1; }
-    ControlPanel .parameter-choices { width: 1fr; height: auto; scrollbar-size-horizontal: 1; }
-    ControlPanel Button.panel-action.parameter-choice {
+    TrackWorkspace .parameter-switch.-on .switch--slider { color: $success; }
+    TrackWorkspace .parameter-switch-label { margin-left: 1; }
+    TrackWorkspace .parameter-choices { width: 1fr; height: auto; scrollbar-size-horizontal: 1; }
+    TrackWorkspace Button.panel-action.parameter-choice {
         min-width: 0;
         padding: 0 1;
         margin-right: 1;
         background: $panel-inactive;
         color: $text;
     }
-    ControlPanel Button.panel-action.parameter-choice:hover { background: $panel-hover; }
-    ControlPanel Button.panel-action.parameter-choice.-selected { background: $secondary; text-style: bold; }
-    ControlPanel .parameter-set {
-        min-width: 7;
-        margin-left: 1;
-    }
-    ControlPanel #parameter-status { height: auto; }
+    TrackWorkspace Button.panel-action.parameter-choice:hover { background: $panel-hover; }
+    TrackWorkspace Button.panel-action.parameter-choice.-selected { background: $secondary; text-style: bold; }
+    TrackWorkspace .parameter-set { min-width: 7; margin-left: 1; }
+    TrackWorkspace #parameter-status, TrackWorkspace #recording-status { height: auto; }
+    TrackWorkspace #recording-status { color: $warning; }
+    TrackWorkspace #parameter-controls { width: 1fr; height: 1fr; }
+    TrackWorkspace #mix-strip { dock: top; height: 2; margin-bottom: 1; display: none; }
+    TrackWorkspace.-mix-strip #mix-strip { display: block; }
+    TrackWorkspace #quick-mix { width: 1fr; height: 2; }
+    TrackWorkspace #quick-mix .parameter-row { width: 1fr; margin: 0 1 0 0; }
+    TrackWorkspace #quick-mix .parameter-row.-switch { width: 8; }
+    TrackWorkspace #quick-mix .parameter-entry { width: 8; }
+    TrackWorkspace #quick-mix .parameter-switch { padding: 0; }
+    TrackWorkspace #quick-mix .parameter-switch-label { display: none; }
+    TrackWorkspace #mix-details-toggle { width: 11; min-width: 0; padding: 0; margin-top: 1; }
+    TrackWorkspace.-narrow .split-sidebar { width: 19; }
+    TrackWorkspace.-recorder-view #parameter-tracks,
+    TrackWorkspace.-deck-view #mix-strip,
+    TrackWorkspace.-deck-view .parameter-groups,
+    TrackWorkspace.-deck-view .parameter-navigation { display: none; }
     """
 
-    def __init__(self, request: Callable[[dict[str, object]], None], *,
-                 prefix: Widget | None = None, footer: Widget | None = None):
+    def __init__(self, request: Callable[[dict[str, object]], None]):
         super().__init__()
         self._request = request
         self._state: dict[str, Any] | None = None
@@ -438,25 +477,36 @@ class ControlPanel(PanelScreen):
         self._queued_edits: dict[_ParameterRow | None, dict[str, object]] = {}
         self._reload_pending = False
         self._rows: dict[tuple[int | None, str], _ParameterRow] = {}
+        self._rendered_track: tuple[int | str, int | None] | None = None
+        self._layouts: dict[Widget, list] = {}
+        self._pending_shortcut: str | None = None
+        self._last_parameter: Widget | None = None
+        self._details_open = False
         self._options: dict[int | str, Any] = {}
         self._option_keys: tuple[int | str, ...] = ()
         self._heading = self.heading
         self._title = Label(self._heading, classes="panel-heading", markup=False)
         self._tracks = OptionList(id="parameter-tracks", classes="split-sidebar")
-        self._groups = Vertical(classes="parameter-groups")
-        detail = (self._groups,) if prefix is None else (prefix, self._groups)
-        self._controls = VerticalScroll(*detail, id="parameter-controls", classes="split-detail")
-        self._controls.can_focus = False
-        self._footer = footer
+        self._quick = Horizontal(id="quick-mix")
+        self._details_toggle = Button("EQ / Delay", id="mix-details-toggle", classes="panel-action",
+                                      tooltip="Show or hide EQ and delay")
+        self._mix_details = Vertical(id="mix-details", classes="parameter-groups")
+        self._deck_controls = DeckControls(self._deck_view_changed)
+        self._groups = Vertical(id="track-parameters", classes="parameter-groups")
+        self._scroll = VerticalScroll(self._mix_details, self._deck_controls, self._groups, id="parameter-controls")
+        self._scroll.can_focus = False
+        self._controls = Vertical(
+            self._scroll, Horizontal(self._quick, self._details_toggle, id="mix-strip"), classes="split-detail")
+        self._recording_status = Static(id="recording-status", markup=False)
+        self._recording_status.display = False
         self._status = Static(id="parameter-status", markup=False)
 
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
             yield self._title
-            yield Label("↑/↓ Select · Tab Controls · Ctrl+R Reload · Esc Close", classes="parameter-navigation")
+            yield Label("↑/↓ Select · F5 Mix · F6 Params · Ctrl+R Reload · Esc Close", classes="parameter-navigation")
             yield Horizontal(self._tracks, self._controls, classes="split-browser")
-            if self._footer is not None:
-                yield self._footer
+            yield self._recording_status
             yield self._status
 
     def on_mount(self) -> None:
@@ -464,24 +514,33 @@ class ControlPanel(PanelScreen):
         self._read(None)
         self.set_interval(self.refresh_interval, self._refresh)
 
+    def on_resize(self, event: events.Resize) -> None:
+        self.set_class(event.size.width < 90, "-narrow")
+
     def _selected(self) -> int | str | None:
         row = self._tracks.highlighted
         return None if row is None else self._option_keys[row]
 
-    def _target_options(self, source: list[Any]) -> dict[int | str, Any]:
-        raise NotImplementedError
-
-    def _option_prompt(self, target: int | str, option: Any) -> Text:
-        raise NotImplementedError
-
-    def _target_heading(self, target: int | str, option: Any) -> str:
-        raise NotImplementedError
-
-    def _empty_controls(self, option: Any) -> str:
-        raise NotImplementedError
+    def _option_prompt(self, target: int | str, option: _Strip) -> Text:
+        name, bars, clipping, flags, _ = option
+        number = f"{target:02}" if isinstance(target, int) else "  "
+        return Text.assemble(
+            f"{number} ", ("█" * bars, self.app.current_theme.error if clipping else self.app.current_theme.success),
+            ("·" * (6 - bars) + " ", "dim"), (flags + " ", "bold"),
+            terminal_literal(name if name is not None else "Empty"),
+            no_wrap=True, overflow="ellipsis",
+        )
 
     def _update_options(self, source: list[Any], wanted: int | str) -> None:
-        options = self._target_options(source)
+        options = {}
+        for strip in source:
+            target, peak = strip["target"], strip["peak"]
+            if target == "cue":
+                flags = "On" if strip["armed"] else "Off" if strip["ready"] else "--"
+            else:
+                flags = f"{'M' if strip.get('muted') else '·'}{'S' if strip.get('solo') else '·'}"
+            options[target] = _Strip(strip["name"], bisect_right(_METER_THRESHOLDS, peak), peak >= 1, flags,
+                                     target == "cue" and not strip["ready"])
         keys = tuple(options)
         if keys != self._option_keys:
             self._option_keys = keys
@@ -497,12 +556,12 @@ class ControlPanel(PanelScreen):
         self._busy = "read"
         self._controls.disabled = True
         self._status.update(f"Reading {self.heading.lower()}…")
-        self._request({} if target is None else {self.target_field: target})
+        self._request({} if target is None else {"track": target})
 
     def _refresh(self) -> None:
         if self._busy is None and self._state is not None and (track := self._selected()) is not None:
             self._busy = "refresh"
-            self._request({self.target_field: track})
+            self._request({"track": track})
 
     def action_reload(self) -> None:
         if self._tracks.has_focus:
@@ -512,11 +571,20 @@ class ControlPanel(PanelScreen):
                 self._reload_pending = True
 
     def action_close(self) -> None:
-        self.return_to_prompt()
+        if not self._deck_controls.close_view():
+            self.return_to_prompt()
+
+    def _deck_view_changed(self, view: str | None) -> None:
+        self.set_class(view == "recorder", "-recorder-view")
+        self.set_class(view is not None, "-deck-view")
+        if view is not None:
+            self._scroll.scroll_home(animate=False)
+        else:
+            self._tracks.focus()
 
     def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
         if (event.option_list is self._tracks and self._state is not None
-                and self._selected() != self._state[self.target_field]):
+                and self._selected() != self._state["track"]):
             if self._busy is None:
                 self._read(self._selected())
             else:
@@ -526,12 +594,60 @@ class ControlPanel(PanelScreen):
         if event.option_list is self._tracks and not self._controls.disabled:
             self._focus_controls()
 
-    def _focus_controls(self) -> None:
-        if self._rows:
-            next(iter(self._rows.values())).first_control.focus()
+    def on_descendant_focus(self, event: events.DescendantFocus) -> None:
+        if self._groups in event.widget.ancestors or self._deck_controls in event.widget.ancestors:
+            self._last_parameter = event.widget
 
-    def _show_extra_controls(self, state: dict[str, Any]) -> None:
-        pass
+    def focus_shortcut(self, key: str) -> None:
+        if self._state is None or self._controls.disabled:
+            self._pending_shortcut = key
+            return
+        self._pending_shortcut = None
+        if key == "f5":
+            self._deck_controls.close_view()
+            if self._focus_first_row(self._quick):
+                return
+            if self._focus_first_row(self._mix_details):
+                return
+            self._tracks.focus()
+        elif self._last_parameter is not None and self._last_parameter in self.focus_chain:
+            self._last_parameter.focus()
+        else:
+            self._focus_controls()
+
+    @staticmethod
+    def _focus_first_row(container: Widget) -> bool:
+        if not container.display:
+            return False
+        row = next(iter(container.query(_ParameterRow)), None)
+        if row is None:
+            return False
+        row.first_control.focus()
+        return True
+
+    def _focus_controls(self) -> None:
+        if not (self._deck_controls.focus_first() or self._focus_first_row(self._groups)
+                or self._focus_first_row(self._mix_details) or self._focus_first_row(self._quick)):
+            self._tracks.focus()
+
+    @on(Button.Pressed, "#mix-details-toggle")
+    def _toggle_mix_details(self) -> None:
+        self._details_open = not self._details_open
+        self._mix_details.display = self._details_open
+        self._details_toggle.variant = "primary" if self._details_open else "default"
+        if self._details_open:
+            self._scroll.scroll_home(animate=False)
+            self._focus_first_row(self._mix_details)
+
+    @on(DeckControls.Apply)
+    @on(LoopRecorderControls.Apply)
+    def _apply_track_control(self, event: DeckControls.Apply | LoopRecorderControls.Apply) -> None:
+        if (isinstance(event, LoopRecorderControls.Apply) and self._applying is not None
+                and self._applying[1].get("action") == event.payload["action"]):
+            return
+        if (not self._controls.disabled and self._selected() == event.payload["track"]
+                and None not in self._queued_edits):
+            self._enqueue_edit(None, event.payload)
 
     async def receive_reply(self, reply: PanelReply) -> None:
         action = self._busy
@@ -543,7 +659,7 @@ class ControlPanel(PanelScreen):
             row = next(iter(self._queued_edits))
             self._send_edit(row, self._queued_edits.pop(row))
         elif self._reload_pending or (
-            self._state is not None and self._selected() != self._state[self.target_field]
+            self._state is not None and self._selected() != self._state["track"]
             and (action != "read" or reply.data is not None)
         ):
             self._reload_pending = False
@@ -563,48 +679,84 @@ class ControlPanel(PanelScreen):
             self._status.update(Text(reply.error, style="red"))
             return
         previous = self._state
-        target = state[self.target_field]
+        target = state["track"]
         wanted = self._selected() or target
         if (action == "refresh" and previous == state and wanted == target
                 and not self._controls.disabled):
             return
-        options = state[self.options_field]
-        if previous is None or options != previous[self.options_field]:
+        options = state["strips"]
+        if previous is None or options != previous["strips"]:
             self._update_options(options, wanted)
         self._state = state
         if wanted != target:
             self._controls.disabled = True
             return
         option = self._options[target]
-        heading = self._target_heading(target, option)
+        name = terminal_literal(option.name if option.name is not None else "Empty track")
+        channel = f"Track {target:02} · {name}" if isinstance(target, int) else name
+        heading = f"{self.heading} · {channel}"
         if heading != self._heading:
             self._heading = heading
             self._title.update(heading)
-        self._show_extra_controls(state)
-        groups = state["groups"]
-        if (action in ("apply", "refresh") and previous is not None and previous[self.target_field] == target
-                and previous["generation"] == state["generation"] and _same_layout(previous["groups"], groups)):
+        self._deck_controls.show_deck(state["deck"])
+        self._deck_controls.show_recorder(state["loop"])
+        status = state["recording"]
+        self._recording_status.display = status is not None
+        self._recording_status.update(terminal_literal(status or ""))
+
+        identity = target, state["generation"]
+        if self._rendered_track != identity:
+            self._layouts.clear()
+            self._last_parameter = None
+            self._rendered_track = identity
+        mix = state["mix"]
+        numbered = isinstance(target, int)
+        pinned = numbered and bool(mix)
+        self.set_class(pinned, "-mix-strip")
+        self._mix_details.display = not numbered or (pinned and self._details_open)
+        quick = [p for p in mix if p["name"] in _QUICK_CONTROLS] if pinned else []
+        details = [p for p in mix if p["name"] not in _QUICK_CONTROLS] if pinned else mix
+        await self._render_section(self._quick, [{"parameters": quick}], compact=True)
+        await self._render_section(
+            self._mix_details, [{"parameters": details}],
+            empty="Open a cue output in Audio Setup (F2) before adjusting Cue." if option.cue_closed else None)
+        empty = ("No editable parameters." if option.name is not None
+                 else "Load a source to mix this track or edit its parameters.")
+        await self._render_section(self._groups, state["groups"], empty=empty if numbered else None)
+        if action == "read":
+            self._scroll.scroll_home(animate=False)
+        if self._selected() != target:
+            self._controls.disabled = True
+            return
+        self._controls.disabled = False
+        if self._pending_shortcut is not None:
+            self.call_after_refresh(self._focus_pending_shortcut)
+        if action != "refresh":
+            style = self.app.current_theme.success if action == "apply" else None
+            self._status.update(Text(state.get("message", ""), style=style))
+
+    def _focus_pending_shortcut(self) -> None:
+        if self._pending_shortcut is not None:
+            self.focus_shortcut(self._pending_shortcut)
+
+    async def _render_section(self, container: Widget, groups: list, *,
+                              compact: bool = False, empty: str | None = None) -> None:
+        previous = self._layouts.get(container)
+        if previous is not None and _same_layout(previous, groups):
             for group in groups:
                 for parameter in group["parameters"]:
                     row = self._rows[group.get("fx"), parameter["name"]]
                     row.sync_value(parameter["value"], requested=parameter.get("requested"),
                                    reset=self._show_applied_value(row),
                                    preserve=row in self._queued_edits)
-        else:
-            await self._replace_controls(groups, option)
-            if action == "read":
-                self._controls.scroll_home(animate=False)
-        if self._selected() != target:
-            self._controls.disabled = True
             return
-        self._controls.disabled = False
-        if action != "refresh":
-            style = self.app.current_theme.success if action == "apply" else None
-            self._status.update(Text(state.get("message", ""), style=style))
-
-    async def _replace_controls(self, groups, option: Any) -> None:
-        await self._groups.remove_children()
-        self._rows.clear()
+        self._layouts[container] = groups
+        for row in container.query(_ParameterRow):
+            # Master gain and track gain share a key. A newly mounted row in
+            # another section may already own it when removing the old one.
+            if self._rows.get(row.key) is row:
+                del self._rows[row.key]
+        await container.remove_children()
         widgets = []
         for group in groups:
             if not group["parameters"]:
@@ -612,17 +764,20 @@ class ControlPanel(PanelScreen):
             if group.get("label"):
                 widgets.append(Label(terminal_literal(group["label"]), classes="panel-heading", markup=False))
             for parameter in group["parameters"]:
-                row = _ParameterRow(group.get("fx"), group.get("token"), parameter)
+                row = _ParameterRow(group.get("fx"), group.get("token"), parameter, compact=compact)
+                if compact and parameter["kind"] == "bool":
+                    row.add_class("-switch")
                 self._rows[row.key] = row
                 widgets.append(row)
-        if not widgets:
-            widgets.append(Static(self._empty_controls(option)))
-        await self._groups.mount(*widgets)
+        if not widgets and empty is not None:
+            widgets.append(Static(empty))
+        if widgets:
+            await container.mount(*widgets)
 
     @on(_ParameterRow.Apply)
     def _apply_parameter(self, event: _ParameterRow.Apply) -> None:
         state = self._state
-        if (state is None or state[self.target_field] != self._selected() or self._controls.disabled
+        if (state is None or state["track"] != self._selected() or self._controls.disabled
                 or self._rows.get(event.row.key) is not event.row or self._busy == "read"):
             return
         pending = self._queued_edits.get(event.row)
@@ -631,7 +786,7 @@ class ControlPanel(PanelScreen):
         if event.value == (event.row.control_value if pending is None else pending["value"]):
             return
         slot, name = event.row.key
-        request = {self.target_field: state[self.target_field], "generation": state["generation"],
+        request = {"track": state["track"], "generation": state["generation"],
                    "name": name, "value": event.value}
         if slot is not None:
             request.update(fx=slot, token=event.row.token)

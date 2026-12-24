@@ -19,8 +19,8 @@ from vcpi.audio.routes import AudioRoute
 from vcpi.commands.parameter_panel import PARAMETER_PANEL_REQUEST
 from vcpi.loop_recording import LoopRecorder
 from vcpi.models import InstrumentTrack, NUM_TRACKS, TrackFocus
+from vcpi.presentation.tui.controls import TrackWorkspace
 from vcpi.presentation.tui.panels import _PanelApp
-from vcpi.presentation.tui.parameters import ParameterPanel
 from vcpi.server import VcpiServer
 
 
@@ -38,6 +38,7 @@ class LoopPanelTests(unittest.TestCase):
                   InstrumentTrack("Bass loop", "", None, source_type="loop", generation=4)]
         engine = SimpleNamespace(tracks=tracks + [None] * (NUM_TRACKS - len(tracks)),
                                  running=True, input_latency_ms=None, _closed=False, _failure=None,
+                                 track_peak=lambda _: 0, master_peak=0,
                                  _health=[1], state_lock=RLock())
         focus = TrackFocus()
         self.outputs = OutputRouting(engine, focus)
@@ -150,7 +151,7 @@ class LoopPanelTests(unittest.TestCase):
                 reply, _ = self.server._run_command(protocol + " " + json.dumps(payload), "params")
                 return reply.splitlines()
 
-            app = _PanelApp({"f6": (PARAMETER_PANEL_REQUEST, ParameterPanel)}, "f6", Text("> "),
+            app = _PanelApp({"f6": (PARAMETER_PANEL_REQUEST, TrackWorkspace)}, "f6", Text("> "),
                             request, Buffer(), lambda key: None)
             self.host.engine.tracks[2] = InstrumentTrack("Deck", "", None, source_type="deck")
             async with app.run_test(size=(80, 24)) as pilot:
@@ -165,6 +166,7 @@ class LoopPanelTests(unittest.TestCase):
                 tracks = screen.query_one("#parameter-tracks")
                 toggle = screen.query_one("#loop-toggle")
                 status = screen.query_one("#recording-status")
+                tracks.focus()
                 await pilot.press("down")
                 await settle()
                 self.assertTrue(toggle.display)

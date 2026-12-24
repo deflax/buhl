@@ -104,6 +104,8 @@ class ControlledInstrument:
 class LocalRemoteEngine(RemoteAudioEngine):
     """Exercise production control batching using a protocol-only plugin mock."""
 
+    running = False
+
     def __init__(self, owner, worker):
         self.owner = owner
         self.worker = worker
@@ -178,11 +180,12 @@ class ParameterRestoreTests(unittest.TestCase):
         self.remote._state_condition = threading.RLock()
         focus = TrackFocus()
         focus.select(2)
+        cue = SimpleNamespace(snapshot=lambda: SimpleNamespace(armed=False, route=None))
         host = SimpleNamespace(engine=self.remote, track_focus=focus,
-                               loop_recorder=SimpleNamespace(progress=None))
+                               loop_recorder=SimpleNamespace(progress=None), outputs=SimpleNamespace(cue=cue))
         focused = parameter_panel_request(host, "{}")
         self.assertEqual(focused["track"], 3)
-        self.assertEqual(focused["tracks"][:3], [None, None, "controls"])
+        self.assertEqual([strip["name"] for strip in focused["strips"][:3]], [None, None, "controls"])
         opened = parameter_panel_request(host, json.dumps({"track": 3}))
         self.assertEqual([group["fx"] for group in opened["groups"]], [0, 1])
         edit = {"track": 3, "fx": 1, "generation": opened["generation"], "token": opened["groups"][1]["token"]}

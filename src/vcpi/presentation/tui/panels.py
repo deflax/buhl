@@ -181,11 +181,11 @@ class _ShortcutBar(Vertical, can_focus=False, can_focus_children=False):
     _ShortcutBar HorizontalScroll { height: 1; align-horizontal: right; scrollbar-size: 0 0; }
     """
 
-    def __init__(self, active: str):
-        tabs = [_ShortcutTab(key, label, color, active=key == active) for key, label, color in PANEL_SHORTCUTS]
+    def __init__(self, active: tuple[str, ...]):
+        tabs = [_ShortcutTab(key, label, color, active=key in active) for key, label, color in PANEL_SHORTCUTS]
         split = (len(tabs) + 1) // 2
         self._tail = tabs[split:]
-        self._second_row = HorizontalScroll(*(_ShortcutTab(key, label, color, active=key == active)
+        self._second_row = HorizontalScroll(*(_ShortcutTab(key, label, color, active=key in active)
                                               for key, label, color in PANEL_SHORTCUTS[split:]))
         self._second_row.display = False
         super().__init__(HorizontalScroll(*tabs), self._second_row)
@@ -233,11 +233,14 @@ class PanelScreen(Screen[None]):
         with Vertical(classes="panel-page"):
             yield from self.compose_page()
         yield self.command_prompt.completions
-        yield _ShortcutBar(self._panel_app.active_page)
+        yield _ShortcutBar(self._panel_app.active_shortcuts)
         yield self.command_prompt
 
     def compose_page(self) -> ComposeResult:
         raise NotImplementedError
+
+    def focus_shortcut(self, key: str) -> None:
+        """Focus a section when multiple shortcuts open this screen."""
 
     def return_to_prompt(self) -> None:
         self._panel_app.action_return_to_prompt()
@@ -294,6 +297,11 @@ class _PanelApp(App[list[KeyPress]], inherit_bindings=False):
     def active_page(self) -> str:
         return self._page
 
+    @property
+    def active_shortcuts(self) -> tuple[str, ...]:
+        page = self._pages[self._page]
+        return tuple(key for key, candidate in self._pages.items() if candidate == page)
+
     def on_mount(self) -> None:
         # Switch only between pushed screens: Textual's default screen has no result callback.
         self.push_screen(self._make_page(self._page))
@@ -301,12 +309,18 @@ class _PanelApp(App[list[KeyPress]], inherit_bindings=False):
     def _make_page(self, key: str) -> PanelScreen:
         protocol, factory = self._pages[key]
         page = factory(lambda data: self._send(page, protocol, data))
+        page.call_after_refresh(page.focus_shortcut, key)
         return page
 
     def action_open_page(self, key: str) -> None:
-        if not self._returning:
-            self._next_page = key
-            self._advance()
+        if not self._returning and key in self._pages:
+            if self._pages[key] == self._pages[self._page]:
+                self._next_page = self._page
+                if isinstance(screen := self.screen, PanelScreen):
+                    screen.focus_shortcut(key)
+            else:
+                self._next_page = key
+                self._advance()
 
     def action_return_to_prompt(self) -> None:
         self._returning = True
@@ -333,7 +347,7 @@ class _PanelApp(App[list[KeyPress]], inherit_bindings=False):
         else:
             self._page = self._next_page
             page = self._make_page(self._page)
-            keep_prompt_focus = isinstance(self.focused, _CommandPrompt)
+            keep_prompt_focus = isinstance(self.focused, _CommandPrompt) and len(self.active_shortcuts) == 1
             self.switch_screen(page)
             if keep_prompt_focus:
                 page.call_after_refresh(page.command_prompt.focus)

@@ -19,7 +19,6 @@ from vcpi.client import _read_response_lines
 from vcpi.commands.audio_setup import AUDIO_SETUP_REQUEST
 from vcpi.commands.clock_panel import CLOCK_PANEL_REQUEST
 from vcpi.commands.midi_setup import MIDI_SETUP_REQUEST
-from vcpi.commands.mixer import MIXER_PANEL_REQUEST
 from vcpi.commands.parameter_panel import PARAMETER_PANEL_REQUEST
 from vcpi.commands.sequencer_panel import SEQUENCER_PANEL_REQUEST
 from vcpi.commands.sessions_panel import SESSIONS_PANEL_REQUEST
@@ -157,8 +156,10 @@ class MixerSocketTests(unittest.TestCase):
             master_gain=1.0, set_track_state=Mock(), set_master_gain=Mock(),
         )
         cue = SimpleNamespace(snapshot=lambda: SimpleNamespace(route=None, armed=False, level=0.1, mix=0.0))
-        server = VcpiServer(SimpleNamespace(engine=engine, outputs=SimpleNamespace(cue=cue)), Path("unused.sock"))
-        read, _ = server._run_command(MIXER_PANEL_REQUEST + ' {"target":1}', "mixer")
+        host = SimpleNamespace(engine=engine, outputs=SimpleNamespace(cue=cue),
+                               loop_recorder=SimpleNamespace(progress=None))
+        server = VcpiServer(host, Path("unused.sock"))
+        read, _ = server._run_command(PARAMETER_PANEL_REQUEST + ' {"track":1}', "mixer")
         generation = json.loads(read)["generation"]
         tracks[0] = TrackSnapshot("Replacement", "", PluginSnapshot(2), generation=12, source_type="pd")
         for target, version, name, value, message in (
@@ -168,9 +169,9 @@ class MixerSocketTests(unittest.TestCase):
             ("master", None, ".gain", 1.1, "between"),
             ("master", None, ".solo", True, "unknown mixer control"),
         ):
-            request = {"target": target, "generation": version, "name": name, "value": value}
+            request = {"track": target, "generation": version, "name": name, "value": value}
             with self.subTest(request=request), self.assertRaisesRegex(ValueError, message):
-                server._run_command(MIXER_PANEL_REQUEST + " " + json.dumps(request), "mixer")
+                server._run_command(PARAMETER_PANEL_REQUEST + " " + json.dumps(request), "mixer")
         engine.set_track_state.assert_not_called()
         engine.set_master_gain.assert_not_called()
 
@@ -185,10 +186,12 @@ class DeckSocketTests(unittest.TestCase):
         )
         self.engine = SimpleNamespace(
             state_lock=threading.Lock(), tracks=[None, self.deck] + [None] * (NUM_TRACKS - 2),
+            running=False,
             set_parameter=Mock(), deck_command=Mock(return_value=None),
         )
+        cue = SimpleNamespace(snapshot=lambda: SimpleNamespace(armed=False, route=None))
         host = SimpleNamespace(engine=self.engine, track_focus=SimpleNamespace(snapshot=lambda: (1, None)),
-                               loop_recorder=SimpleNamespace(progress=None))
+                               loop_recorder=SimpleNamespace(progress=None), outputs=SimpleNamespace(cue=cue))
         self.server = VcpiServer(host, Path("unused.sock"))
 
     def request(self, **payload):

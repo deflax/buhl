@@ -46,7 +46,6 @@ from vcpi.commands.audio_setup import AUDIO_SETUP_REQUEST
 from vcpi.commands.clock_panel import CLOCK_PANEL_REQUEST
 from vcpi.commands.hints import command_hint
 from vcpi.commands.midi_setup import MIDI_SETUP_REQUEST
-from vcpi.commands.mixer import MIXER_PANEL_REQUEST
 from vcpi.commands.parameter_panel import PARAMETER_PANEL_REQUEST
 from vcpi.commands.sequencer_panel import SEQUENCER_PANEL_REQUEST
 from vcpi.commands.sessions_panel import SESSIONS_PANEL_REQUEST
@@ -125,10 +124,9 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
             return
         from vcpi.presentation.tui.audio_setup import AudioSetup
         from vcpi.presentation.tui.clock import ClockPanel
+        from vcpi.presentation.tui.controls import TrackWorkspace
         from vcpi.presentation.tui.midi_setup import MidiSetup
-        from vcpi.presentation.tui.mixer import MixerPanel
         from vcpi.presentation.tui.panels import run_panels
-        from vcpi.presentation.tui.parameters import ParameterPanel
         from vcpi.presentation.tui.sequencer import SequencerPanel
         from vcpi.presentation.tui.sessions import SessionsPanel
         from vcpi.presentation.tui.signal_check import SignalCheckPanel
@@ -138,8 +136,8 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
             "f2": (AUDIO_SETUP_REQUEST, AudioSetup),
             "f3": (MIDI_SETUP_REQUEST, MidiSetup),
             "f4": (TRACK_SETUP_REQUEST, TrackSetup),
-            "f5": (MIXER_PANEL_REQUEST, MixerPanel),
-            "f6": (PARAMETER_PANEL_REQUEST, ParameterPanel),
+            "f5": (PARAMETER_PANEL_REQUEST, TrackWorkspace),
+            "f6": (PARAMETER_PANEL_REQUEST, TrackWorkspace),
             "f9": (CLOCK_PANEL_REQUEST, ClockPanel),
             "f10": (SEQUENCER_PANEL_REQUEST, SequencerPanel),
             "f11": (SIGNAL_PANEL_REQUEST, SignalCheckPanel),

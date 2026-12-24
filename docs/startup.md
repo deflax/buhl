@@ -52,7 +52,7 @@ color, and the function keys switch directly from any panel:
 | Group | Shortcuts |
 |---|---|
 | Yellow — Setup | **F1** Command, **F2** Audio, **F3** MIDI, **F4** Tracks |
-| Green — Mixing & parameters | **F5** Mixer, **F6** Track Parameters |
+| Green — Track workspace | **F5** focus mixer controls, **F6** focus track parameters |
 | Purple — Less-used panels | **F9** Clock & Transport, **F10** Sequencer, **F11** Signal Check, **F12** Sessions |
 
 Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, and focused list
@@ -107,12 +107,21 @@ counts. Peaks are lifetime high-water marks, not live meters; use **F11
 Signal Check** for current mixer peaks. Press **Esc** or **Ctrl+T** to return
 to routing without discarding pending edits.
 
-### Track Parameters
+### Track Workspace
 
-Press **F6** at `buhl>` to open Track Parameters. The focused track is selected
-initially. Use **↑/↓** in the list of all 16 tracks to show a different track's
-source and insert controls on the right, without changing daemon focus.
-Use **Tab** to move between controls and **Ctrl+R** from the track list to reload.
+Press **F5** or **F6** at `buhl>` to open the same workspace, starting on the
+daemon's focused track. Use **↑/↓** in the channel list (or click) to browse all
+16 tracks, Cue, and Master without changing daemon focus. The bars show live
+peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
+
+On a loaded track, fader, mute, and solo stay visible above the scrolling
+controls. Open **EQ / Delay** to show the rest of the mix controls. **F5**
+focuses the fader; **F6** returns to the last focused source, deck, or insert
+control on the selected track. Neither key changes the selected channel.
+Use **Tab** to move between controls and **Ctrl+R** from the list to reload.
+
+Select Master to adjust its level, or Cue for on/off, level, and cue/master
+blend. Open a cue output in **F2 Audio** before adjusting Cue.
 
 Flip switches **On** or **Off** by clicking or pressing **Space** or **Enter**.
 Choose an option from the horizontal strip by clicking it or pressing **←/→**.
@@ -120,27 +129,14 @@ Switches and choices apply immediately. Most sliders update the exact-value
 field and apply as you drag. The deck **index** and **seek** sliders preview
 the position while you drag and apply only when you release. **←/→** applies
 each step. To enter a value manually, click or tab into the field and type over
-the selected value, then click **Set** or press **Enter**. Use **Ctrl+A** to
-select the whole value again. **Current** keeps updating while you edit, but
+the selected value, then press **Enter** or click **Set** where shown.
+Use **Ctrl+A** to select the whole value again. **Current** keeps updating while you edit, but
 live updates don't move a focused slider or replace the exact value you're
 working on. A submitted edit still shows the value the engine accepts.
 Deck seeks and song selections show a **Pending** value until playback
 commits the change.
 
-### Mixer
-
-Press **F5** at `buhl>` to open the Mixer. The left list shows Master, Cue,
-and all 16 tracks. Meter bars show live peaks (post-fader on tracks), and
-**M** and **S** mark muted and soloed tracks. Use **↑/↓** or click to select
-a channel without changing the daemon's track focus.
-
-On the right, adjust a loaded track's fader, mute, solo, EQ, or delay; select
-Master for its level or Cue for its on/off, level, and cue/master blend. Open a
-cue output in **F2 Audio Setup** before adjusting Cue.
-Sliders and switches apply immediately. Type an exact value and press
-**Enter** or click **Set** to write it. Press **Esc** to return to the prompt.
-
-### Decks in Track Parameters
+### Decks in the Track Workspace
 
 In **F6 Params**, select a deck or loop track to see its waveform and
 transport above the exposed parameters without changing the daemon's track
