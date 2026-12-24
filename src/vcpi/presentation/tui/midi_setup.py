@@ -53,11 +53,9 @@ class MidiSetup(PanelScreen):
         self._controller_pending: dict[str, object] | None = None
         self._routing_dirty = False
         self._subpages = ContentSwitcher(initial="midi-controllers", id="midi-subpages")
-        self._toggle_view = Button("General MIDI", id="midi-toggle-view",
-                                   classes="panel-action panel-view-toggle")
+        self._toggle_view = Button("General MIDI", id="midi-toggle-view", classes="panel-action")
         self._controllers = HardwareControllers(self._request_controller, id="midi-controllers")
-        self._toggle_monitor = Button("MIDI Monitor", id="midi-monitor-view",
-                                      classes="panel-action panel-view-toggle")
+        self._toggle_monitor = Button("MIDI Monitor", id="midi-monitor-view", classes="panel-action")
         self._monitor = MidiMonitorView(self._pause_monitor, self._clear_monitor, id="midi-monitor")
         self._monitor_return = "midi-controllers"
         self._monitor_open = False
@@ -77,7 +75,7 @@ class MidiSetup(PanelScreen):
         self._grid = DataTable(id="midi-grid", show_header=False, disabled=True)
         self._destinations = OptionList(id="midi-destinations", disabled=True)
         self._change = Static("Select a channel to edit its route.", classes="midi-line", markup=False)
-        self._apply = Button("Apply", classes="panel-action", variant="primary", disabled=True)
+        self._apply = Button("Apply", classes="panel-action", disabled=True)
         self._status = Static("Reading MIDI setup…", classes="midi-line", markup=False)
 
     def compose_page(self) -> ComposeResult:

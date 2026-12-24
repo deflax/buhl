@@ -213,15 +213,15 @@ class PanelScreen(Screen[None]):
     PanelScreen .panel-heading { color: $primary; text-style: bold; }
     PanelScreen Button.panel-action {
         height: 1;
-        background: $secondary-muted;
+        background: $secondary;
+        color: $text;
         border-top: none !important;
         border-bottom: none !important;
     }
-    PanelScreen .panel-action:focus { text-style: bold reverse; }
-    PanelScreen Button.panel-action.-primary { background: $secondary; color: $text; }
-    PanelScreen Button.panel-action:hover,
-    PanelScreen Button.panel-action.-primary:hover { background: $secondary-darken-1; }
-    PanelScreen Button.panel-view-toggle { color: $text-secondary; }
+    PanelScreen Button.panel-action:focus { text-style: bold reverse; }
+    PanelScreen Button.panel-action:hover { background: $secondary-darken-1; }
+    PanelScreen Button.panel-action.-warning { background: $warning; color: $background; }
+    PanelScreen Button.panel-action.-warning:hover { background: $warning-darken-1; }
     """
 
     def __init__(self) -> None:

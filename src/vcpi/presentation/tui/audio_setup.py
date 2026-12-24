@@ -70,7 +70,7 @@ class AudioSetup(PanelScreen):
         self._busy: str | None = None
         self._targets = OptionList(id="audio-targets", classes="split-sidebar")
         self._title = Label(_PICKER_TITLE, classes="panel-heading")
-        self._toggle_view = Button("Diagnostics", id="audio-toggle-view", classes="panel-action panel-view-toggle")
+        self._toggle_view = Button("Diagnostics", id="audio-toggle-view", classes="panel-action")
         self._views = ContentSwitcher(initial="audio-routing", id="audio-views")
         self._diagnostics = AudioDiagnostics(self.action_refresh_diagnostics, id="audio-diagnostics")
         self._diagnostics_pending = False
@@ -81,7 +81,7 @@ class AudioSetup(PanelScreen):
         self._notes = Static(id="audio-note", markup=False)
         self._status = Static(id="audio-status", markup=False)
         self._validation = Static(id="audio-validation", markup=False)
-        self._apply = Button("Apply", variant="primary", classes="panel-action", disabled=True)
+        self._apply = Button("Apply", classes="panel-action", disabled=True)
         self._reload = Button("Reload", classes="panel-action")
 
     def compose_page(self) -> ComposeResult:

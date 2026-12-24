@@ -209,8 +209,7 @@ class _ParameterRow(Vertical):
         else:
             self._entry = _ExactValueInput(placeholder="Exact value", classes="parameter-entry")
             if not compact:
-                self._set = Button("Set", classes="panel-action parameter-set", variant="primary",
-                                   tooltip="Write the exact value")
+                self._set = Button("Set", classes="panel-action parameter-set", tooltip="Write the exact value")
             if parameter["bounds"]:
                 self._slider = _Slider(self._adjust, self._seek,
                                        commit_on_release=parameter.get("commit_on_release", False))
@@ -508,7 +507,7 @@ class TrackWorkspace(PanelScreen):
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
             yield Horizontal(
-                self._title, Button("Setup", id="workspace-setup", classes="panel-action panel-view-toggle",
+                self._title, Button("Setup", id="workspace-setup", classes="panel-action",
                                     tooltip="Set up the selected channel (F4)"), id="workspace-header")
             yield Label("↑/↓ Select · F4 Setup · F5 Params · F6 Mix · Ctrl+R Reload", classes="parameter-navigation")
             yield Horizontal(self._tracks, self._controls, self._setup, classes="split-browser")

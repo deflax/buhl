@@ -61,12 +61,11 @@ class DeckControls(Vertical):
         self._rows: dict[str, _SongRow] = {}
         self._playlist = OptionList(id="deck-playlist")
         self._playlist.display = False
-        self._playlist_toggle = Button("Show Playlist", id="deck-playlist-toggle",
-                                       classes="panel-action panel-view-toggle")
+        self._playlist_toggle = Button("Show Playlist", id="deck-playlist-toggle", classes="panel-action")
         self._playlist_toggle.display = False
-        self._recorder_toggle = Button("Recorder", id="loop-toggle", classes="panel-action panel-view-toggle")
+        self._recorder_toggle = Button("Recorder", id="loop-toggle", classes="panel-action")
         self._recorder_toggle.display = False
-        self._back = Button("Back to Params", id="deck-back", classes="panel-action panel-view-toggle")
+        self._back = Button("Back to Params", id="deck-back", classes="panel-action")
         self._back.display = False
         self._recorder = LoopRecorderControls()
         self._heading = Label("Deck", classes="panel-heading", markup=False)

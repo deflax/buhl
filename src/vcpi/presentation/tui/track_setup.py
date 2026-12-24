@@ -65,9 +65,9 @@ class TrackSetup(Vertical):
         self._assets = OptionList(id="track-assets")
         self._entry = Input(id="track-value")
         self._sync = Checkbox("Sync filter", value=True, id="track-sync")
-        self._load = Button("Load", id="track-load", classes="panel-action", variant="primary")
-        self._browse = Button("Browse", classes="panel-action panel-view-toggle")
-        self._back = Button("Back", classes="panel-action panel-view-toggle")
+        self._load = Button("Load", id="track-load", classes="panel-action")
+        self._browse = Button("Browse", classes="panel-action")
+        self._back = Button("Back", classes="panel-action")
         self._browser = Vertical(self._asset_title, self._assets, self._entry, self._sync,
                                  Horizontal(self._load, self._browse, self._back, classes="track-buttons"))
         self._editor = Vertical(self._overview, self._browser, id="track-editor")

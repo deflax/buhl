@@ -77,7 +77,7 @@ class SessionsPanel(PanelScreen):
         self._load = Button("Load", id="session-load", classes="panel-action", disabled=True)
         self._overwrite = Button("Overwrite", id="session-overwrite", classes="panel-action", disabled=True)
         self._entry = Input(placeholder="New session name", id="session-name")
-        self._save = Button("Save As", id="session-save-as", classes="panel-action", variant="primary")
+        self._save = Button("Save As", id="session-save-as", classes="panel-action")
         self._workspace = Vertical(
             Label("↑/↓ Browse · Enter Preview · Tab Controls · Ctrl+R Reload · Esc Close"),
             Horizontal(self._list, self._preview, classes="split-browser"),

@@ -35,8 +35,7 @@ class _PortPicker(Vertical):
         self.direction = direction
         self._label = label
         self.choices = OptionList(id=f"controller-{direction}")
-        self.apply = Button(f"Apply {label}", id=f"controller-apply-{direction}",
-                            classes="panel-action", variant="primary")
+        self.apply = Button(f"Apply {label}", id=f"controller-apply-{direction}", classes="panel-action")
         self.expected: dict[str, str | None] = {}
 
     def compose(self) -> ComposeResult:
