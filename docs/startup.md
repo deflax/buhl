@@ -58,9 +58,9 @@ menu is active. The original function keys still switch panels while editing:
 
 Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, and focused list
 selections. Sliders, enabled switches, and live meters share the success green
-(`#00C600`). Actions and selected parameter choices are purple. Warnings use
-yellow (`#FFFF00`), errors and clipping use red (`#FF0000`), and the Clock's
-stopped indicator uses amber (`#FD971F`).
+(`#00C600`). Actions and selected parameter choices are purple. Warnings and
+the Clock's stopped indicator use Bangface Yellow (`#FFE037`). Errors and
+clipping use red (`#FF0000`).
 
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
 and any unfinished command stay below it.

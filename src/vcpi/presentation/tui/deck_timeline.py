@@ -7,13 +7,13 @@ from typing import Any
 from rich.text import Text
 from textual.widgets import Static
 
-from vcpi.presentation.tui import DVAISKA_GREEN, STATUS_WARNING
+from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN
 
 
 _WAVE_ROWS = 3
 _BARS = " ▁▂▃▄▅▆▇█"
 _CURRENT_MARKER_STYLE = f"bold {DVAISKA_GREEN}"
-_PENDING_MARKER_STYLE = f"bold {STATUS_WARNING}"
+_PENDING_MARKER_STYLE = f"bold {BANGFACE_YELLOW}"
 
 
 @lru_cache(maxsize=1)

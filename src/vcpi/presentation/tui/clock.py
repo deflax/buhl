@@ -141,8 +141,8 @@ class ClockPanel(PanelScreen):
         before, self._last = self._last or {}, state
         if any(before.get(key) != state[key] for key in ("bpm", "bar", "beat", "running")):
             transport = "RUNNING" if state["running"] else "STOPPED"
-            color = (self.app.current_theme.success if state["running"]
-                     else self.app.theme_variables["transport-stopped"])
+            theme = self.app.current_theme
+            color = theme.success if state["running"] else theme.warning
             position = ("Position —" if state["bar"] is None else
                         f"Bar {state['bar']} · Beat {state['beat']}/{state['beats_per_bar']}")
             self._position.update(Text.assemble((f"{_tempo_label(state['bpm'])} BPM", "bold"), "  ·  ",

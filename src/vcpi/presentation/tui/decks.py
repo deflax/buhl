@@ -11,7 +11,7 @@ from textual.widgets import Button, Label, OptionList, Static
 from textual.widgets.option_list import Option
 
 from vcpi.presentation.terminal_text import terminal_literal
-from vcpi.presentation.tui import DVAISKA_GREEN, STATUS_ERROR, STATUS_WARNING
+from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN, STATUS_ERROR
 from vcpi.presentation.tui.deck_timeline import DeckTimeline
 from vcpi.presentation.tui.loop_recorder import LoopRecorderControls
 
@@ -19,7 +19,7 @@ from vcpi.presentation.tui.loop_recorder import LoopRecorderControls
 _SongRow = tuple[int, str, float | None, str]
 _SONG_MARKER_STYLES = {
     "Loaded": f"bold {DVAISKA_GREEN}",
-    "Requested": f"bold {STATUS_WARNING}",
+    "Requested": f"bold {BANGFACE_YELLOW}",
     "Failed": f"bold {STATUS_ERROR}",
 }
 

@@ -10,7 +10,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Input, Label, OptionList, Static
 
 from vcpi.presentation.terminal_text import terminal_literal
-from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN, STATUS_ERROR, STATUS_WARNING
+from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN, STATUS_ERROR
 from vcpi.presentation.tui.panels import PanelReply, PanelScreen
 
 
@@ -39,10 +39,10 @@ def _session_details(data: dict[str, Any]) -> Text:
 
 
 def _result(data: dict[str, Any]) -> Text:
-    style = STATUS_ERROR if data["errors"] else STATUS_WARNING if data["warnings"] else DVAISKA_GREEN
+    style = STATUS_ERROR if data["errors"] else BANGFACE_YELLOW if data["warnings"] else DVAISKA_GREEN
     text = Text(terminal_literal(data["message"]), style=style)
     for warning in data["warnings"]:
-        text.append("\nWarning: " + terminal_literal(warning), style=STATUS_WARNING)
+        text.append("\nWarning: " + terminal_literal(warning), style=BANGFACE_YELLOW)
     for error in data["errors"]:
         text.append("\nError: " + terminal_literal(error), style=STATUS_ERROR)
     return text

@@ -11,7 +11,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Input, Label, OptionList, Static
 
 from vcpi.presentation.terminal_text import terminal_literal
-from vcpi.presentation.tui import DVAISKA_GREEN, STATUS_WARNING
+from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN
 from vcpi.presentation.tui.panels import PanelReply, PanelScreen
 
 
@@ -25,7 +25,7 @@ _STATES = {
     "target_empty": "Target track empty",
     "worker_stopped": "Sequencer worker stopped",
 }
-_BANK_STYLES = {"playing": f"bold {DVAISKA_GREEN}", "queued": STATUS_WARNING}
+_BANK_STYLES = {"playing": f"bold {DVAISKA_GREEN}", "queued": BANGFACE_YELLOW}
 
 
 def _line(text: str, style: str = "") -> Text:
