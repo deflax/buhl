@@ -29,7 +29,11 @@ ASSET_DIRS = ("patches", "samples", "sessions")
 NATIVE_GLOB = "_vcpi_native*.so"
 PACKAGE_INPUTS = ("requirements.txt", "pyproject.toml")
 SNAPSHOT_SOURCE = (
-    "src", "docs", "rpi-build/README.md", "build_native.py", *PACKAGE_INPUTS,
+    # Match the source staged by rpi-build/prepare-image.sh, excluding assets.
+    "src", "docs", "rpi-build/README.md",
+    "rpi-build/internal/archives.sh", "rpi-build/internal/web-access.sh",
+    "rpi-build/services/buhl-terminal.service",
+    "build_native.py", *PACKAGE_INPUTS,
     "vcpi", "buhl", "vcpiadm", "README.md", "LICENSE",
 )
 SOCKET = "/run/vcpi/vcpi.sock"

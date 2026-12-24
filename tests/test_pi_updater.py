@@ -1029,6 +1029,14 @@ script.chmod(0o755)
         self.write(self.root / "pyproject.toml", "[build-system]\n")
         shutil.copy2(SCRIPT.parent / "buhl", self.root)
         self.write(self.root / "patches/voice.pd", "stock patch")
+        image_files = (
+            "rpi-build/internal/archives.sh",
+            "rpi-build/internal/web-access.sh",
+            "rpi-build/services/buhl-terminal.service",
+        )
+        for path in image_files:
+            self.write(self.root / path, f"image copy of {path}\n")
+            self.write(self.remote / path, f"release copy of {path}\n")
         self.write(self.root / "build/CMakeCache.txt", "image cache")
         self.provision()
         release = self.commit("new")
@@ -1036,6 +1044,8 @@ script.chmod(0o755)
         self.install.update(self.remote.as_uri(), release)
         self.assert_revision(release)
         self.assertFalse((self.root / "buhl").exists())
+        for path in image_files:
+            self.assertEqual((self.root / path).read_text(), f"release copy of {path}\n")
         snapshot = self.install.previous.read_text().strip()
         self.assertNotEqual(snapshot, self.base)
         self.install.rollback()
@@ -1044,6 +1054,8 @@ script.chmod(0o755)
         self.assertEqual(self.version(), "locally edited image")
         self.assertEqual(self.binary.read_text(), "locally edited image")
         self.assertTrue(os.access(self.root / "buhl", os.X_OK))
+        for path in image_files:
+            self.assertEqual((self.root / path).read_text(), f"image copy of {path}\n")
         self.assertEqual((self.root / "patches/voice.pd").read_text(), "stock patch")
         self.assertEqual((self.root / "build/CMakeCache.txt").read_text(), "image cache")
         self.assertEqual(self.builds, ["new"])
