@@ -63,7 +63,7 @@ _VCPI_THEME = Theme(
         "success": DVAISKA_GREEN,
         "error": STATUS_ERROR,
         "block-cursor-blurred-background": _SLATE,
-        "block-hover-background": _SLATE_HOVER,
+        "block-hover-background": _SLATE,
         "panel-inactive": _SLATE,
         "panel-hover": _SLATE_HOVER,
     },

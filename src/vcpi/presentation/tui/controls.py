@@ -434,10 +434,13 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace .parameter-switch { padding: 0 1; }
     TrackWorkspace .parameter-switch:focus { background: $boost; }
     TrackWorkspace .parameter-switch .switch--slider {
-        color: #A7B8CF;
+        color: $panel-inactive;
+        background: $background;
+    }
+    TrackWorkspace .parameter-switch.-on .switch--slider {
+        color: $success;
         background: $panel-inactive;
     }
-    TrackWorkspace .parameter-switch.-on .switch--slider { color: $success; }
     TrackWorkspace .parameter-switch-label { margin-left: 1; }
     TrackWorkspace .parameter-choices { width: 1fr; height: auto; scrollbar-size-horizontal: 1; }
     TrackWorkspace Button.panel-action.parameter-choice {
