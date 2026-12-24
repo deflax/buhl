@@ -105,6 +105,14 @@ class TrackSetup(Vertical):
         if not self._busy:
             self._read_target()
 
+    def review_release(self, target: int) -> None:
+        self._target = target
+        self._view = None
+        self._focus_pending = False
+        self._overview.display = self._browser.display = False
+        self._begin_review()
+        self._send("release", {"target": target}, "Reading track setup…")
+
     def _read_target(self) -> None:
         if self._target == "cue":
             self._status.update("Cue has no source or inserts. Use F6 for Cue controls.")
@@ -252,8 +260,7 @@ class TrackSetup(Vertical):
             fields = {"sync_filter": self._sync.value} if self._kind == "deck" else {}
             self._preview("load", kind=self._kind, value=value, **fields)
 
-    def _preview(self, edit: str, **fields: object) -> None:
-        assert self._view is not None
+    def _begin_review(self) -> None:
         self._editor.display = False
         self._review.display = True
         self._set_reviewing(True)
@@ -261,13 +268,20 @@ class TrackSetup(Vertical):
         self._confirm.disabled = True
         self._cancel.focus()
         self._cancel_requested = False
+
+    def _preview(self, edit: str, **fields: object) -> None:
+        self._begin_review()
+        self._send_preview(edit, **fields)
+
+    def _send_preview(self, edit: str, **fields: object) -> None:
+        assert self._view is not None
         self._send("preview", {"action": "preview", "target": self._target, "identity": self._view["identity"],
                                "edit": edit, **fields}, "Preparing preview…")
 
     def cancel_review(self) -> bool:
         if not self._review.display:
             return False
-        if self._busy == "preview":
+        if self._busy in ("release", "preview"):
             self._cancel_requested = True
         elif self._token and not self._busy:
             self._send("cancel", {"action": "cancel", "token": self._token}, "Cancelling…")
@@ -294,6 +308,13 @@ class TrackSetup(Vertical):
             self._focus_pending = focus_actions
             self._read_target()
             return False
+        if action == "release" and data is not None:
+            self._show_view(data)
+            if self._cancel_requested:
+                action = "cancel"
+            elif data["source"] is not None:
+                self._send_preview("clear")
+                return False
         if action == "preview" and data is not None:
             self._token = data["token"]
             if self._cancel_requested:
@@ -320,7 +341,8 @@ class TrackSetup(Vertical):
         elif action == "cancel":
             self._status.update("Cancelled. No changes made.")
         else:
-            self._show_view(data)
+            if action != "release":
+                self._show_view(data)
             if focus and (action == "apply" or focus_actions):
                 self._actions.focus()
             message = terminal_literal(data.get("message", "Choose an action or Tab to the insert chain."))

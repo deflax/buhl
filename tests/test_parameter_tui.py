@@ -17,7 +17,7 @@ from vcpi.commands.parameter_panel import PARAMETER_PANEL_REQUEST, parameter_pan
 from vcpi.commands.track_setup import TRACK_SETUP_REQUEST
 from vcpi.models import TrackFocus
 from vcpi.presentation.tui.controls import TrackWorkspace
-from vcpi.presentation.tui.panels import _PanelApp
+from vcpi.presentation.tui.panels import _PanelApp, _ShortcutTab
 from vcpi.server import VcpiServer
 
 
@@ -363,9 +363,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                 tracks = screen.query_one("#parameter-tracks", OptionList)
                 tracks.focus()
                 await pilot.press("down")
-                setup = screen.query_one("#workspace-setup")
-                self.assertLess(setup.region.y, tracks.region.y)
-                await pilot.click(setup)
+                await pilot.click(next(tab for tab in screen.query(_ShortcutTab) if str(tab.content) == "4 Setup"))
                 await self.settle(pilot)
                 actions = screen.query_one("#track-actions", OptionList)
                 self.assertIs(self.app.focused, actions)
@@ -394,6 +392,43 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                 await pilot.press("space")
                 await self.settle(pilot)
                 self.assertFalse(self.host.engine.tracks[1].plugin.values["enabled"])
+
+    async def test_release_track_requires_confirmation_and_keeps_the_selected_slot(self):
+        self.lead.effects.append(PluginSnapshot(5, name="Delay"))
+        async with self.app.run_test(size=(80, 24)) as pilot:
+            await self.settle(pilot)
+            screen = self.app.screen
+            tracks = screen.query_one("#parameter-tracks", OptionList)
+            release = screen.query_one("#workspace-release")
+            tracks.focus()
+            await pilot.press("down")
+            await self.settle(pilot)
+            await pilot.click(release)
+            await self.settle(pilot)
+            review = screen.query_one("#track-review")
+            self.assertTrue(review.display)
+            confirmation = review.query_one("VerticalScroll Static").render().plain
+            self.assertIn("Track 2", confirmation)
+            self.assertIn("Delay", confirmation)
+            self.assertEqual(self.setup_edits, [])
+            await pilot.click("#track-cancel")
+            await pilot.press("f5")
+            await self.settle(pilot)
+            self.assertIs(self.host.engine.tracks[1], self.lead)
+
+            await pilot.click(release)
+            await self.settle(pilot)
+            await pilot.click("#track-confirm")
+            await self.settle(pilot)
+            self.assertEqual(self.setup_edits, [("clear", 1)])
+            self.assertIsNone(self.host.engine.tracks[1])
+            self.assertIs(self.host.engine.tracks[0], self.track)
+            self.assertEqual(tracks.highlighted, 1)
+            self.assertEqual([o.id for o in screen.query_one("#track-actions", OptionList).options],
+                             ["pd", "vcv", "deck", "loop"])
+            await pilot.press("f5")
+            await self.settle(pilot)
+            self.assertFalse(release.display)
 
     async def test_mixer_shortcut_cancels_an_inflight_setup_preview(self):
         started, release = Event(), Event()

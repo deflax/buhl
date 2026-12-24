@@ -456,9 +456,8 @@ class TrackWorkspace(PanelScreen):
     }
     TrackWorkspace Button.panel-action.parameter-choice.-selected { background: $secondary; text-style: bold; }
     TrackWorkspace .parameter-set { min-width: 7; margin-left: 1; }
-    TrackWorkspace #workspace-header { height: 1; }
-    TrackWorkspace #workspace-header Label { width: 1fr; }
-    TrackWorkspace #workspace-setup { width: 9; min-width: 9; padding: 0; }
+    TrackWorkspace .workspace-header { height: 1; }
+    TrackWorkspace #workspace-title { height: 1; width: 1fr; }
     TrackWorkspace #parameter-status, TrackWorkspace #recording-status { height: auto; }
     TrackWorkspace #recording-status { color: $warning; }
     TrackWorkspace #parameter-controls { width: 1fr; height: 1fr; }
@@ -493,7 +492,9 @@ class TrackWorkspace(PanelScreen):
         self._options: dict[int | str, Any] = {}
         self._option_keys: tuple[int | str, ...] = ()
         self._heading = self.heading
-        self._title = Label(self._heading, classes="panel-heading", markup=False)
+        self._title = Label(self._heading, id="workspace-title", classes="panel-heading", markup=False)
+        self._release = Button("Clear Track", id="workspace-release", classes="panel-action", variant="warning")
+        self._release.display = False
         self._tracks = OptionList(id="parameter-tracks", classes="split-sidebar")
         self._quick = Horizontal(id="mix-strip")
         self._mix_details = Vertical(id="mix-details", classes="parameter-groups")
@@ -512,9 +513,7 @@ class TrackWorkspace(PanelScreen):
 
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
-            yield Horizontal(
-                self._title, Button("Setup", id="workspace-setup", classes="panel-action",
-                                    tooltip="Set up the selected channel (F4)"), id="workspace-header")
+            yield Horizontal(self._title, self._release, classes="workspace-header")
             yield Label("↑/↓ Select · F4 Setup · F5 Params · F6 Mix · Ctrl+R Reload", classes="parameter-navigation")
             yield Horizontal(self._tracks, self._controls, self._setup, classes="split-browser")
             yield self._recording_status
@@ -531,6 +530,13 @@ class TrackWorkspace(PanelScreen):
     def _selected(self) -> int | str | None:
         row = self._tracks.highlighted
         return None if row is None else self._option_keys[row]
+
+    def _update_release_button(self) -> None:
+        target = self._selected()
+        self._release.display = (
+            self._controls.display and isinstance(target, int) and self._state is not None
+            and self._state["track"] == target and self._options[target].name is not None
+        )
 
     def _option_prompt(self, target: int | str, option: _Strip) -> Text:
         name, bars, clipping, flags, _ = option
@@ -612,6 +618,7 @@ class TrackWorkspace(PanelScreen):
         target = self._selected()
         if target is None:
             return
+        self._update_release_button()
         if self._setup.display:
             self._setup.select_target(target)
         if target != self._state["track"]:
@@ -633,18 +640,24 @@ class TrackWorkspace(PanelScreen):
         if self._source in ancestors or self._inserts in ancestors or self._deck_controls in ancestors:
             self._last_parameter = event.widget
 
-    @on(Button.Pressed, "#workspace-setup")
-    def _open_setup(self) -> None:
-        self.focus_shortcut("f4")
+    def _show_setup(self) -> None:
+        self._deck_controls.close_view()
+        self._controls.display = self._status.display = self._release.display = False
+        self._setup.display = True
+
+    @on(Button.Pressed, "#workspace-release")
+    def _release_track(self) -> None:
+        target = self._selected()
+        if self._release.display and isinstance(target, int) and self._busy != "setup":
+            self._show_setup()
+            self._setup.review_release(target)
 
     def focus_shortcut(self, key: str) -> None:
         target = self._selected()
         if key == "f4" and target is not None:
             self._pending_shortcut = None
             if not self._setup.display:
-                self._deck_controls.close_view()
-                self._controls.display = self._status.display = False
-                self._setup.display = True
+                self._show_setup()
                 self._setup.select_target(target, reload=True)
             if target == "cue":
                 self._tracks.focus()
@@ -659,6 +672,7 @@ class TrackWorkspace(PanelScreen):
         if self._setup.display:
             self._setup.display = False
             self._controls.display = self._status.display = True
+            self._update_release_button()
         if key == "f6":
             self._deck_controls.close_view()
             if self._focus_first_row(self._quick):
@@ -805,6 +819,7 @@ class TrackWorkspace(PanelScreen):
             self._controls.disabled = True
             return
         self._controls.disabled = False
+        self._update_release_button()
         if action != "refresh":
             style = self.app.current_theme.success if action == "apply" else None
             self._status.update(Text(state.get("message", ""), style=style))

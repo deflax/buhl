@@ -143,16 +143,17 @@ commits the change.
 
 #### Source and insert setup
 
-Press **F4** or click **Setup** at the top of the workspace to open setup for
-the selected channel. Browse Pd or VCV patches, create a loop, load a deck file or
+Press **4** or **F4**, or click **4 Setup** in the shortcut bar, to open setup
+for the selected channel. Browse Pd or VCV patches, create a loop, load a deck file or
 playlist directory, or add a VST3 effect. You can also enter an asset name or
 path on the daemon. Turn off the deck's sync filter to browse audio without
 a beat grid. **Master** has an insert chain but no source; **Cue** has neither.
 
-Select an insert to preview its removal. Loading, clearing, and removing
-inserts all require confirmation. Choose **Confirm** to apply or **Cancel**
-to leave the setup unchanged. Leaving the preview with **F5** or **F6**
-cancels it and keeps the selected channel.
+For a loaded track, click **Clear Track** in the workspace header to review
+unloading its source and removing its inserts. Select an insert in Setup to review
+removing just that insert. Choose **Confirm** to apply a change or **Cancel**
+to leave the setup unchanged. Leaving a preview with **F5** or **F6** cancels
+it and keeps the selected channel.
 
 ### Decks in the Track Workspace
 
