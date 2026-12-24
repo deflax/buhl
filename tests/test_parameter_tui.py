@@ -50,7 +50,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         self.setup_edits = []
         self.server = VcpiServer(self.host, Path("unused.sock"))
         page = (PARAMETER_PANEL_REQUEST, TrackWorkspace)
-        self.app = _PanelApp(dict.fromkeys(("f4", "f5", "f6"), page), "f6", Text("> "), self.request, Buffer(),
+        self.app = _PanelApp(dict.fromkeys(("f4", "f5", "f6"), page), "f5", Text("> "), self.request, Buffer(),
                              lambda key: None)
 
     def set_parameter(self, index, name, value, *, fx_index=None):
@@ -214,9 +214,9 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
     async def test_mixer_fader_updates_before_release(self):
         async with self.app.run_test(size=(100, 26)) as pilot:
             await self.settle(pilot)
-            await pilot.press("f5")
+            await pilot.press("f6")
             await self.settle(pilot)
-            fader = self.app.screen.query_one("#quick-mix .parameter-slider")
+            fader = self.app.screen.query_one("#mix-strip .parameter-slider")
             await pilot.mouse_down(fader)
             await self.settle(pilot)
             self.assertEqual(self.track.gain, 0.0)
@@ -238,11 +238,11 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.writes, [("play", True)])
 
             await pilot.mouse_down(slider, offset=(slider.size.width - 1, 0))
-            await pilot.press("f5")
+            await pilot.press("f6")
             await self.settle(pilot)
             self.assertIsNone(self.app.mouse_captured)
             self.assertIs(self.app.screen, screen)
-            await pilot.press("f6")
+            await pilot.press("f5")
             await self.settle(pilot)
             self.assertIs(self.app.focused, slider)
             await pilot.click(play)
@@ -262,12 +262,12 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.press("down")
             await self.settle(pilot)
             parameter = screen.query_one("#track-parameters .parameter-switch")
-            fader = screen.query_one("#quick-mix .parameter-slider")
+            fader = screen.query_one("#mix-strip .parameter-slider")
             insert_switch = screen.query_one("#insert-parameters .parameter-switch")
             self.assertLess(parameter.region.y, fader.region.y)
             self.assertLess(fader.region.y, insert_switch.region.y)
             parameter.focus()
-            await pilot.press("space", "f5", "left")
+            await pilot.press("space", "f6", "left")
             await self.settle(pilot)
             self.assertTrue(self.lead.plugin.values["shape"])
             self.assertLess(self.lead.gain, lead_gain)
@@ -278,25 +278,29 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("█", tracks.get_option_at_index(1).prompt.plain)
             self.assertIs(self.app.focused, fader)
 
-            await pilot.click("#mix-details-toggle")
-            eq = screen.query("#mix-details .parameter-slider").first()
+            sliders = list(screen.query("#mix-details .parameter-slider"))
+            self.assertEqual(len(sliders), 4)
+            eq, *_, delay = sliders
+            await pilot.press("tab", "tab", "tab", "tab")
             self.assertIs(self.app.focused, eq)
             self.assertLess(fader.region.y, eq.region.y)
             self.assertLess(eq.region.y, insert_switch.region.y)
             await pilot.press("right")
             await self.settle(pilot)
             self.assertGreater(self.lead.eq_low, 0)
+            delay.focus()
+            await pilot.press("right")
+            await self.settle(pilot)
+            self.assertGreater(self.lead.delay_ms, 0)
             insert_switch.focus()
-            await pilot.press("f5", "f6")
+            await pilot.press("f6", "f5")
             self.assertIs(self.app.focused, insert_switch)
-            await pilot.press("f5")
+            await pilot.press("f6")
             self.assertIs(self.app.focused, fader)
-            await pilot.click(screen.query("#quick-mix .parameter-switch").first())
+            await pilot.click(screen.query("#mix-strip .parameter-switch").first())
             await self.settle(pilot)
             self.assertTrue(self.lead.muted)
             self.assertIn("M", tracks.get_option_at_index(1).prompt.plain)
-            await pilot.click("#mix-details-toggle")
-            self.assertFalse(screen.query_one("#mix-details").display)
 
     async def test_master_and_cue_have_only_their_own_controls(self):
         deck_gain = self.track.gain
@@ -305,7 +309,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             screen = self.app.screen
             tracks = screen.query_one("#parameter-tracks", OptionList)
             tracks.focus()
-            await pilot.press("end", "f5")
+            await pilot.press("end", "f6")
             await self.settle(pilot)
             master = screen.query_one("#mix-details .parameter-slider")
             self.assertIs(self.app.focused, master)
@@ -324,7 +328,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.press("ctrl+r")
             await self.settle(pilot)
             self.assertEqual(len(screen.query("#mix-details .parameter-row")), 3)
-            await pilot.press("f6")
+            await pilot.press("f5")
             self.assertIs(self.app.focused, screen.query_one("#mix-details .parameter-switch"))
             self.assertEqual(len(screen.query("#track-parameters .parameter-row")), 0)
 
@@ -338,7 +342,10 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                 screen = self.app.screen
                 tracks = screen.query_one("#parameter-tracks", OptionList)
                 tracks.focus()
-                await pilot.press("down", "f4")
+                await pilot.press("down")
+                setup = screen.query_one("#workspace-setup")
+                self.assertLess(setup.region.y, tracks.region.y)
+                await pilot.click(setup)
                 await self.settle(pilot)
                 actions = screen.query_one("#track-actions", OptionList)
                 self.assertIs(self.app.focused, actions)
@@ -354,7 +361,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(tracks.disabled)
                 self.assertGreater(tracks.region.width, 0)
                 await pilot.click("#track-confirm")
-                await pilot.press("f6")
+                await pilot.press("f5")
                 await self.settle(pilot)
 
                 self.assertIs(self.app.screen, screen)
@@ -368,7 +375,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                 await self.settle(pilot)
                 self.assertFalse(self.host.engine.tracks[1].plugin.values["enabled"])
 
-    async def test_f5_cancels_an_inflight_setup_preview(self):
+    async def test_mixer_shortcut_cancels_an_inflight_setup_preview(self):
         started, release = Event(), Event()
         request = self.app._request
         preview_token = []
@@ -392,12 +399,12 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             try:
                 await pilot.press("end", "enter")
                 self.assertTrue(await asyncio.to_thread(started.wait, 2))
-                await pilot.press("f5")
+                await pilot.press("f6")
             finally:
                 release.set()
             await self.settle(pilot)
             self.assertIs(self.app.screen, screen)
-            self.assertIs(self.app.focused, screen.query_one("#quick-mix .parameter-slider"))
+            self.assertIs(self.app.focused, screen.query_one("#mix-strip .parameter-slider"))
             self.assertFalse(screen.query_one("#parameter-tracks").disabled)
             self.assertFalse(screen.query_one("#track-review").display)
             self.assertEqual(self.setup_edits, [])
@@ -426,7 +433,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.click("#track-confirm")
             await self.settle(pilot)
             self.assertEqual(self.setup_edits, [("remove", None, "Limiter")])
-            await pilot.press("f5")
+            await pilot.press("f6")
             await self.settle(pilot)
             self.assertIs(self.app.screen, screen)
             self.assertIs(self.app.focused, screen.query_one("#mix-details .parameter-slider"))

@@ -451,18 +451,19 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace Button.panel-action.parameter-choice:hover { background: $panel-hover; }
     TrackWorkspace Button.panel-action.parameter-choice.-selected { background: $secondary; text-style: bold; }
     TrackWorkspace .parameter-set { min-width: 7; margin-left: 1; }
+    TrackWorkspace #workspace-header { height: 1; }
+    TrackWorkspace #workspace-header Label { width: 1fr; }
+    TrackWorkspace #workspace-setup { width: 9; min-width: 9; padding: 0; }
     TrackWorkspace #parameter-status, TrackWorkspace #recording-status { height: auto; }
     TrackWorkspace #recording-status { color: $warning; }
     TrackWorkspace #parameter-controls { width: 1fr; height: 1fr; }
     TrackWorkspace #mix-strip { height: 2; margin-bottom: 1; display: none; }
     TrackWorkspace.-mix-strip #mix-strip { display: block; }
-    TrackWorkspace #quick-mix { width: 1fr; height: 2; }
-    TrackWorkspace #quick-mix .parameter-row { width: 1fr; margin: 0 1 0 0; }
-    TrackWorkspace #quick-mix .parameter-row.-switch { width: 8; }
-    TrackWorkspace #quick-mix .parameter-entry { width: 8; }
-    TrackWorkspace #quick-mix .parameter-switch { padding: 0; }
-    TrackWorkspace #quick-mix .parameter-switch-label { display: none; }
-    TrackWorkspace #mix-details-toggle { width: 11; min-width: 0; padding: 0; margin-top: 1; }
+    TrackWorkspace #mix-strip .parameter-row { width: 1fr; margin: 0 1 0 0; }
+    TrackWorkspace #mix-strip .parameter-row.-switch { width: 8; }
+    TrackWorkspace #mix-strip .parameter-entry { width: 8; }
+    TrackWorkspace #mix-strip .parameter-switch { padding: 0; }
+    TrackWorkspace #mix-strip .parameter-switch-label { display: none; }
     TrackWorkspace.-narrow .split-sidebar { width: 19; }
     TrackWorkspace.-recorder-view #parameter-tracks,
     TrackWorkspace.-deck-view #mix-strip,
@@ -484,21 +485,17 @@ class TrackWorkspace(PanelScreen):
         self._layouts: dict[Widget, list] = {}
         self._pending_shortcut: str | None = None
         self._last_parameter: Widget | None = None
-        self._details_open = False
         self._options: dict[int | str, Any] = {}
         self._option_keys: tuple[int | str, ...] = ()
         self._heading = self.heading
         self._title = Label(self._heading, classes="panel-heading", markup=False)
         self._tracks = OptionList(id="parameter-tracks", classes="split-sidebar")
-        self._quick = Horizontal(id="quick-mix")
-        self._details_toggle = Button("EQ / Delay", id="mix-details-toggle", classes="panel-action",
-                                      tooltip="Show or hide EQ and delay")
+        self._quick = Horizontal(id="mix-strip")
         self._mix_details = Vertical(id="mix-details", classes="parameter-groups")
         self._deck_controls = DeckControls(self._deck_view_changed)
         self._source = Vertical(id="track-parameters", classes="parameter-groups")
         self._inserts = Vertical(id="insert-parameters", classes="parameter-groups")
-        mix_strip = Horizontal(self._quick, self._details_toggle, id="mix-strip")
-        self._scroll = VerticalScroll(self._deck_controls, self._source, mix_strip, self._mix_details,
+        self._scroll = VerticalScroll(self._deck_controls, self._source, self._quick, self._mix_details,
                                       self._inserts, id="parameter-controls")
         self._scroll.can_focus = False
         self._controls = Vertical(self._scroll, classes="split-detail")
@@ -510,8 +507,10 @@ class TrackWorkspace(PanelScreen):
 
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
-            yield self._title
-            yield Label("↑/↓ Select · F4 Setup · F5 Mix · F6 Params · Ctrl+R Reload", classes="parameter-navigation")
+            yield Horizontal(
+                self._title, Button("Setup", id="workspace-setup", classes="panel-action panel-view-toggle",
+                                    tooltip="Set up the selected channel (F4)"), id="workspace-header")
+            yield Label("↑/↓ Select · F4 Setup · F5 Params · F6 Mix · Ctrl+R Reload", classes="parameter-navigation")
             yield Horizontal(self._tracks, self._controls, self._setup, classes="split-browser")
             yield self._recording_status
             yield self._status
@@ -583,7 +582,7 @@ class TrackWorkspace(PanelScreen):
     def action_close(self) -> None:
         if self._setup.display:
             if not self._setup.close_view():
-                self.focus_shortcut("f6")
+                self.focus_shortcut("f5")
             return
         if not self._deck_controls.close_view():
             self.return_to_prompt()
@@ -629,6 +628,10 @@ class TrackWorkspace(PanelScreen):
         if self._source in ancestors or self._inserts in ancestors or self._deck_controls in ancestors:
             self._last_parameter = event.widget
 
+    @on(Button.Pressed, "#workspace-setup")
+    def _open_setup(self) -> None:
+        self.focus_shortcut("f4")
+
     def focus_shortcut(self, key: str) -> None:
         target = self._selected()
         if key == "f4" and target is not None:
@@ -651,7 +654,7 @@ class TrackWorkspace(PanelScreen):
         if self._setup.display:
             self._setup.display = False
             self._controls.display = self._status.display = True
-        if key == "f5":
+        if key == "f6":
             self._deck_controls.close_view()
             if self._focus_first_row(self._quick):
                 return
@@ -678,14 +681,6 @@ class TrackWorkspace(PanelScreen):
                 or self._focus_first_row(self._inserts) or self._focus_first_row(self._mix_details)
                 or self._focus_first_row(self._quick)):
             self._tracks.focus()
-
-    @on(Button.Pressed, "#mix-details-toggle")
-    def _toggle_mix_details(self) -> None:
-        self._details_open = not self._details_open
-        self._mix_details.display = self._details_open
-        self._details_toggle.variant = "primary" if self._details_open else "default"
-        if self._details_open:
-            self._focus_first_row(self._mix_details)
 
     @on(DeckControls.Apply)
     @on(LoopRecorderControls.Apply)
@@ -786,7 +781,6 @@ class TrackWorkspace(PanelScreen):
         numbered = isinstance(target, int)
         has_track_mix = numbered and bool(mix)
         self.set_class(has_track_mix, "-mix-strip")
-        self._mix_details.display = not numbered or (has_track_mix and self._details_open)
         quick = [p for p in mix if p["name"] in _QUICK_CONTROLS] if has_track_mix else []
         details = [p for p in mix if p["name"] not in _QUICK_CONTROLS] if has_track_mix else mix
         await self._render_section(self._quick, [{"parameters": quick}], compact=True)

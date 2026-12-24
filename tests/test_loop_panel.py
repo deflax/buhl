@@ -151,7 +151,7 @@ class LoopPanelTests(unittest.TestCase):
                 reply, _ = self.server._run_command(protocol + " " + json.dumps(payload), "params")
                 return reply.splitlines()
 
-            app = _PanelApp({"f6": (PARAMETER_PANEL_REQUEST, TrackWorkspace)}, "f6", Text("> "),
+            app = _PanelApp({"f5": (PARAMETER_PANEL_REQUEST, TrackWorkspace)}, "f5", Text("> "),
                             request, Buffer(), lambda key: None)
             self.host.engine.tracks[2] = InstrumentTrack("Deck", "", None, source_type="deck")
             async with app.run_test(size=(80, 24)) as pilot:

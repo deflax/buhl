@@ -23,7 +23,7 @@ brew install python cmake git
 
 From the repo root, run `./vcpi` to build the engine and start the daemon. In a second terminal, run `./buhl` to connect. The launchers manage the Python environment.
 
-In the client, press **F2** to set your master output, **F3** to connect MIDI, and **F4** to load a source. Decks and loops don't need external plugins; see [plugin setup](docs/plugins.md) for Cardinal and plugdata. For live loops, assign an input in **F2**, then use **F6 → Recorder** to start and stop a take. The saved take plays in sync with the shared clock.
+In the client, press **F2** to set your master output, **F3** to connect MIDI, and **F4** to load a source. Decks and loops don't need external plugins; see [plugin setup](docs/plugins.md) for Cardinal and plugdata. For live loops, assign an input in **F2**, then use **F5 → Recorder** to start and stop a take. The saved take plays in sync with the shared clock.
 
 ## Documentation
 

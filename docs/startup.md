@@ -52,7 +52,7 @@ color, and the function keys switch directly from any panel:
 | Group | Shortcuts |
 |---|---|
 | Yellow — Setup | **F1** Command, **F2** Audio, **F3** MIDI |
-| Green — Track workspace | **F4** source and insert setup, **F5** mixer controls, **F6** track parameters |
+| Green — Track workspace | **F4** source and insert setup, **F5** track parameters, **F6** mixer controls |
 | Purple — Less-used panels | **F9** Clock & Transport, **F10** Sequencer, **F11** Signal Check, **F12** Sessions |
 
 Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, and focused list
@@ -115,8 +115,8 @@ browse all 16 tracks, Cue, and Master without changing daemon focus. The bars
 show live peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
 
 On a loaded track, source and deck controls come first, followed by the
-mixer and then insert parameters. Open **EQ / Delay** to show the rest of the
-mix controls. **F5** jumps to the fader; **F6** returns to the last focused
+mixer and then insert parameters. EQ and delay are always visible in the
+mixer section. **F6** jumps to the fader; **F5** returns to the last focused
 source, deck, or insert control. Neither key changes the selected channel.
 Use **Tab** to move between controls and **Ctrl+R** from the list to reload.
 
@@ -138,8 +138,8 @@ commits the change.
 
 #### Source and insert setup
 
-Press **F4** to open setup for the selected channel without leaving the
-workspace. Browse Pd or VCV patches, create a loop, load a deck file or
+Press **F4** or click **Setup** at the top of the workspace to open setup for
+the selected channel. Browse Pd or VCV patches, create a loop, load a deck file or
 playlist directory, or add a VST3 effect. You can also enter an asset name or
 path on the daemon. Turn off the deck's sync filter to browse audio without
 a beat grid. **Master** has an insert chain but no source; **Cue** has neither.
@@ -151,7 +151,7 @@ cancels it and keeps the selected channel.
 
 ### Decks in the Track Workspace
 
-In **F6 Params**, select a deck or loop track to see its waveform and
+In **F5 Params**, select a deck or loop track to see its waveform and
 transport above the exposed parameters without changing the daemon's track
 focus. Use **Show Playlist** at the top right of the deck section to give the
 playlist the full height of the right pane while keeping the track list on the
@@ -253,7 +253,7 @@ to enter a BPM and enable or disable Ableton Link. An external clock can
 override a manually set tempo. **Start** resets to beat one, **Stop** pauses
 the shared transport, **Continue** resumes from the stopped position, and
 **Align** resets to beat one without changing whether transport is running.
-Deck play/pause remains independent in **F6 Params**.
+Deck play/pause remains independent in **F5 Params**.
 
 ### Sequencer
 
@@ -284,7 +284,7 @@ direct output.
 ### Loop Recorder
 
 Create a loop track in **F4 Setup**, then assign a capture input and open an
-audio output in **F2 Audio**. In **F6 Params**, select the loop track and open
+audio output in **F2 Audio**. In **F5 Params**, select the loop track and open
 **Recorder** in the top-right of its deck section. The full-width recorder view
 shows the capture input and flags anything that still needs setup. The **Rec In**
 meter shows the louder channel's peak after boost, even before you start a take.

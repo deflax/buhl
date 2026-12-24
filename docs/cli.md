@@ -218,7 +218,7 @@ range the take is added to the playlist but does not start automatically.
 Synced takes hold the matched rate across repeats; phase corrections use a
 short crossfade instead of changing playback speed.
 `rec status`, the dashboard, and the
-[recorder in F6 Params](startup.md#loop-recorder) show recording and saving.
+[recorder in F5 Params](startup.md#loop-recorder) show recording and saving.
 `rec status` also reports the new take's playback length and detected source tempo.
 It also shows the capture stream's driver-reported input latency, if
 available, in milliseconds and beats at the mix tempo when the take finishes.

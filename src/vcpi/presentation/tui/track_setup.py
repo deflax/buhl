@@ -107,7 +107,7 @@ class TrackSetup(Vertical):
 
     def _read_target(self) -> None:
         if self._target == "cue":
-            self._status.update("Cue has no source or inserts. Use F5 for Cue controls.")
+            self._status.update("Cue has no source or inserts. Use F6 for Cue controls.")
         else:
             self._send("read", {"target": self._target}, "Reading track setup…")
 

@@ -179,7 +179,7 @@ class SignalCheckTests(unittest.TestCase):
         self.host.outputs.cue.snapshot = lambda: CueStatus(route=AudioRoute("Phones", "ALSA"), armed=True, level=0)
         notice = self.panel()["notice"]
         self.assertIn("cue level zero", notice["text"].lower())
-        self.assertEqual(notice["panel"], "f5")
+        self.assertEqual(notice["panel"], "f6")
 
     def test_terminal_panel_distinguishes_direct_routing_from_measured_master_send(self):
         self.track.muted = True
@@ -187,7 +187,7 @@ class SignalCheckTests(unittest.TestCase):
         self.engine._health[TRACK_PEAKS_OFFSET + 5] = 0.0
         muted = self.panel()
         self.assertIn("muted", muted["notice"]["text"].lower())
-        self.assertEqual(muted["notice"]["panel"], "f5")
+        self.assertEqual(muted["notice"]["panel"], "f6")
         self.host.outputs.direct_routes[5] = AudioRoute("Separate Pair", "ALSA", (7, 8))
         direct = self.panel()
         self.assertEqual(direct["notice"]["severity"], "neutral")
