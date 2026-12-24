@@ -45,7 +45,6 @@ _EDIT_KEYS = {
 _PROMPT_HANDOFF_DELAY = 0.03
 
 _SLATE = "#506176"
-_SLATE_HOVER = "#5D7189"
 _VCPI_THEME = Theme(
     name="vcpi",
     primary=PIMPERNEL_ORANGE,
@@ -65,7 +64,6 @@ _VCPI_THEME = Theme(
         "block-cursor-blurred-background": _SLATE,
         "block-hover-background": _SLATE,
         "panel-inactive": _SLATE,
-        "panel-hover": _SLATE_HOVER,
     },
 )
 

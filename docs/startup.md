@@ -61,7 +61,7 @@ selections. Sliders, enabled switches, and live meters share the success green
 (`#00C600`). Actions and selected parameter choices are purple. Warnings and
 the Clock's stopped indicator use Bangface Yellow (`#FFE037`). Errors and
 clipping use red (`#FF0000`). Slate (`#506176`) marks off switches, inactive
-choices, and hovered or unfocused list rows.
+choices (including on hover), and hovered or unfocused list rows.
 
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
 and any unfinished command stay below it.

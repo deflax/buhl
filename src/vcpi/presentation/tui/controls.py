@@ -450,7 +450,10 @@ class TrackWorkspace(PanelScreen):
         background: $panel-inactive;
         color: $text;
     }
-    TrackWorkspace Button.panel-action.parameter-choice:hover { background: $panel-hover; }
+    TrackWorkspace Button.panel-action.parameter-choice:hover {
+        background: $panel-inactive;
+        text-style: bold underline;
+    }
     TrackWorkspace Button.panel-action.parameter-choice.-selected { background: $secondary; text-style: bold; }
     TrackWorkspace .parameter-set { min-width: 7; margin-left: 1; }
     TrackWorkspace #workspace-header { height: 1; }
