@@ -27,15 +27,15 @@ from vcpi.presentation.command_completion import completion_row
 from vcpi.presentation.logo import PIMPERNEL_ORANGE
 from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.presentation.tui import (
-    BANGFACE_YELLOW, DVAISKA_GREEN, PANEL_SHORTCUTS, STATUS_ERROR, VIOLACEA_VIOLET,
+    BANGFACE_YELLOW, DVAISKA_GREEN, PANEL_MENU, STATUS_ERROR, VIOLACEA_VIOLET,
 )
 
 
 PanelFactory = Callable[[Callable[[dict[str, object]], None]], "PanelScreen"]
 PanelPages = dict[str, tuple[str, PanelFactory]]
 
-_PANEL_KEYS = {key for key, _, _, _ in PANEL_SHORTCUTS} | {"ctrl+d"}
-_NUMBER_KEYS = {number: key for key, number, _, _ in PANEL_SHORTCUTS}
+_NUMBER_KEYS = {number: key for key, number, _, _ in PANEL_MENU if number is not None}
+_PANEL_KEYS = set(_NUMBER_KEYS.values()) | {"ctrl+d"}
 _PROMPT_KEYS = {"enter": "c-m", "backspace": "c-h", "tab": "c-i"}
 _EDIT_KEYS = {
     "backspace", "delete", "left", "right", "home", "end", "up", "down", "tab", "shift+tab",
@@ -166,16 +166,19 @@ class _ShortcutTab(Static):
     _ShortcutTab:hover { text-style: underline; }
     """
 
-    def __init__(self, key: str, number: str, label: str, color: str, *, active: bool):
-        super().__init__(Text.assemble((number, color), f" {label}"),
-                         classes="-active" if active else None)
+    def __init__(self, key: str, number: str | None, label: str, color: str, *, active: bool):
+        text = Text.assemble((number, color), f" {label}") if number is not None else Text(label)
+        super().__init__(text, classes="-active" if active else None)
+        if number is None and not active:
+            self.styles.color = color
         self._key = key
-        self.tooltip = key.upper()
+        if number is not None:
+            self.tooltip = key.upper()
 
     def on_click(self, event: events.Click) -> None:
         if event.button == 1:
             event.stop()
-            self.app.simulate_key(self._key)
+            cast(_PanelApp, self.app).action_open_page(self._key)
 
 
 class _ShortcutBar(Vertical, can_focus=False, can_focus_children=False):
@@ -184,18 +187,19 @@ class _ShortcutBar(Vertical, can_focus=False, can_focus_children=False):
     _ShortcutBar HorizontalScroll { height: 1; align-horizontal: right; scrollbar-size: 0 0; }
     """
 
-    def __init__(self, active: tuple[str, ...]):
-        tabs = [_ShortcutTab(key, number, label, color, active=key in active)
-                for key, number, label, color in PANEL_SHORTCUTS]
+    def __init__(self, active: str):
+        tabs = [_ShortcutTab(key, number, label, color, active=key == active)
+                for key, number, label, color in PANEL_MENU]
         split = (len(tabs) + 1) // 2
         self._tail = tabs[split:]
-        self._second_row = HorizontalScroll(*(_ShortcutTab(key, number, label, color, active=key in active)
-                                              for key, number, label, color in PANEL_SHORTCUTS[split:]))
+        self._second_row = HorizontalScroll(*(_ShortcutTab(key, number, label, color, active=key == active)
+                                              for key, number, label, color in PANEL_MENU[split:]))
         self._second_row.display = False
         super().__init__(HorizontalScroll(*tabs), self._second_row)
 
     def on_resize(self, event: events.Resize) -> None:
-        wraps = event.size.width < sum(cell_len(label) + 3 for _, _, label, _ in PANEL_SHORTCUTS)
+        wraps = event.size.width < sum(cell_len(label) + (3 if number is not None else 1)
+                                       for _, number, label, _ in PANEL_MENU)
         if self._second_row.display != wraps:
             for tab in self._tail:
                 tab.display = not wraps
@@ -237,14 +241,11 @@ class PanelScreen(Screen[None]):
         with Vertical(classes="panel-page"):
             yield from self.compose_page()
         yield self.command_prompt.completions
-        yield _ShortcutBar(self._panel_app.active_shortcuts)
+        yield _ShortcutBar(self._panel_app.active_page)
         yield self.command_prompt
 
     def compose_page(self) -> ComposeResult:
         raise NotImplementedError
-
-    def focus_shortcut(self, key: str) -> None:
-        """Focus a section when multiple shortcuts open this screen."""
 
     def _request_panel(self, protocol: str, data: dict[str, object]) -> None:
         """Send a secondary protocol request through this screen's reply stream."""
@@ -276,7 +277,7 @@ class _PanelApp(App[list[KeyPress]], inherit_bindings=False):
     ENABLE_COMMAND_PALETTE = False
     BINDINGS = [
         Binding(key, f"open_page({key!r})", label, show=False, priority=True)
-        for key, _, label, _ in PANEL_SHORTCUTS
+        for key, number, label, _ in PANEL_MENU if number is not None
     ] + [Binding("ctrl+d", "return_to_prompt", show=False, priority=True)]
 
     def __init__(self, pages: PanelPages, initial: str, prompt: Text,
@@ -304,11 +305,6 @@ class _PanelApp(App[list[KeyPress]], inherit_bindings=False):
     def active_page(self) -> str:
         return self._page
 
-    @property
-    def active_shortcuts(self) -> tuple[str, ...]:
-        page = self._pages[self._page]
-        return tuple(key for key, candidate in self._pages.items() if candidate == page)
-
     def on_mount(self) -> None:
         # Switch only between pushed screens: Textual's default screen has no result callback.
         self.push_screen(self._make_page(self._page))
@@ -316,20 +312,14 @@ class _PanelApp(App[list[KeyPress]], inherit_bindings=False):
     def _make_page(self, key: str) -> PanelScreen:
         protocol, factory = self._pages[key]
         page = factory(lambda data: self._send(page, protocol, data))
-        page.call_after_refresh(page.focus_shortcut, key)
         return page
 
     def action_open_page(self, key: str) -> None:
         if key == "f1":
             self.action_return_to_prompt()
         elif not self._returning and key in self._pages:
-            if self._pages[key] == self._pages[self._page]:
-                self._next_page = self._page
-                if isinstance(screen := self.screen, PanelScreen):
-                    screen.focus_shortcut(key)
-            else:
-                self._next_page = key
-                self._advance()
+            self._next_page = key
+            self._advance()
 
     def action_return_to_prompt(self) -> None:
         self._returning = True
@@ -356,7 +346,7 @@ class _PanelApp(App[list[KeyPress]], inherit_bindings=False):
         else:
             self._page = self._next_page
             page = self._make_page(self._page)
-            keep_prompt_focus = isinstance(self.focused, _CommandPrompt) and len(self.active_shortcuts) == 1
+            keep_prompt_focus = isinstance(self.focused, _CommandPrompt)
             self.switch_screen(page)
             if keep_prompt_focus:
                 page.call_after_refresh(page.command_prompt.focus)

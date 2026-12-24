@@ -44,34 +44,29 @@ class DeckControls(Vertical):
     DeckControls #deck-header { height: 1; }
     DeckControls #deck-header Label { width: 1fr; }
     DeckControls #deck-playlist-toggle { width: 17; }
-    DeckControls #loop-toggle { width: 16; }
     DeckControls #deck-back { width: 18; }
     DeckControls #deck-song, DeckControls #deck-footer { height: auto; }
     DeckControls .deck-heading { height: 1; }
     DeckControls.-playlist { height: 1fr; margin-bottom: 0; }
     DeckControls #deck-playlist { height: 1fr; }
-    DeckControls.-recorder #deck-song, DeckControls.-recorder #deck-footer { display: none; }
     DeckControls .deck-actions { height: 1; }
     DeckControls .deck-actions Button { min-width: 8; width: auto; margin-right: 1; }
     DeckControls #deck-status { height: 1; color: $warning; }
     """
 
-    def __init__(self, view_changed: Callable[[str | None], None]):
+    def __init__(self, view_changed: Callable[[bool], None]):
         super().__init__()
         self.display = False
         self._view_changed = view_changed
-        self._view: str | None = None
+        self._playlist_open = False
         self._deck: dict[str, Any] | None = None
         self._song_scope: tuple[int, int] | None = None
-        self._recorder_scope: tuple[int, int] | None = None
         self._rows: dict[str, _SongRow] = {}
         self._playlist = OptionList(id="deck-playlist")
         self._playlist.display = False
         self._playlist_toggle = Button("Show Playlist", id="deck-playlist-toggle", classes="panel-action")
         self._playlist_toggle.display = False
-        self._recorder_toggle = Button("Recorder", id="loop-toggle", classes="panel-action")
-        self._recorder_toggle.display = False
-        self._back = Button("Back to Params", id="deck-back", classes="panel-action")
+        self._back = Button("Back to Tracks", id="deck-back", classes="panel-action")
         self._back.display = False
         self._recorder = LoopRecorderControls()
         self._heading = Label("Deck", classes="panel-heading", markup=False)
@@ -87,22 +82,21 @@ class DeckControls(Vertical):
         self._status = Static(id="deck-status", markup=False)
 
     def compose(self) -> ComposeResult:
-        yield Horizontal(self._heading, self._playlist_toggle, self._recorder_toggle, self._back, id="deck-header")
+        yield Horizontal(self._heading, self._playlist_toggle, self._back, id="deck-header")
         yield Vertical(self._loaded, self._transport, self._requested, self._song_id, self._timeline, id="deck-song")
         yield self._playlist
         yield Vertical(
-            Horizontal(self._play, self._cue, self._cue_set, classes="deck-actions"),
-            self._status, id="deck-footer",
+            Horizontal(self._play, self._cue, self._cue_set, self._recorder.record_button, classes="deck-actions"),
+            self._status, self._recorder, id="deck-footer",
         )
-        yield self._recorder
 
     def focus_first(self) -> bool:
-        if self._view == "playlist":
+        if self._playlist_open:
             self._playlist.focus()
         elif self._rows:
             self._playlist_toggle.focus()
-        elif self._recorder_toggle.display:
-            self._recorder_toggle.focus()
+        elif self._recorder.display and not self._recorder.record_button.disabled:
+            self._recorder.record_button.focus()
         elif self.display and not self._play.disabled:
             self._play.focus()
         else:
@@ -125,11 +119,12 @@ class DeckControls(Vertical):
             self._apply("select", event.option.id, slot=slot)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button is self._recorder_toggle:
-            self._show_view("recorder")
+        if event.button is self._recorder.record_button:
+            if payload := self._recorder.record_request():
+                self.post_message(LoopRecorderControls.Apply(payload))
             return
         if event.button is self._playlist_toggle:
-            self._show_view("playlist")
+            self._set_playlist_open(True)
             return
         if event.button is self._back:
             self.close_view()
@@ -140,23 +135,17 @@ class DeckControls(Vertical):
         if deck and deck["loaded"] and not deck["switching"] and not deck["failed"]:
             self._apply(event.button.id, deck["loaded"])
 
-    def show_recorder(self, target: dict[str, Any] | None) -> None:
-        scope = (target["track"], target["generation"]) if target is not None else None
-        changed = scope != self._recorder_scope
-        self._recorder_scope = scope
-        self._recorder.show_target(target)
-        if self._view == "recorder" and changed:
-            self._show_view(None)
-        else:
-            self._recorder_toggle.display = self._view is None and scope is not None
-
-    def show_deck(self, deck: dict[str, Any] | None) -> None:
-        if deck == self._deck:
+    def show_deck(self, deck: dict[str, Any] | None, loop: dict[str, Any] | None) -> None:
+        self._recorder.show_target(loop)
+        show_cue = loop is None
+        if deck == self._deck and self._cue.display == show_cue:
             return
+        self._cue.display = self._cue_set.display = show_cue
         self._deck = deck
         self.display = deck is not None
         self._show_playlist(deck)
         self._timeline.show_deck(deck)
+        self._update_heading()
         if deck is None:
             return
         loaded = deck["loaded"]
@@ -173,9 +162,13 @@ class DeckControls(Vertical):
             if deck["state"] in {"buffering", "ended"}:
                 transport += f" ({deck['state']})"
             position, duration = _time(deck["position"]), _time(deck["duration"])
-            cue = "unset" if deck["cue"] is None else _time(deck["cue"])
+            if show_cue:
+                cue = "unset" if deck["cue"] is None else _time(deck["cue"])
+                transport_cue = f"  ·  Cue {cue}"
+            else:
+                transport_cue = ""
             self._loaded.update(_line("Loaded: " + terminal_literal(deck["title"] or loaded)))
-            self._transport.update(_line(f"{transport}  {position}/{duration}  ·  Cue {cue}"))
+            self._transport.update(_line(f"{transport}  {position}/{duration}{transport_cue}"))
         else:
             self._loaded.update("No song loaded.")
         if deck["requested"] in self._rows:
@@ -185,29 +178,26 @@ class DeckControls(Vertical):
         self._status.update(_line(terminal_literal(deck["error"] or "")))
 
     def close_view(self) -> bool:
-        if self._view is None:
+        if not self._playlist_open:
             return False
-        toggle = self._playlist_toggle if self._view == "playlist" else self._recorder_toggle
-        self._show_view(None)
-        if toggle.display:
-            toggle.focus()
+        self._set_playlist_open(False)
+        if self._playlist_toggle.display:
+            self._playlist_toggle.focus()
         return True
 
-    def _show_view(self, view: str | None) -> None:
-        self._view = view
-        playlist = view == "playlist"
-        recorder = view == "recorder"
-        self.set_class(playlist, "-playlist")
-        self.set_class(recorder, "-recorder")
-        self._heading.update("Deck Playlist" if playlist else "Loop Recorder" if recorder else "Deck")
-        self._playlist.display = playlist
-        self._recorder.display = recorder
-        self._playlist_toggle.display = view is None and bool(self._rows)
-        self._recorder_toggle.display = view is None and self._recorder_scope is not None
-        self._back.display = view is not None
-        self._view_changed(view)
-        if view is not None:
-            (self._playlist if playlist else self._back).focus()
+    def _update_heading(self) -> None:
+        source = "Loop" if self._recorder.display else "Deck"
+        self._heading.update(f"{source} Playlist" if self._playlist_open else source)
+
+    def _set_playlist_open(self, opened: bool) -> None:
+        self._playlist_open = opened
+        self.set_class(opened, "-playlist")
+        self._update_heading()
+        self._playlist.display = self._back.display = opened
+        self._playlist_toggle.display = not opened and bool(self._rows)
+        self._view_changed(opened)
+        if opened:
+            self._playlist.focus()
 
     def _show_playlist(self, deck: dict[str, Any] | None) -> None:
         scope = (deck["track"], deck["generation"]) if deck else None
@@ -239,10 +229,10 @@ class DeckControls(Vertical):
                 if row != self._rows[song_id]:
                     self._playlist.replace_option_prompt_at_index(i, self._song_prompt(*row))
         self._song_scope, self._rows = scope, rows
-        if self._view == "playlist" and (scope_changed or not rows):
-            self._show_view(None)
+        if self._playlist_open and (scope_changed or not rows):
+            self._set_playlist_open(False)
         else:
-            self._playlist_toggle.display = self._view is None and bool(rows)
+            self._playlist_toggle.display = not self._playlist_open and bool(rows)
 
     @staticmethod
     def _song_prompt(slot: int, title: str, bpm: float | None, marker: str) -> Text:

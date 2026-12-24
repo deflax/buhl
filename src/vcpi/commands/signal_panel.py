@@ -17,11 +17,11 @@ if TYPE_CHECKING:
 SIGNAL_PANEL_REQUEST = "\x02signal-check"
 
 
-def _notice(flow: TrackFlow, source_panel: str) -> dict:
+def _notice(flow: TrackFlow) -> dict:
     if flow.blocked_at is None:
         return {"text": "No known blocker via " + ", ".join(flow.paths), "severity": "neutral", "panel": None}
     reason, severity = flow.state
-    panel = {"source": source_panel, "mixer": "f6", "output": "f2"}[flow.blocked_at]
+    panel = "f2" if flow.blocked_at == "output" else "tracks"
     text = " ".join(reason.split())
     return {"text": text[:1].upper() + text[1:], "severity": severity, "panel": panel}
 
@@ -56,7 +56,7 @@ def _outputs(outputs, health: OutputHealth, flow: TrackFlow, index: int, focus: 
             source = cue_source_label(cue.mix, f"focus {focus + 1:02d}")
             tap = f"eligible via {flow.cue_tap}" if flow.cue_tap else "no contribution from this track"
             state = f"{source}; level {cue.level:g}; mix {cue.mix:g}; {tap}"
-        yield _stage("Cue", f"{device}; {state}", "f6" if health.cue_state in ("on", "off") else "f2")
+        yield _stage("Cue", f"{device}; {state}", "tracks" if health.cue_state in ("on", "off") else "f2")
 
 
 def _peak(value: float) -> float | None:
@@ -80,7 +80,6 @@ def signal_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
         stream = health.stream
         flow = track_flow(track, first_solo(tracks), health, engine.master_gain, index, focus, detailed=True)
         deck = is_deck_track(track)
-        source_panel = "f5" if deck and not track.worker_failure else "f4"
         source = source_text(track)
         if deck:
             source += "; playing" if track.deck.get("play") else "; paused"
@@ -95,15 +94,15 @@ def signal_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
         stages = [
             _stage("MIDI input", midi_path(host, index, deck), "f3"),
             _stage("Audio input", capture, "f2"),
-            _stage("Source", source, source_panel),
-            _stage("Inserts", effect_chain(track.effects) if track else "No track", "f4"),
-            _stage("Mixer", mixer, "f6"),
-            _stage("Master", f"{effect_chain(engine.master_effects)}; gain {engine.master_gain:g}", "f6"),
+            _stage("Source", source, "tracks"),
+            _stage("Inserts", effect_chain(track.effects) if track else "No track", "tracks"),
+            _stage("Mixer", mixer, "tracks"),
+            _stage("Master", f"{effect_chain(engine.master_effects)}; gain {engine.master_gain:g}", "tracks"),
             *_outputs(host.outputs, health, flow, index, focus),
         ]
         return {
             "track": number, "tracks": [item.name if item is not None else None for item in tracks],
-            "notice": _notice(flow, source_panel), "stages": stages,
+            "notice": _notice(flow), "stages": stages,
             "meters": {
                 "track": _peak(stream.track_peak(index)) if stream.running and track is not None else None,
                 "master": _peak(stream.master_peak) if stream.running else None,

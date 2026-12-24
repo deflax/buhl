@@ -1,4 +1,4 @@
-"""Preview capture and request a take for the selected loop track in Params."""
+"""Preview capture and request a take for the selected loop track."""
 
 from math import log10
 from typing import TYPE_CHECKING
@@ -16,9 +16,9 @@ BOOST_FIELDS = RECORD_FIELDS | {"boost_db"}
 
 def _input_blocker(host: "VcpiCore", index: int, track, route, running: bool) -> str | None:
     if track is None or track.source_type != "loop":
-        return f"Track {index + 1} is not a loop track. Choose a loop source in F4."
+        return f"Track {index + 1} is not a loop track. Choose a loop source in Tracks → Setup."
     if track.worker_failure:
-        return f"Loop worker failed: {track.worker_failure}. Reload the track in F4."
+        return f"Loop worker failed: {track.worker_failure}. Reload the track in Tracks → Setup."
     if route is None:
         return f"Assign a capture input to track {index + 1} in F2."
     if not running:

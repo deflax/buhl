@@ -11,11 +11,11 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Label, OptionList, Static
 
 from vcpi.presentation.terminal_text import terminal_literal
-from vcpi.presentation.tui import PANEL_SHORTCUTS
+from vcpi.presentation.tui import PANEL_MENU
 from vcpi.presentation.tui.panels import PanelReply, PanelScreen
 
 
-_PANELS = {key: f"{number} {label}" for key, number, label, _ in PANEL_SHORTCUTS}
+_PANELS = {key: f"{number} {label}" if number is not None else label for key, number, label, _ in PANEL_MENU}
 
 
 def _track_prompt(number: int, name: str | None) -> Text:
@@ -151,7 +151,7 @@ class SignalCheckPanel(PanelScreen):
         for stage in stages:
             text.append("\n" + terminal_literal(stage["label"]), style="bold")
             if panel := stage["panel"]:
-                text.append(f" [{panel.upper()}]", style=accent)
+                text.append(f" [{_PANELS[panel] if panel == 'tracks' else panel.upper()}]", style=accent)
             text.append(": " + terminal_literal(stage["text"]))
         self._stages.update(text)
 

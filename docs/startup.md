@@ -48,12 +48,12 @@ To connect from another machine, SSH into the host and run `./buhl` there.
 
 `./buhl` opens the normal `buhl>` prompt. Use the number keys shown in the
 shortcut bar when the command line is empty and no value field or completion
-menu is active. The original function keys still switch panels while editing:
+menu is active. Function keys still switch their panels while editing:
 
 | Group | Number keys | Function keys |
 |---|---|---|
 | Yellow — Setup | **1** Command, **2** Audio, **3** MIDI | **F1**, **F2**, **F3** |
-| Green — Track workspace | **4** source and insert setup, **5** track parameters, **6** mixer controls | **F4**, **F5**, **F6** |
+| Green — Track workspace | Click **Tracks** | — |
 | Purple — Other panels | **7** Clock & Transport, **8** Sequencer, **9** Signal Check, **0** Sessions | **F9**, **F10**, **F11**, **F12** |
 
 Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, and focused list
@@ -66,9 +66,9 @@ choices (including on hover), and hovered or unfocused list rows.
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
 and any unfinished command stay below it.
 Inside a panel, the prompt is aligned to the right.
-On Command, the bar shows the available panel shortcuts without taking over
-native mouse scrolling and text selection. Inside a panel the shortcuts are also
-clickable and the current panel label is orange and underlined. **1** (with an
+Click a label to open its panel. **Tracks** combines setup, track parameters,
+and mixer controls in one workspace without a number or function key.
+In panels, the current panel label is orange and underlined. **1** (with an
 empty command line), **F1**, or **Ctrl+D** returns to Command. At an empty
 Command prompt, **Ctrl+D** disconnects.
 Start typing on any panel to edit `buhl>` in place, unless a value field has focus.
@@ -114,16 +114,16 @@ to routing without discarding pending edits.
 
 ### Track Workspace
 
-Press **F4**, **F5**, or **F6** at `buhl>` to open the same workspace, starting
-on the daemon's focused track. Use **↑/↓** in the channel list (or click) to
+Click **Tracks** in the menu or enter `tracks` at the `buhl>` prompt to open
+the workspace on the daemon's focused track. Use **↑/↓** in the channel list (or click) to
 browse all 16 tracks, Cue, and Master without changing daemon focus. The bars
 show live peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
 
-On a loaded track, source and deck controls come first, followed by the
+On a loaded track, source and playback controls come first, followed by the
 mixer and then insert parameters. EQ and delay are always visible in the
-mixer section. **F6** jumps to the fader; **F5** returns to the last focused
-source, deck, or insert control. Neither key changes the selected channel.
-Use **Tab** to move between controls and **Ctrl+R** from the list to reload.
+mixer section. Press **Enter** from the channel list to focus the selected
+track's controls. Use **Tab** to move between controls and **Ctrl+R** from
+the list to reload.
 
 Select Master to adjust its level, or Cue for on/off, level, and cue/master
 blend. Open a cue output in **F2 Audio** before adjusting Cue.
@@ -143,7 +143,7 @@ commits the change.
 
 #### Source and insert setup
 
-Press **4** or **F4**, or click **4 Setup** in the shortcut bar, to open setup
+Click **Setup** in the workspace header to open source and insert setup
 for the selected channel. Browse Pd or VCV patches, create a loop, load a deck file or
 playlist directory, or add a VST3 effect. You can also enter an asset name or
 path on the daemon. Turn off the deck's sync filter to browse audio without
@@ -152,27 +152,28 @@ a beat grid. **Master** has an insert chain but no source; **Cue** has neither.
 For a loaded track, click **Clear Track** in the workspace header to review
 unloading its source and removing its inserts. Select an insert in Setup to review
 removing just that insert. Choose **Confirm** to apply a change or **Cancel**
-to leave the setup unchanged. Leaving a preview with **F5** or **F6** cancels
-it and keeps the selected channel.
+to leave the setup unchanged. **Back to Tracks** cancels a preview and
+returns to the selected channel's live controls.
 
 ### Decks in the Track Workspace
 
-In **F5 Params**, select a deck or loop track to see its waveform and
+In **Tracks**, select a deck or loop track to see its waveform and
 transport above the exposed parameters without changing the daemon's track
 focus. Use **Show Playlist** at the top right of the deck section to give the
 playlist the full height of the right pane while keeping the track list on the
 left. From the track list, press **Enter** or **Tab** to focus the button, then
 **Enter** to open the playlist and start browsing. Click
-**Back to Params** or press **Esc** to return to the track parameters.
+**Back to Tracks** or press **Esc** to return to the track parameters.
 Songs are sorted by detected BPM; slot numbers stay the same.
 Press **Enter** on a song or click it to request it. **Requested** means the
 switch is in progress; **Loaded** marks the song the engine has actually switched
 to. If a request fails, the panel shows the error and leaves the loaded marker
 on the current song.
 
-Use **Tab** or the mouse for **Play/Pause**, **Cue** (recall and pause), and
-**Set Cue** (store the current position). Transport controls target the loaded
-song and are unavailable during a song switch.
+Use **Tab** or the mouse for **Play/Pause**. Deck tracks also offer **Cue**
+(recall and pause) and **Set Cue** (store the current position). Playback
+controls target the loaded song and are unavailable during a song switch.
+Loop tracks have **Rec** beside **Play/Pause** instead.
 
 #### Deck Timeline
 
@@ -259,7 +260,7 @@ to enter a BPM and enable or disable Ableton Link. An external clock can
 override a manually set tempo. **Start** resets to beat one, **Stop** pauses
 the shared transport, **Continue** resumes from the stopped position, and
 **Align** resets to beat one without changing whether transport is running.
-Deck play/pause remains independent in **F5 Params**.
+Deck play/pause remains independent in **Tracks**.
 
 ### Sequencer
 
@@ -289,23 +290,21 @@ direct output.
 
 ### Loop Recorder
 
-Create a loop track in **F4 Setup**, then assign a capture input and open an
-audio output in **F2 Audio**. In **F5 Params**, select the loop track and open
-**Recorder** in the top-right of its deck section. The full-width recorder view
-shows the capture input and flags anything that still needs setup. The **Rec In**
+Create a loop track in **Tracks → Setup**, then assign a capture input and
+open an audio output in **F2 Audio**. Select the loop track in **Tracks** to
+see **Rec**, its capture input, and anything that still needs setup. The **Rec In**
 meter shows the louder channel's peak after boost, even before you start a take.
 Use **Rec In Boost** to add up to **+12 dB** to that track's next recording. Back
 off if the meter shows **OVER** (0 dBFS or higher). The boost affects only new
 takes, not playback or hardware input gain, and lasts until the daemon restarts.
-Click **Back to Params** or press **Esc** to return to the track parameters.
-**Record** targets the selected track without changing the daemon's focus.
+**Rec** targets the selected track without changing the daemon's focus.
 CLI `rec` and MIDI Record still use daemon focus.
 
-**Record** starts capture immediately. Press **Stop Recording** near the end
+**Rec** starts capture immediately. Press **Stop Recording** near the end
 of the external phrase. buhl finds the source beat and prepares the loop before
 syncing playback to the shared clock. Changing selection or focus does not
 retarget a take. The status line names the active track even if you browse away
-or close the recorder. The previous loop plays until the new take is ready
+or leave the workspace. The previous loop plays until the new take is ready
 and the clock reaches a downbeat.
 
 ## Web display

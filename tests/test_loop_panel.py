@@ -1,4 +1,4 @@
-"""Exercise the Params recorder through its socket and terminal controls."""
+"""Exercise inline loop recording through the socket and terminal controls."""
 
 import asyncio
 from concurrent.futures import Future
@@ -145,42 +145,42 @@ class LoopPanelTests(unittest.TestCase):
         self.assertEqual(self.request()["loop"]["action"], "record")
         self.submit.assert_not_called()
 
-    def test_params_recorder_is_track_local_with_global_take_status(self):
+    def test_inline_recorder_is_track_local_with_global_take_status(self):
         async def drive():
             def request(protocol, payload):
                 reply, _ = self.server._run_command(protocol + " " + json.dumps(payload), "params")
                 return reply.splitlines()
 
-            app = _PanelApp({"f5": (PARAMETER_PANEL_REQUEST, TrackWorkspace)}, "f5", Text("> "),
+            app = _PanelApp({"tracks": (PARAMETER_PANEL_REQUEST, TrackWorkspace)}, "tracks", Text("> "),
                             request, Buffer(), lambda key: None)
-            self.host.engine.tracks[2] = InstrumentTrack("Deck", "", None, source_type="deck")
+            self.host.engine.tracks[2] = InstrumentTrack("Deck", "", None, source_type="deck",
+                                                        deck={"track_id": "song", "duration": 30})
             async with app.run_test(size=(80, 24)) as pilot:
                 async def settle():
                     await pilot.pause()
-                    if app.pending is not None:
+                    while app.pending is not None:
                         await app.pending
                         await pilot.pause()
 
                 await settle()
                 screen = app.screen
                 tracks = screen.query_one("#parameter-tracks")
-                toggle = screen.query_one("#loop-toggle")
+                record = screen.query_one("#loop-record")
+                play = screen.query_one("#play_toggle")
+                cue = screen.query_one("#cue")
+                set_cue = screen.query_one("#cue_set")
                 status = screen.query_one("#recording-status")
                 tracks.focus()
                 await pilot.press("down")
                 await settle()
-                self.assertTrue(toggle.display)
                 self.assertFalse(status.display)
-                await pilot.press("f8")
-                self.assertIs(app.screen, screen)
                 await pilot.press("enter")
-                self.assertIs(app.focused, toggle)
-                await pilot.press("enter", "tab")
-                record = screen.query_one("#loop-record")
                 self.assertIs(app.focused, record)
-                self.assertEqual(tracks.region.width, 0)
-                self.assertGreater(screen.query_one("#loop-capture").region.width, 70)
-                self.assertEqual(screen.query_one("#play_toggle").region.height, 0)
+                self.assertEqual(str(record.label), "Rec")
+                self.assertEqual(record.region.y, play.region.y)
+                self.assertEqual(cue.region.height, 0)
+                self.assertEqual(set_cue.region.height, 0)
+                self.assertGreater(tracks.region.width, 0)
                 self.assertIn("Stage Box", screen.query_one("#loop-capture").render().plain)
                 self.submit.assert_not_called()
                 self.assertIn("Unavailable", screen.query_one("#loop-level").render().plain)
@@ -201,34 +201,29 @@ class LoopPanelTests(unittest.TestCase):
                 self.native.CueBuffer.assert_called_once_with("capture-2", 256, False)
                 self.assertEqual(str(record.label), "Stop Recording")
                 self.assertTrue(screen.query_one("#loop-boost-up").disabled)
-                await pilot.click("#deck-back")
-                self.assertIs(app.focused, toggle)
-                self.assertEqual(record.region.height, 0)
-                self.assertTrue(status.display)
+                self.assertTrue(record.display)
                 self.assertGreater(tracks.region.width, 0)
 
                 tracks.focus()
                 await pilot.press("up")
                 await settle()
-                await pilot.click(toggle)
+                self.assertTrue(record.display)
                 self.assertTrue(record.disabled)
                 self.assertIn("Recording track 2.", status.render().plain)
-                await pilot.press("escape")
-                self.assertIs(app.focused, toggle)
 
                 tracks.focus()
                 await pilot.press("down")
                 await settle()
-                await pilot.click(toggle)
                 await pilot.click(record)
                 await settle()
                 self.assertIn("Analyzing and saving loop for track 2.", status.render().plain)
                 self.assertTrue(record.disabled)
-                await pilot.press("escape")
                 tracks.focus()
                 await pilot.press("down")
                 await settle()
-                self.assertFalse(toggle.display)
+                self.assertFalse(record.display)
+                self.assertGreater(cue.region.height, 0)
+                self.assertGreater(set_cue.region.height, 0)
                 self.assertIn("Analyzing and saving loop for track 2.", status.render().plain)
 
         asyncio.run(drive())
