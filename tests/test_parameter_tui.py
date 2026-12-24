@@ -84,7 +84,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         old = self.host.engine.tracks[index]
         plugin = PluginSnapshot(4, parameters={"enabled": ParameterSnapshot(kind="bool")}, values={"enabled": True})
         self.host.engine.tracks[index] = TrackSnapshot(
-            Path(path).stem, path, plugin, generation=old.generation + 1, source_type="pd")
+            Path(path).stem, path, plugin, generation=old.generation + 1 if old else 1, source_type="pd")
 
     def remove_effect(self, index, slot):
         effects = self.host.engine.master_effects if index is None else self.host.engine.tracks[index].effects
@@ -363,7 +363,8 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIs(self.app.focused, screen.query_one("#mix-details .parameter-switch"))
             self.assertEqual(len(screen.query("#track-parameters .parameter-row")), 0)
 
-    async def test_setup_loads_a_patch_and_params_follow_without_changing_track(self):
+    async def test_clearing_then_loading_a_patch_hides_setup_and_keeps_track_selected(self):
+        self.host.engine.tracks.append(None)
         with TemporaryDirectory() as directory:
             self.host.patches_dir = Path(directory)
             path = self.host.patches_dir / "New lead.pd"
@@ -375,26 +376,40 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                 tracks.focus()
                 await pilot.press("down")
                 await self.settle(pilot)
+                release = screen.query_one("#workspace-release")
+                self.assertEqual(screen.query_one("#track-actions").region.width, 0)
+                self.assertIn("Lead", tracks.get_option_at_index(1).prompt.plain)
+                await pilot.press("down")
+                await self.settle(pilot)
+                self.assertGreater(screen.query_one("#track-actions").region.width, 0)
+                await pilot.press("up")
+                await self.settle(pilot)
+                self.assertEqual(screen.query_one("#track-actions").region.width, 0)
+                await pilot.click(release)
+                await self.settle(pilot)
+                await pilot.click("#track-confirm")
+                await self.settle(pilot)
+                self.assertIsNone(self.host.engine.tracks[1])
                 actions = screen.query_one("#track-actions", OptionList)
-                self.assertIs(self.app.focused, tracks)
+                self.assertEqual(self.setup_edits, [("clear", 1)])
                 self.assertGreater(actions.region.width, 0)
                 self.assertGreater(screen.query_one("#track-parameters").region.width, 0)
                 await pilot.click(actions, offset=(2, 1))
                 self.assertEqual(tracks.highlighted, 1)
-                self.assertIn("Lead", tracks.get_option_at_index(1).prompt.plain)
                 await self.settle(pilot)
                 assets = screen.query_one("#track-assets", OptionList)
                 self.assertIn("New lead", assets.get_option_at_index(0).prompt.plain)
                 await pilot.press("enter", "enter")
                 await self.settle(pilot)
-                self.assertEqual(self.setup_edits, [])
+                self.assertEqual(self.setup_edits, [("clear", 1)])
                 self.assertTrue(tracks.disabled)
                 self.assertGreater(tracks.region.width, 0)
                 await pilot.click("#track-confirm")
                 await self.settle(pilot)
 
                 self.assertIs(self.app.screen, screen)
-                self.assertEqual(self.setup_edits, [("load", 1, path.stem)])
+                self.assertEqual(self.setup_edits, [("clear", 1), ("load", 1, path.stem)])
+                self.assertEqual(actions.region.width, 0)
                 self.assertIn("New lead", tracks.get_option_at_index(1).prompt.plain)
                 self.assertEqual(tracks.highlighted, 1)
                 self.assertEqual(self.host.track_focus.snapshot()[0], 0)
@@ -425,6 +440,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.click("#track-cancel")
             await self.settle(pilot)
             self.assertIs(self.host.engine.tracks[1], self.lead)
+            self.assertEqual(screen.query_one("#track-actions").region.width, 0)
 
             await pilot.click(release)
             await self.settle(pilot)
@@ -457,16 +473,17 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         async with self.app.run_test(size=(80, 24)) as pilot:
             await self.settle(pilot)
             screen = self.app.screen
-            screen.query_one("#track-actions").focus()
+            release_button = screen.query_one("#workspace-release")
             try:
-                await pilot.press("end", "enter")
+                await pilot.click(release_button)
                 self.assertTrue(await asyncio.to_thread(started.wait, 2))
                 await pilot.press("escape")
             finally:
                 release.set()
             await self.settle(pilot)
             self.assertIs(self.app.screen, screen)
-            self.assertIs(self.app.focused, screen.query_one("#track-actions"))
+            self.assertTrue(release_button.display)
+            self.assertEqual(screen.query_one("#track-actions").region.width, 0)
             self.assertFalse(screen.query_one("#parameter-tracks").disabled)
             self.assertFalse(screen.query_one("#track-review").display)
             self.assertEqual(self.setup_edits, [])

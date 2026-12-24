@@ -473,7 +473,6 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace.-deck-view #mix-strip,
     TrackWorkspace.-deck-view .parameter-groups,
     TrackWorkspace.-deck-view .parameter-navigation { display: none; }
-    TrackWorkspace.-deck-view TrackSetup { display: none; }
     """
 
     def __init__(self, request: Callable[[dict[str, object]], None]):
@@ -505,6 +504,7 @@ class TrackWorkspace(PanelScreen):
         self._scroll.can_focus = False
         self._controls = Vertical(self._scroll, classes="split-detail")
         self._setup = TrackSetup(self._request_setup, self._set_setup_reviewing)
+        self._setup.display = False
         self._recording_status = Static(id="recording-status", markup=False)
         self._recording_status.display = False
         self._status = Static(id="parameter-status", markup=False)
@@ -535,6 +535,15 @@ class TrackWorkspace(PanelScreen):
             not self._tracks.disabled and isinstance(target, int) and self._state is not None
             and self._state["track"] == target and self._options[target].name is not None
         )
+
+    def _show_setup_for(self, target: int | str, *, loaded: bool) -> None:
+        if self._tracks.disabled:
+            return
+        show = not isinstance(target, int) or not loaded
+        if not show and self._setup.has_focus_within:
+            self._tracks.focus()
+        self._setup.display = show
+        self._setup.select_target(target if show else None)
 
     def _option_prompt(self, target: int | str, option: _Strip) -> Text:
         name, bars, clipping, flags, _ = option
@@ -585,7 +594,7 @@ class TrackWorkspace(PanelScreen):
                 self._read(target)
             elif self._busy != "read":
                 self._reload_pending = True
-        if target is not None and (self._tracks.has_focus or self._setup.has_focus_within):
+        if self._setup.display and target is not None and (self._tracks.has_focus or self._setup.has_focus_within):
             self._setup.select_target(target, reload=True)
 
     def action_close(self) -> None:
@@ -598,6 +607,8 @@ class TrackWorkspace(PanelScreen):
     def _set_setup_reviewing(self, reviewing: bool) -> None:
         self._tracks.disabled = reviewing
         self._scroll.disabled = reviewing
+        if reviewing:
+            self._setup.display = True
         self._update_release_button()
 
     def _deck_view_changed(self, playlist: bool) -> None:
@@ -615,11 +626,11 @@ class TrackWorkspace(PanelScreen):
             return
         self._update_release_button()
         if target != self._state["track"]:
+            self._setup.display = False
             if self._busy is None:
                 self._read(target)
             else:
                 self._controls.disabled = True
-        self._setup.select_target(target)
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         if event.option_list is not self._tracks:
@@ -674,10 +685,18 @@ class TrackWorkspace(PanelScreen):
         action = self._busy
         if action == "setup":
             self._busy = None
-            if self._setup.receive_reply(reply, focus=not self.departing and (
+            reviewing = self._tracks.disabled
+            applied = self._setup.receive_reply(reply, focus=not self.departing and self._setup.display and (
                 self._setup.has_focus_within or self._tracks.has_focus
-            )):
+            ))
+            if applied:
                 self._reload_pending = True
+            if reviewing and not self._tracks.disabled and (target := self._selected()) is not None:
+                loaded = (reply.data["source"] is not None if applied and reply.data is not None
+                          else self._options[target].name is not None)
+                self._show_setup_for(target, loaded=loaded)
+                if reply.data is None and not self._setup.display:
+                    self.notify(reply.error, severity="error")
             if self._busy is not None:
                 return
         else:
@@ -721,13 +740,12 @@ class TrackWorkspace(PanelScreen):
         options = state["strips"]
         if previous is None or options != previous["strips"]:
             self._update_options(options, wanted)
-        if previous is None:
-            self._setup.select_target(wanted)
         self._state = state
         if wanted != target:
             self._controls.disabled = True
             return
         option = self._options[target]
+        self._show_setup_for(target, loaded=option.name is not None)
         name = terminal_literal(option.name if option.name is not None else "Empty track")
         channel = f"Track {target:02} · {name}" if isinstance(target, int) else name
         heading = f"{self.heading} · {channel}"

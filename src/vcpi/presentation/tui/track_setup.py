@@ -95,7 +95,7 @@ class TrackSetup(Vertical):
         self._status.update(status)
         self._request(payload)
 
-    def select_target(self, target: int | str, *, reload: bool = False) -> None:
+    def select_target(self, target: int | str | None, *, reload: bool = False) -> None:
         if target == self._target and (not reload or self._busy or self._review.display):
             return
         self._target = target
@@ -116,7 +116,7 @@ class TrackSetup(Vertical):
     def _read_target(self) -> None:
         if self._target == "cue":
             self._status.update("Cue has no source or inserts.")
-        else:
+        elif self._target is not None:
             self._send("read", {"target": self._target}, "Reading track setup…")
 
     def focus_actions(self) -> None:
@@ -325,7 +325,7 @@ class TrackSetup(Vertical):
             self._confirmation.update("\n".join(map(terminal_literal, data["confirmation"].split("\n"))))
             self._review_text.scroll_home(animate=False)
             self._confirm.disabled = False
-            self._status.update("Esc cancels. Tab to Confirm to apply this change.")
+            self._status.update("Esc cancels; Tab to Confirm.")
             return False
         if self._review.display:
             self._token = None
