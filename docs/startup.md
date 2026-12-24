@@ -46,14 +46,15 @@ To connect from another machine, SSH into the host and run `./buhl` there.
 
 ## Terminal setup panels
 
-`./buhl` opens the normal `buhl>` prompt. The shortcut bar groups pages by
-color, and the function keys switch directly from any panel:
+`./buhl` opens the normal `buhl>` prompt. Use the number keys shown in the
+shortcut bar when the command line is empty and no value field or completion
+menu is active. The original function keys still switch panels while editing:
 
-| Group | Shortcuts |
-|---|---|
-| Yellow — Setup | **F1** Command, **F2** Audio, **F3** MIDI |
-| Green — Track workspace | **F4** source and insert setup, **F5** track parameters, **F6** mixer controls |
-| Purple — Less-used panels | **F9** Clock & Transport, **F10** Sequencer, **F11** Signal Check, **F12** Sessions |
+| Group | Number keys | Function keys |
+|---|---|---|
+| Yellow — Setup | **1** Command, **2** Audio, **3** MIDI | **F1**, **F2**, **F3** |
+| Green — Track workspace | **4** source and insert setup, **5** track parameters, **6** mixer controls | **F4**, **F5**, **F6** |
+| Purple — Other panels | **7** Clock & Transport, **8** Sequencer, **9** Signal Check, **0** Sessions | **F9**, **F10**, **F11**, **F12** |
 
 Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, and focused list
 selections. Sliders, enabled switches, and live meters are green. Action
@@ -62,10 +63,11 @@ buttons and selected parameter choices are purple; warnings stay yellow.
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
 and any unfinished command stay below it.
 Inside a panel, the prompt is aligned to the right.
-On Command, the bar shows the available panel shortcuts; use those function
-keys to keep native mouse scrolling and text selection. Inside a panel the shortcuts are also
-clickable and the current panel label is orange and underlined. **F1** or **Ctrl+D** returns to
-Command. At an empty Command prompt, **Ctrl+D** disconnects.
+On Command, the bar shows the available panel shortcuts without taking over
+native mouse scrolling and text selection. Inside a panel the shortcuts are also
+clickable and the current panel label is orange and underlined. **1** (with an
+empty command line), **F1**, or **Ctrl+D** returns to Command. At an empty
+Command prompt, **Ctrl+D** disconnects.
 Start typing on any panel to edit `buhl>` in place, unless a value field has focus.
 Press **Enter** to submit and see the result on Command. The prompt uses the same
 history and completion as Command.

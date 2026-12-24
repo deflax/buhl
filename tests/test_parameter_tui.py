@@ -10,7 +10,7 @@ import unittest
 
 from prompt_toolkit.buffer import Buffer
 from rich.text import Text
-from textual.widgets import OptionList
+from textual.widgets import Input, OptionList
 
 from vcpi.audio_state import ParameterSnapshot, PluginSnapshot, TrackSnapshot
 from vcpi.commands.parameter_panel import PARAMETER_PANEL_REQUEST, parameter_panel_request
@@ -210,6 +210,26 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.click("#track-parameters .parameter-switch")
             await self.settle(pilot)
             self.assertTrue(self.plugin.values["play"])
+
+    async def test_number_shortcuts_preserve_digits_in_value_fields(self):
+        async with self.app.run_test(size=(80, 24)) as pilot:
+            await self.settle(pilot)
+            await pilot.press("6")
+            await self.settle(pilot)
+            strip = self.app.screen.query_one("#mix-strip")
+            self.assertIs(self.app.focused, strip.query_one(".parameter-slider"))
+
+            entry = strip.query_one(Input)
+            entry.focus()
+            await pilot.press("ctrl+a", "0", ".", "5", "1")
+            self.assertEqual(entry.value, "0.51")
+            await pilot.press("enter")
+            await self.settle(pilot)
+            self.assertAlmostEqual(self.track.gain, 0.51)
+
+            strip.query_one(".parameter-slider").focus()
+            await pilot.press("1")
+        self.assertEqual(self.app.return_value, [])
 
     async def test_mixer_fader_updates_before_release(self):
         async with self.app.run_test(size=(100, 26)) as pilot:

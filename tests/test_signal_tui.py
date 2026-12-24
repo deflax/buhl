@@ -40,6 +40,6 @@ class SignalCheckPanelTests(unittest.IsolatedAsyncioTestCase):
                 await pilot.pause()
             notice = app.screen.query_one("#signal-notice").render()
             assert isinstance(notice, Content)
-            self.assertEqual(notice.plain, f"First known blocker · F2 Audio\n{OWNER_FAILURE}")
+            self.assertEqual(notice.plain, f"First known blocker · 2 Audio\n{OWNER_FAILURE}")
             await pilot.press("f1")
         self.assertEqual(app.return_value, [])

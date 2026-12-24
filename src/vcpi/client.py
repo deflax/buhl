@@ -105,6 +105,11 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
         buffer = get_app().current_buffer
         return not buffer.text.strip() and buffer.complete_state is None
 
+    @Condition
+    def number_navigation() -> bool:
+        buffer = get_app().current_buffer
+        return not panel_running and not buffer.text and buffer.complete_state is None
+
     @bindings.add("enter", filter=has_focus(DEFAULT_BUFFER) & empty_command)
     def ignore_empty_command(event) -> None:
         # An empty Enter should not close and recreate the prompt and toolbar.
@@ -169,15 +174,17 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
 
         app.create_background_task(open_panel())
 
-    def on_key(event) -> None:
-        open_panel(event.app, event.key_sequence[-1].key.value)
-
     shortcuts = FormattedText()
-    for key, label, color in PANEL_SHORTCUTS:
+    for key, number, label, color in PANEL_SHORTCUTS:
         if key == "f1":
             continue
+
+        def on_key(event, key=key) -> None:
+            open_panel(event.app, key)
+
         bindings.add(key)(on_key)
-        shortcuts.extend(((color, key.upper()), ("", f" {label} ")))
+        bindings.add(number, filter=has_focus(DEFAULT_BUFFER) & number_navigation)(on_key)
+        shortcuts.extend(((color, number), ("", f" {label} ")))
     width = fragment_list_width(shortcuts)
     split = (len(shortcuts) // 2 + 1) // 2 * 2
     wide = ((shortcuts, width),)
