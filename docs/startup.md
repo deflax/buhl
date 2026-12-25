@@ -70,6 +70,9 @@ choices (including on hover), and hovered or unfocused list rows.
 
 The shortcut bar is right-aligned in Command and in panels. The `buhl>` prompt
 and any unfinished command stay below it.
+Shortcut numbers are green for performance (Clock, Tracks, Sequencer), yellow
+for routing and signal checks (Audio, MIDI, Signal), and purple for command and
+session management (Command, Sessions).
 Inside a panel, the prompt is aligned to the right.
 Click a label to open its panel. **Tracks** combines setup, track parameters,
 and mixer controls in one workspace.
