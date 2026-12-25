@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from threading import Event, RLock
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from prompt_toolkit.buffer import Buffer
 from rich.text import Text
@@ -464,7 +465,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_release_track_requires_confirmation_and_keeps_the_selected_slot(self):
         self.lead.effects.append(PluginSnapshot(5, name="Delay"))
-        async with self.app.run_test(size=(80, 24)) as pilot:
+        async with self.app.run_test(size=(80, 14)) as pilot:
             await self.settle(pilot)
             screen = self.app.screen
             tracks = screen.query_one("#parameter-tracks", OptionList)
@@ -482,7 +483,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Track 2", confirmation)
             self.assertIn("Delay", confirmation)
             self.assertEqual(self.setup_edits, [])
-            await pilot.click("#track-cancel")
+            self.assertTrue(await pilot.click("#track-cancel"))
             await self.settle(pilot)
             self.assertIs(self.host.engine.tracks[1], self.lead)
             self.assertGreater(screen.query_one("#track-actions").region.width, 0)
@@ -490,7 +491,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
 
             await pilot.click(release)
             await self.settle(pilot)
-            await pilot.click("#track-confirm")
+            self.assertTrue(await pilot.click("#track-confirm"))
             await self.settle(pilot)
             self.assertEqual(self.setup_edits, [("clear", 1)])
             self.assertIsNone(self.host.engine.tracks[1])
@@ -596,3 +597,35 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.setup_edits, [("remove", 1, "Delay")])
             self.assertFalse(inserts.display)
             self.assertIsNotNone(screen.query_one("#track-parameters .parameter-switch"))
+
+    async def test_add_insert_review_is_clickable_on_a_short_deck_workspace(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "Delay.vst3"
+            path.touch()
+
+            def load_effect(value, index):
+                self.setup_edits.append(("add", index, value))
+                self.host.engine.tracks[index].effects.append(PluginSnapshot(5, name=path.stem))
+
+            self.host.load_effect = load_effect
+            with patch("vcpi.commands.assets.iter_vst_plugin_paths", return_value=[path]):
+                async with self.app.run_test(size=(80, 16)) as pilot:
+                    await self.settle(pilot)
+                    screen = self.app.screen
+                    actions = screen.query_one("#track-actions", OptionList)
+                    actions.scroll_visible(animate=False)
+                    await pilot.pause()
+                    self.assertTrue(await pilot.click(actions, offset=(2, 1)))
+                    await self.settle(pilot)
+                    await pilot.press("enter", "enter")
+                    await self.settle(pilot)
+
+                    review = screen.query_one("#track-review")
+                    preview = review.query_one("VerticalScroll > Static")
+                    self.assertIn("Add FX 1", preview.render().plain)
+                    self.assertIn("Delay.vst3", preview.render().plain)
+                    self.assertEqual(self.setup_edits, [])
+                    self.assertTrue(await pilot.click("#track-confirm"))
+                    await self.settle(pilot)
+                    self.assertEqual(self.setup_edits, [("add", 0, str(path))])
+                    self.assertFalse(review.display)

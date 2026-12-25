@@ -463,9 +463,8 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace #parameter-status, TrackWorkspace #recording-status { height: auto; }
     TrackWorkspace #recording-status { color: $warning; }
     TrackWorkspace #parameter-controls { width: 1fr; height: 1fr; }
-    TrackWorkspace.-setup-only DeckControls,
-    TrackWorkspace.-setup-only .parameter-groups,
-    TrackWorkspace.-setup-only #mix-strip { display: none; }
+    TrackWorkspace #live-parameters { height: auto; }
+    TrackWorkspace.-setup-only #live-parameters { display: none; }
     TrackWorkspace.-with-params TrackSetup,
     TrackWorkspace.-with-params #track-editor,
     TrackWorkspace.-with-params #track-overview { height: auto; }
@@ -516,8 +515,9 @@ class TrackWorkspace(PanelScreen):
         self._inserts = Vertical(id="insert-parameters", classes="parameter-groups")
         self._setup = TrackSetup(self._request_setup, self._set_setup_reviewing)
         self._setup.display = False
-        self._scroll = VerticalScroll(self._deck_controls, self._source, mix_strip, self._mix_details,
-                                      self._inserts, self._setup, id="parameter-controls")
+        live = Vertical(self._deck_controls, self._source, mix_strip, self._mix_details,
+                        self._inserts, id="live-parameters")
+        self._scroll = VerticalScroll(live, self._setup, id="parameter-controls")
         self._scroll.can_focus = False
         self._controls = Vertical(self._scroll, id="parameter-pane")
         self._recording_status = Static(id="recording-status", markup=False)
