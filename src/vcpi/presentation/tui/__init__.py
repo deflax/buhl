@@ -7,14 +7,14 @@ BANGFACE_YELLOW = "#FFE037"
 STATUS_ERROR = "#FF0000"
 
 
-# Page ID (also the function key for numbered entries), number, label, and color.
+# Page ID, shared number for digit and function keys, label, and color.
 PANEL_MENU = (
-    ("f1", "1", "Command", BANGFACE_YELLOW),
-    ("f2", "2", "Audio", BANGFACE_YELLOW),
-    ("f3", "3", "MIDI", BANGFACE_YELLOW),
-    ("f5", "5", "Tracks", DVAISKA_GREEN),
-    ("f9", "7", "Clock", VIOLACEA_VIOLET),
-    ("f10", "8", "Sequencer", VIOLACEA_VIOLET),
-    ("f11", "9", "Signal", VIOLACEA_VIOLET),
-    ("f12", "0", "Sessions", VIOLACEA_VIOLET),
+    ("command", "1", "Command", BANGFACE_YELLOW),
+    ("clock", "2", "Clock", VIOLACEA_VIOLET),
+    ("tracks", "3", "Tracks", DVAISKA_GREEN),
+    ("audio", "4", "Audio", BANGFACE_YELLOW),
+    ("midi", "5", "MIDI", BANGFACE_YELLOW),
+    ("sequencer", "6", "Sequencer", VIOLACEA_VIOLET),
+    ("signal", "7", "Signal", VIOLACEA_VIOLET),
+    ("sessions", "8", "Sessions", VIOLACEA_VIOLET),
 )

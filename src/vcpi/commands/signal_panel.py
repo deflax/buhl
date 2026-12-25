@@ -21,7 +21,7 @@ def _notice(flow: TrackFlow) -> dict:
     if flow.blocked_at is None:
         return {"text": "No known blocker via " + ", ".join(flow.paths), "severity": "neutral", "panel": None}
     reason, severity = flow.state
-    panel = "f2" if flow.blocked_at == "output" else "tracks"
+    panel = "audio" if flow.blocked_at == "output" else "tracks"
     text = " ".join(reason.split())
     return {"text": text[:1].upper() + text[1:], "severity": severity, "panel": panel}
 
@@ -38,15 +38,15 @@ def _outputs(outputs, health: OutputHealth, flow: TrackFlow, index: int, focus: 
         master = "closed"
         if saved := getattr(outputs, "master_preference", None):
             master += f"; configured: {saved if isinstance(saved, str) else format_audio_route(saved)}"
-    yield _stage("Master out", master, "f2")
+    yield _stage("Master out", master, "audio")
 
     if direct := health.direct.get(index):
         state = "eligible" if flow.direct else "source blocked"
-        yield _stage("Direct out", f"{format_audio_route(direct)}; active; {state}; pre-EQ/fader", "f2")
+        yield _stage("Direct out", f"{format_audio_route(direct)}; active; {state}; pre-EQ/fader", "audio")
     elif saved := getattr(outputs, "direct_preferences", {}).get(index):
         error = outputs.direct_errors.get(index)
         state = f"waiting: {error}" if error else "waiting"
-        yield _stage("Direct out", f"{format_audio_route(saved)}; {state}", "f2")
+        yield _stage("Direct out", f"{format_audio_route(saved)}; {state}", "audio")
 
     cue = health.cue
     if health.cue_state != "closed":
@@ -56,7 +56,7 @@ def _outputs(outputs, health: OutputHealth, flow: TrackFlow, index: int, focus: 
             source = cue_source_label(cue.mix, f"focus {focus + 1:02d}")
             tap = f"eligible via {flow.cue_tap}" if flow.cue_tap else "no contribution from this track"
             state = f"{source}; level {cue.level:g}; mix {cue.mix:g}; {tap}"
-        yield _stage("Cue", f"{device}; {state}", "tracks" if health.cue_state in ("on", "off") else "f2")
+        yield _stage("Cue", f"{device}; {state}", "tracks" if health.cue_state in ("on", "off") else "audio")
 
 
 def _peak(value: float) -> float | None:
@@ -92,8 +92,8 @@ def signal_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
             mixer = (f"{'enabled' if track.enabled else 'disabled'}; gain {track.gain:g}; "
                      f"mute {'on' if track.muted else 'off'}; solo {'on' if track.solo else 'off'}")
         stages = [
-            _stage("MIDI input", midi_path(host, index, deck), "f3"),
-            _stage("Audio input", capture, "f2"),
+            _stage("MIDI input", midi_path(host, index, deck), "midi"),
+            _stage("Audio input", capture, "audio"),
             _stage("Source", source, "tracks"),
             _stage("Inserts", effect_chain(track.effects) if track else "No track", "tracks"),
             _stage("Mixer", mixer, "tracks"),

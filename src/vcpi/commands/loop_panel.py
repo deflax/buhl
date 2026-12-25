@@ -20,12 +20,12 @@ def _input_blocker(host: "VcpiCore", index: int, track, route, running: bool) ->
     if track.worker_failure:
         return f"Loop worker failed: {track.worker_failure}. Reload the source under Source & Inserts in Tracks."
     if route is None:
-        return f"Assign a capture input to track {index + 1} in F2."
+        return f"Assign a capture input to track {index + 1} in F4."
     if not running:
-        return "Open an audio output in F2 to enable capture."
+        return "Open an audio output in F4 to enable capture."
     outputs = host.outputs
     if outputs.input_routes.get(index) != route or not outputs.route_is_active(route, running=running):
-        return "Capture input is not ready. Check the input in F2."
+        return "Capture input is not ready. Check the input in F4."
     return None
 
 

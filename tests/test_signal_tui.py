@@ -21,12 +21,12 @@ def make_app(*, name="Deck 1", notice=None, stages=None) -> _PanelApp:
         return [json.dumps({
             "track": 1,
             "tracks": [name] + [None] * (NUM_TRACKS - 1),
-            "notice": notice if notice is not None else {"text": OWNER_FAILURE, "severity": "error", "panel": "f2"},
-            "stages": stages if stages is not None else [{"label": "Master out", "text": "closed", "panel": "f2"}],
+            "notice": notice if notice is not None else {"text": OWNER_FAILURE, "severity": "error", "panel": "audio"},
+            "stages": stages if stages is not None else [{"label": "Master out", "text": "closed", "panel": "audio"}],
             "meters": {"track": None, "master": None},
         })]
 
-    return _PanelApp({"f11": (SIGNAL_PANEL_REQUEST, SignalCheckPanel)}, "f11", Text("> "),
+    return _PanelApp({"signal": (SIGNAL_PANEL_REQUEST, SignalCheckPanel)}, "signal", Text("> "),
                      request, Buffer(), lambda key: None)
 
 
@@ -40,7 +40,7 @@ class SignalCheckPanelTests(unittest.IsolatedAsyncioTestCase):
                 await pilot.pause()
             notice = app.screen.query_one("#signal-notice").render()
             assert isinstance(notice, Content)
-            self.assertEqual(notice.plain, f"First known blocker · 2 Audio\n{OWNER_FAILURE}")
+            self.assertEqual(notice.plain, f"First known blocker · 4 Audio\n{OWNER_FAILURE}")
             await pilot.press("f1")
         self.assertEqual(app.return_value, [])
 
@@ -57,7 +57,7 @@ class SignalCheckPanelTests(unittest.IsolatedAsyncioTestCase):
                 await pilot.pause()
             notice = app.screen.query_one("#signal-notice").render()
             route = app.screen.query_one("#signal-stages").render()
-            self.assertEqual(notice.plain, "First known blocker · 5 Tracks\nEmpty track")
-            self.assertIn("Source [5 Tracks]: Empty", route.plain)
+            self.assertEqual(notice.plain, "First known blocker · 3 Tracks\nEmpty track")
+            self.assertIn("Source [3 Tracks]: Empty", route.plain)
             await pilot.press("f1")
         self.assertEqual(app.return_value, [])

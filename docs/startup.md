@@ -50,11 +50,16 @@ To connect from another machine, SSH into the host and run `./buhl` there.
 shortcut bar when the command line is empty and no value field or completion
 menu is active. Function keys still switch their panels while editing:
 
-| Group | Number keys | Function keys |
+| Number key | Panel | Function key |
 |---|---|---|
-| Yellow — Setup | **1** Command, **2** Audio, **3** MIDI | **F1**, **F2**, **F3** |
-| Green — Track workspace | **5** Tracks | **F5** |
-| Purple — Other panels | **7** Clock & Transport, **8** Sequencer, **9** Signal Check, **0** Sessions | **F9**, **F10**, **F11**, **F12** |
+| **1** | Command | **F1** |
+| **2** | Clock | **F2** |
+| **3** | Tracks | **F3** |
+| **4** | Audio | **F4** |
+| **5** | MIDI | **F5** |
+| **6** | Sequencer | **F6** |
+| **7** | Signal | **F7** |
+| **8** | Sessions | **F8** |
 
 Pimpernel Orange (`#FF6333`) marks the prompt, panel headings, and focused list
 selections. Sliders, enabled switches, and live meters share the success green
@@ -86,7 +91,7 @@ plain client with no panels.
 
 ### Audio Setup
 
-Press **F2** to open Audio Setup. On the left, use **↑/↓** or click to choose
+Press **F4** to open Audio Setup. On the left, use **↑/↓** or click to choose
 **Master**, **Cue**, or a loaded track's **Direct output**. An **Audio input**
 entry appears for loop tracks and VCV or Pd sources that accept audio.
 
@@ -104,20 +109,20 @@ returns to the prompt.
 
 #### Audio Diagnostics
 
-In **F2 Audio Setup**, click **Diagnostics** or press **Ctrl+T**. The first
+In **F4 Audio Setup**, click **Diagnostics** or press **Ctrl+T**. The first
 snapshot loads when you open the view. Choose the audio engine or a loaded
 track on the left, and use **Tab** to scroll its details. Click **Refresh**
 or press **Ctrl+R** for a new snapshot; the view does not poll the audio owner.
 
 The engine page shows stream format, callback errors, underruns, and deadline
 misses. Track pages show worker failures, missed blocks, and MIDI queue
-counts. Peaks are lifetime high-water marks, not live meters; use **F11
+counts. Peaks are lifetime high-water marks, not live meters; use **F7
 Signal Check** for current mixer peaks. Press **Esc** or **Ctrl+T** to return
 to routing without discarding pending edits.
 
 ### Track Workspace
 
-Press **5** or **F5**, click **Tracks**, or enter `tracks` at the `buhl>` prompt
+Press **3** or **F3**, click **Tracks**, or enter `tracks` at the `buhl>` prompt
 to open the workspace on the daemon's focused track. Use **↑/↓** in the channel list (or click) to
 browse all 16 tracks, Cue, and Master without changing daemon focus. The bars
 show live peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
@@ -130,7 +135,7 @@ track's controls. Use **Tab** to move between controls and **Ctrl+R** from
 the list to reload.
 
 Select Master to adjust its level, or Cue for on/off, level, and cue/master
-blend. Open a cue output in **F2 Audio** before adjusting Cue.
+blend. Open a cue output in **F4 Audio** before adjusting Cue.
 
 Flip switches **On** or **Off** by clicking or pressing **Space** or **Enter**.
 Choose an option from the horizontal strip by clicking it or pressing **←/→**.
@@ -195,7 +200,7 @@ From the track parameters, press **Esc** to return to Command.
 
 ### MIDI Setup
 
-**F3** opens **Hardware Controllers**. Use **General MIDI** or **Ctrl+T** to
+**F5** opens **Hardware Controllers**. Use **General MIDI** or **Ctrl+T** to
 open generic input routing, or **MIDI Monitor** or **Ctrl+G** to watch input.
 
 #### Hardware Controllers
@@ -233,7 +238,7 @@ Press **Esc** or **Ctrl+T** to return to Hardware Controllers.
 
 #### MIDI Monitor
 
-In **F3 MIDI Setup**, click **MIDI Monitor** or press **Ctrl+G**. The monitor
+In **F5 MIDI Setup**, click **MIDI Monitor** or press **Ctrl+G**. The monitor
 shows recent notes, CCs, pitch bend, and channel pressure from generic MIDI
 inputs. Each row shows the input port, channel, value, and the track assigned
 when the message arrived. **Unmapped** means the channel had no assignment.
@@ -248,7 +253,7 @@ previous MIDI page.
 
 ### Sessions
 
-Press **F12** to browse named [sessions](sessions.md). The preview shows what the
+Press **F8** to browse named [sessions](sessions.md). The preview shows what the
 file would restore without changing the live set. Use **Save As** for a new
 name, **Overwrite** to replace the selected file, or **Load** to replace the
 live set. Review the change before confirming. **Ctrl+R** reloads the file list
@@ -256,7 +261,7 @@ and preview; **Esc** cancels a preview or returns to Command.
 
 ### Clock & Transport
 
-Press **F9** to see live BPM, bar and beat position, shared transport state,
+Press **F2** to see live BPM, bar and beat position, shared transport state,
 and both the selected and active clock sources. The clock status shows when
 the daemon is acquiring an external clock, holding over after loss, or
 following a clock without a confirmed downbeat.
@@ -270,7 +275,7 @@ Deck play/pause remains independent in **Tracks**.
 
 ### Sequencer
 
-Press **F10** to browse the 16 sequence banks. The selected bank shows its
+Press **F6** to browse the 16 sequence banks. The selected bank shows its
 one-bar pattern, the current step, and whether it is queued for the next bar,
 playing, or waiting for transport or audio.
 
@@ -278,12 +283,12 @@ Enter space-separated note names such as `C4 Eb4 G4` and apply the pattern.
 Choose a destination track and **Link** to route the bank. **Unlink** detaches
 only that bank; other banks on the same track keep playing. **Clear Bank**
 asks before removing the pattern and link. **Ctrl+R** reloads the bank and
-discards its draft. Use **F9 Clock & Transport** to start or stop the shared
+discards its draft. Use **F2 Clock & Transport** to start or stop the shared
 transport.
 
 ### Signal Check
 
-Press **F11** to trace a track from its configured MIDI and audio inputs
+Press **F7** to trace a track from its configured MIDI and audio inputs
 through its source, inserts, mixer, and output routes. Use **↑/↓** or click a
 track to inspect it without changing the daemon's track focus. The panel shows
 the first known blocker and points to the relevant setup or performance panel.
@@ -297,7 +302,7 @@ direct output.
 ### Loop Recorder
 
 Choose **Create loop** under **Source & Inserts** in **Tracks**, then assign a capture input and
-open an audio output in **F2 Audio**. Select the loop track in **Tracks** to
+open an audio output in **F4 Audio**. Select the loop track in **Tracks** to
 see **Rec**, its capture input, and anything that still needs setup. The **Rec In**
 meter shows the louder channel's peak after boost, even before you start a take.
 Use **Rec In Boost** to add up to **+12 dB** to that track's next recording. Back

@@ -50,7 +50,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         self.setup_edits = []
         self.server = VcpiServer(self.host, Path("unused.sock"))
         page = (PARAMETER_PANEL_REQUEST, TrackWorkspace)
-        self.app = _PanelApp({"f5": page, "f2": page}, "f5", Text("> "), self.request, Buffer(),
+        self.app = _PanelApp({"tracks": page, "audio": page}, "tracks", Text("> "), self.request, Buffer(),
                              lambda key: None)
 
     def set_parameter(self, index, name, value, *, fx_index=None):
@@ -127,7 +127,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertLess(play.region.y, slider.region.y)
             sidebar = tracks.region
 
-            await pilot.press("f7")
+            await pilot.press("f9")
             self.assertIs(self.app.screen, screen)
             await pilot.click(play)
             await self.settle(pilot)
@@ -217,23 +217,26 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         self.app._edit_prompt = lambda key: self.app.buffer.insert_text(key.data)
         async with self.app.run_test(size=(80, 24)) as pilot:
             await self.settle(pilot)
-            await pilot.press("f2")
+            await pilot.press("f4")
             await self.settle(pilot)
-            self.assertEqual(self.app.active_page, "f2")
-            await pilot.press("5")
+            self.assertEqual(self.app.active_page, "audio")
+            await pilot.press("3")
             await self.settle(pilot)
-            self.assertEqual(self.app.active_page, "f5")
-            await pilot.press("f2")
+            self.assertEqual(self.app.active_page, "tracks")
+            self.app.buffer.insert_text("get 1")
+            await pilot.press("f4")
             await self.settle(pilot)
-            self.assertEqual(self.app.active_page, "f2")
-            await pilot.press("f5")
+            self.assertEqual(self.app.active_page, "audio")
+            self.assertEqual(self.app.buffer.text, "get 1")
+            self.app.buffer.reset()
+            await pilot.press("f3")
             await self.settle(pilot)
-            self.assertEqual(self.app.active_page, "f5")
+            self.assertEqual(self.app.active_page, "tracks")
             screen = self.app.screen
             tracks = screen.query_one("#parameter-tracks")
             self.assertIs(self.app.focused, tracks)
-            await pilot.press("4", "5", "6")
-            self.assertEqual(self.app.buffer.text, "456")
+            await pilot.press("9", "4", "5")
+            self.assertEqual(self.app.buffer.text, "945")
             self.app.buffer.reset()
             strip = screen.query_one("#mix-strip")
 

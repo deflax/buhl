@@ -34,8 +34,8 @@ from vcpi.presentation.tui import (
 PanelFactory = Callable[[Callable[[dict[str, object]], None]], "PanelScreen"]
 PanelPages = dict[str, tuple[str, PanelFactory]]
 
-_NUMBER_KEYS = {number: key for key, number, _, _ in PANEL_MENU if number is not None}
-_PANEL_KEYS = set(_NUMBER_KEYS.values()) | {"ctrl+d"}
+_NUMBER_KEYS = {number: page for page, number, _, _ in PANEL_MENU}
+_PANEL_KEYS = {f"f{number}" for number in _NUMBER_KEYS} | {"ctrl+d"}
 _PROMPT_KEYS = {"enter": "c-m", "backspace": "c-h", "tab": "c-i"}
 _EDIT_KEYS = {
     "backspace", "delete", "left", "right", "home", "end", "up", "down", "tab", "shift+tab",
@@ -166,14 +166,11 @@ class _ShortcutTab(Static):
     _ShortcutTab:hover { text-style: underline; }
     """
 
-    def __init__(self, key: str, number: str | None, label: str, color: str, *, active: bool):
-        text = Text.assemble((number, color), f" {label}") if number is not None else Text(label)
+    def __init__(self, key: str, number: str, label: str, color: str, *, active: bool):
+        text = Text.assemble((number, color), f" {label}")
         super().__init__(text, classes="-active" if active else None)
-        if number is None and not active:
-            self.styles.color = color
         self._key = key
-        if number is not None:
-            self.tooltip = key.upper()
+        self.tooltip = f"F{number}"
 
     def on_click(self, event: events.Click) -> None:
         if event.button == 1:
@@ -198,8 +195,7 @@ class _ShortcutBar(Vertical, can_focus=False, can_focus_children=False):
         super().__init__(HorizontalScroll(*tabs), self._second_row)
 
     def on_resize(self, event: events.Resize) -> None:
-        wraps = event.size.width < sum(cell_len(label) + (3 if number is not None else 1)
-                                       for _, number, label, _ in PANEL_MENU)
+        wraps = event.size.width < sum(cell_len(label) + 3 for _, _, label, _ in PANEL_MENU)
         if self._second_row.display != wraps:
             for tab in self._tail:
                 tab.display = not wraps
@@ -277,8 +273,8 @@ class _PanelApp(App[list[KeyPress]], inherit_bindings=False):
     ENABLE_COMMAND_PALETTE = False
     ALLOW_SELECT = False
     BINDINGS = [
-        Binding(key, f"open_page({key!r})", label, show=False, priority=True)
-        for key, number, label, _ in PANEL_MENU if number is not None
+        Binding(f"f{number}", f"open_page({key!r})", label, show=False, priority=True)
+        for key, number, label, _ in PANEL_MENU
     ] + [Binding("ctrl+d", "return_to_prompt", show=False, priority=True)]
 
     def __init__(self, pages: PanelPages, initial: str, prompt: Text,
@@ -316,7 +312,7 @@ class _PanelApp(App[list[KeyPress]], inherit_bindings=False):
         return page
 
     def action_open_page(self, key: str) -> None:
-        if key == "f1":
+        if key == "command":
             self.action_return_to_prompt()
         elif not self._returning and key in self._pages:
             self._next_page = key

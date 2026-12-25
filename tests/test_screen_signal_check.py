@@ -198,7 +198,7 @@ class SignalCheckTests(unittest.TestCase):
         self.engine._health[0] = 0
         stopped = self.panel()
         self.assertEqual(stopped["meters"], {"track": None, "master": None})
-        self.assertEqual(stopped["notice"]["panel"], "f2")
+        self.assertEqual(stopped["notice"]["panel"], "audio")
 
     def test_terminal_panel_keeps_waiting_preferences_distinct_from_active_outputs(self):
         outputs = self.host.outputs
@@ -207,7 +207,7 @@ class SignalCheckTests(unittest.TestCase):
         outputs.direct_preferences[5] = AudioRoute("Separate Pair", "ALSA", (7, 8))
         outputs.direct_errors[5] = "device disconnected"
         view = self.panel()
-        self.assertEqual(view["notice"]["panel"], "f2")
+        self.assertEqual(view["notice"]["panel"], "audio")
         trace = " ".join(stage["text"] for stage in view["stages"])
         for label in ("Stage Box", "Separate Pair", "device disconnected"):
             self.assertIn(label, trace)

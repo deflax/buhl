@@ -832,7 +832,7 @@ class TrackWorkspace(PanelScreen):
             self._rows[None, ".gain"].show_output(option.bars, option.clipping)
         await self._render_section(
             self._mix_details, [{"parameters": details}],
-            empty="Open a cue output in Audio Setup (F2) before adjusting Cue." if option.cue_closed else None)
+            empty="Open a cue output in Audio Setup (F4) before adjusting Cue." if option.cue_closed else None)
         source, inserts = [], []
         for group in state["groups"]:
             (source if group["fx"] == 0 else inserts).append(group)

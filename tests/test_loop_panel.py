@@ -135,7 +135,7 @@ class LoopPanelTests(unittest.TestCase):
         view = self.request()["loop"]
         self.assertIn("Stage Box", view["capture"])
         self.assertIsNone(view["action"])
-        self.assertIn("F2", view["blocker"])
+        self.assertIn("F4", view["blocker"])
         with self.assertRaisesRegex(ValueError, "Capture input is not ready"):
             self.record(preview)
         self.outputs.input_routes[0] = self.route
@@ -152,7 +152,7 @@ class LoopPanelTests(unittest.TestCase):
                 reply, _ = self.server._run_command(protocol + " " + json.dumps(payload), "params")
                 return reply.splitlines()
 
-            app = _PanelApp({"f5": (PARAMETER_PANEL_REQUEST, TrackWorkspace)}, "f5", Text("> "),
+            app = _PanelApp({"tracks": (PARAMETER_PANEL_REQUEST, TrackWorkspace)}, "tracks", Text("> "),
                             request, Buffer(), lambda key: None)
             self.host.engine.tracks[2] = InstrumentTrack("Deck", "", None, source_type="deck",
                                                         deck={"track_id": "song", "duration": 30})

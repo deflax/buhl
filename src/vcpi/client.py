@@ -137,13 +137,13 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
         from vcpi.presentation.tui.signal_check import SignalCheckPanel
 
         pages = {
-            "f2": (AUDIO_SETUP_REQUEST, AudioSetup),
-            "f3": (MIDI_SETUP_REQUEST, MidiSetup),
-            "f5": (PARAMETER_PANEL_REQUEST, TrackWorkspace),
-            "f9": (CLOCK_PANEL_REQUEST, ClockPanel),
-            "f10": (SEQUENCER_PANEL_REQUEST, SequencerPanel),
-            "f11": (SIGNAL_PANEL_REQUEST, SignalCheckPanel),
-            "f12": (SESSIONS_PANEL_REQUEST, SessionsPanel),
+            "clock": (CLOCK_PANEL_REQUEST, ClockPanel),
+            "tracks": (PARAMETER_PANEL_REQUEST, TrackWorkspace),
+            "audio": (AUDIO_SETUP_REQUEST, AudioSetup),
+            "midi": (MIDI_SETUP_REQUEST, MidiSetup),
+            "sequencer": (SEQUENCER_PANEL_REQUEST, SequencerPanel),
+            "signal": (SIGNAL_PANEL_REQUEST, SignalCheckPanel),
+            "sessions": (SESSIONS_PANEL_REQUEST, SessionsPanel),
         }
         prompt = Text.assemble(*((part, style) for style, part in _PROMPT))
 
@@ -181,11 +181,11 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
     @bindings.add("enter", filter=has_focus(DEFAULT_BUFFER) & tracks_command)
     def open_tracks(event) -> None:
         event.current_buffer.reset()
-        open_panel(event.app, "f5")
+        open_panel(event.app, "tracks")
 
     shortcuts = FormattedText()
     for key, number, label, color in PANEL_MENU:
-        if key == "f1":
+        if key == "command":
             continue
 
         def on_key(event, key=key) -> None:
@@ -197,11 +197,9 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
                 return None
             return NotImplemented
 
-        if number is not None:
-            bindings.add(key)(on_key)
-            bindings.add(number, filter=has_focus(DEFAULT_BUFFER) & number_navigation)(on_key)
-        shortcuts.extend(((color, number or "", on_mouse),
-                          ("" if number else color, f"{' ' if number else ''}{label} ", on_mouse)))
+        bindings.add(f"f{number}")(on_key)
+        bindings.add(number, filter=has_focus(DEFAULT_BUFFER) & number_navigation)(on_key)
+        shortcuts.extend(((color, number, on_mouse), ("", f" {label} ", on_mouse)))
     width = fragment_list_width(shortcuts)
     split = (len(shortcuts) // 2 + 1) // 2 * 2
     wide = ((shortcuts, width),)

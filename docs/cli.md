@@ -328,7 +328,7 @@ and plain clients.
 The MIDI group in `show <track>` is the track-specific view of the same routes,
 sequencer banks and controller mappings. Use `show midi` to compare across tracks
 and inspect controller connections, clock and global bindings.
-The same controller maps are available in [F3 → Hardware Controllers](startup.md#hardware-controllers).
+The same controller maps are available in [F5 → Hardware Controllers](startup.md#hardware-controllers).
 
 Controller views describe **configured expectations**, not mappings read from the
 hardware. The physical controller template must match buhl's map; buhl does not
