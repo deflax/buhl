@@ -16,6 +16,8 @@ from vcpi.presentation.tui.panels import PanelReply, PanelScreen
 
 
 _PANELS = {key: f"{number} {label}" if number is not None else label for key, number, label, _ in PANEL_MENU}
+# Signal replies identify the Tracks destination by name, not by its function key.
+_PANELS["tracks"] = _PANELS["f5"]
 
 
 def _track_prompt(number: int, name: str | None) -> Text:
