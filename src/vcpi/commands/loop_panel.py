@@ -16,9 +16,9 @@ BOOST_FIELDS = RECORD_FIELDS | {"boost_db"}
 
 def _input_blocker(host: "VcpiCore", index: int, track, route, running: bool) -> str | None:
     if track is None or track.source_type != "loop":
-        return f"Track {index + 1} is not a loop track. Choose Create loop under Source & Inserts in Tracks."
+        return f"Track {index + 1} is not a loop track. Choose Create loop on an empty track in Tracks."
     if track.worker_failure:
-        return f"Loop worker failed: {track.worker_failure}. Reload the source under Source & Inserts in Tracks."
+        return f"Loop worker failed: {track.worker_failure}. Use Clear Track in Tracks, then choose Create loop."
     if route is None:
         return f"Assign a capture input to track {index + 1} in F4."
     if not running:

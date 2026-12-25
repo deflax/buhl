@@ -19,7 +19,6 @@ _ACTIONS = {
     "deck": "Load deck",
     "loop": "Create loop",
     "fx": "Add VST3 effect",
-    "clear": "Clear source",
 }
 
 
@@ -31,7 +30,6 @@ class TrackSetup(Vertical):
     DEFAULT_CSS = """
     TrackSetup { height: 1fr; }
     TrackSetup #track-review, TrackSetup #track-editor { height: 1fr; }
-    TrackSetup #track-source { height: auto; max-height: 3; }
     TrackSetup #track-actions { height: auto; max-height: 8; }
     TrackSetup #track-inserts, TrackSetup #track-assets { height: 1fr; }
     TrackSetup .track-buttons { height: 1; }
@@ -55,13 +53,12 @@ class TrackSetup(Vertical):
         self._token: str | None = None
         self._cancel_requested = False
 
-        self._heading = Label("Source & Inserts", id="track-setup-heading", classes="panel-heading")
-        self._source = Static(markup=False)
-        self._source_area = VerticalScroll(self._source, id="track-source")
+        self._heading = Label(id="track-setup-heading", classes="panel-heading")
+        self._source = Static("Source: Empty", id="track-source", markup=False)
         self._actions = OptionList(id="track-actions")
         self._inserts = OptionList(id="track-inserts")
         self._chain = Static(classes="panel-heading", markup=False)
-        self._overview = Vertical(self._source_area, self._actions, self._chain, self._inserts, id="track-overview")
+        self._overview = Vertical(self._source, self._actions, self._chain, self._inserts, id="track-overview")
 
         self._asset_title = Label(classes="panel-heading")
         self._assets = OptionList(id="track-assets")
@@ -102,7 +99,6 @@ class TrackSetup(Vertical):
         if target == self._target and (not reload or self._busy or self._review.display):
             return
         self._target = target
-        self._heading.update("Inserts" if target == "master" else "Source & Inserts")
         self._focus_pending = False
         self._view = None
         self._overview.display = self._browser.display = False
@@ -136,9 +132,7 @@ class TrackSetup(Vertical):
             return
         if event.option_list is self._actions and self._overview.display:
             kind = event.option.id
-            if kind == "clear":
-                self._preview("clear")
-            elif kind == "loop":
+            if kind == "loop":
                 self._preview("load", kind="loop", value="")
             elif kind:
                 self._kind = kind
@@ -167,22 +161,11 @@ class TrackSetup(Vertical):
 
     def _show_view(self, data: dict[str, Any]) -> None:
         self._view = data
-        target = self._target = data["target"]
-        master = target == "master"
-        self._source_area.display = not master
-        source = data["source"]
-        actions = [] if master else ["pd", "vcv", "deck", "loop"]
-        if master or source:
-            actions.append("fx")
-        if source and not master:
-            actions.append("clear")
-            label = terminal_literal(f"Source: {source['kind']} · {source['name']}")
-            if source["detail"]:
-                label += "\n" + terminal_literal(source["detail"])
-        else:
-            label = "Source: Empty"
-        self._source.update(label)
-        self._source_area.scroll_home(animate=False)
+        self._target = data["target"]
+        inserts_only = self._target == "master" or data["source"] is not None
+        self._heading.update("Inserts" if inserts_only else "Source & Inserts")
+        self._source.display = not inserts_only
+        actions = ["fx"] if inserts_only else ["pd", "vcv", "deck", "loop"]
         self._actions.clear_options().add_options(Option(_ACTIONS[key], id=key) for key in actions)
         self._actions.highlighted = 0
         effects = data["effects"]
@@ -194,7 +177,7 @@ class TrackSetup(Vertical):
             self._inserts.highlighted = 0
             self._chain.update("Inserts · Enter to review removal")
         else:
-            self._chain.update("No inserts. " + ("Choose Add VST3 effect." if master or source
+            self._chain.update("No inserts. " + ("Choose Add VST3 effect." if inserts_only
                                                else "Load a source to add effects."))
         self._overview.display = True
         self._browser.display = False
