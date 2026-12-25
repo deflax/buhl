@@ -34,7 +34,8 @@ class LoopPanelTests(unittest.TestCase):
 
     def setUp(self):
         tracks = [InstrumentTrack("Keys loop", "", None, source_type="loop", generation=3,
-                                  deck={"play": True, "track_id": "previous"}),
+                                  deck={"play": True, "track_id": "previous",
+                                        "tracks": [{"id": "previous", "title": "Previous take"}]}),
                   InstrumentTrack("Bass loop", "", None, source_type="loop", generation=4)]
         engine = SimpleNamespace(tracks=tracks + [None] * (NUM_TRACKS - len(tracks)),
                                  running=True, input_latency_ms=None, _closed=False, _failure=None,
@@ -170,10 +171,21 @@ class LoopPanelTests(unittest.TestCase):
                 cue = screen.query_one("#cue")
                 set_cue = screen.query_one("#cue_set")
                 status = screen.query_one("#recording-status")
+                toggle = screen.query_one("#deck-playlist-toggle")
+                clear = screen.query_one("#workspace-release")
+                playlist = screen.query_one("#deck-playlist")
+                self.assertEqual(toggle.region.y, clear.region.y)
+                self.assertEqual(toggle.region.x, clear.region.right + 1)
+                await pilot.click(toggle)
+                self.assertIs(app.focused, playlist)
+                self.assertIn("Previous take", playlist.get_option_at_index(0).prompt.plain)
+                await pilot.press("escape")
+                self.assertIs(app.focused, toggle)
                 tracks.focus()
                 await pilot.press("down")
                 await settle()
                 self.assertFalse(status.display)
+                self.assertFalse(toggle.display)
                 await pilot.press("enter")
                 self.assertIs(app.focused, record)
                 self.assertEqual(str(record.label), "Rec")

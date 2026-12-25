@@ -43,7 +43,6 @@ class DeckControls(Vertical):
     DeckControls { height: auto; margin-bottom: 1; }
     DeckControls #deck-header { height: 1; }
     DeckControls #deck-header Label { width: 1fr; }
-    DeckControls #deck-playlist-toggle { width: 17; }
     DeckControls #deck-back { width: 18; }
     DeckControls #deck-song, DeckControls #deck-footer { height: auto; }
     DeckControls .deck-heading { height: 1; }
@@ -64,8 +63,6 @@ class DeckControls(Vertical):
         self._rows: dict[str, _SongRow] = {}
         self._playlist = OptionList(id="deck-playlist")
         self._playlist.display = False
-        self._playlist_toggle = Button("Show Playlist", id="deck-playlist-toggle", classes="panel-action")
-        self._playlist_toggle.display = False
         self._back = Button("Back to Tracks", id="deck-back", classes="panel-action")
         self._back.display = False
         self._recorder = LoopRecorderControls()
@@ -82,7 +79,7 @@ class DeckControls(Vertical):
         self._status = Static(id="deck-status", markup=False)
 
     def compose(self) -> ComposeResult:
-        yield Horizontal(self._heading, self._playlist_toggle, self._back, id="deck-header")
+        yield Horizontal(self._heading, self._back, id="deck-header")
         yield Vertical(self._loaded, self._transport, self._requested, self._song_id, self._timeline, id="deck-song")
         yield self._playlist
         yield Vertical(
@@ -93,8 +90,6 @@ class DeckControls(Vertical):
     def focus_first(self) -> bool:
         if self._playlist_open:
             self._playlist.focus()
-        elif self._rows:
-            self._playlist_toggle.focus()
         elif self._recorder.display and not self._recorder.record_button.disabled:
             self._recorder.record_button.focus()
         elif self.display and not self._play.disabled:
@@ -122,12 +117,6 @@ class DeckControls(Vertical):
         if event.button is self._recorder.record_button:
             if payload := self._recorder.record_request():
                 self.post_message(LoopRecorderControls.Apply(payload))
-            return
-        if event.button is self._playlist_toggle:
-            self._set_playlist_open(True)
-            return
-        if event.button is self._back:
-            self.close_view()
             return
         if event.button not in (self._play, self._cue, self._cue_set):
             return
@@ -177,12 +166,17 @@ class DeckControls(Vertical):
             self._requested.update(_line(f"{label}: {slot} · {terminal_literal(title)}"))
         self._status.update(_line(terminal_literal(deck["error"] or "")))
 
+    @property
+    def can_open_playlist(self) -> bool:
+        return not self._playlist_open and bool(self._rows)
+
+    def open_view(self) -> None:
+        self._set_playlist_open(True)
+
     def close_view(self) -> bool:
         if not self._playlist_open:
             return False
         self._set_playlist_open(False)
-        if self._playlist_toggle.display:
-            self._playlist_toggle.focus()
         return True
 
     def _update_heading(self) -> None:
@@ -194,7 +188,6 @@ class DeckControls(Vertical):
         self.set_class(opened, "-playlist")
         self._update_heading()
         self._playlist.display = self._back.display = opened
-        self._playlist_toggle.display = not opened and bool(self._rows)
         self._view_changed(opened)
         if opened:
             self._playlist.focus()
@@ -231,8 +224,6 @@ class DeckControls(Vertical):
         self._song_scope, self._rows = scope, rows
         if self._playlist_open and (scope_changed or not rows):
             self._set_playlist_open(False)
-        else:
-            self._playlist_toggle.display = not self._playlist_open and bool(rows)
 
     @staticmethod
     def _song_prompt(slot: int, title: str, bpm: float | None, marker: str) -> Text:

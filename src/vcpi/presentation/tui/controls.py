@@ -458,6 +458,7 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace .parameter-set { min-width: 7; margin-left: 1; }
     TrackWorkspace .workspace-header { height: 1; }
     TrackWorkspace #workspace-title { height: 1; width: 1fr; }
+    TrackWorkspace #deck-playlist-toggle { width: 17; margin-left: 1; }
     TrackWorkspace #parameter-status, TrackWorkspace #recording-status { height: auto; }
     TrackWorkspace #recording-status { color: $warning; }
     TrackWorkspace #parameter-controls { width: 1fr; height: 1fr; }
@@ -494,6 +495,8 @@ class TrackWorkspace(PanelScreen):
         self._title = Label(self._heading, id="workspace-title", classes="panel-heading", markup=False)
         self._release = Button("Clear Track", id="workspace-release", classes="panel-action")
         self._release.display = False
+        self._playlist_button = Button("Show Playlist", id="deck-playlist-toggle", classes="panel-action")
+        self._playlist_button.display = False
         self._tracks = OptionList(id="parameter-tracks", classes="split-sidebar")
         self._quick = Horizontal(id="mix-strip")
         self._mix_details = Vertical(id="mix-details", classes="parameter-groups")
@@ -512,7 +515,7 @@ class TrackWorkspace(PanelScreen):
 
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
-            yield Horizontal(self._title, self._release, classes="workspace-header")
+            yield Horizontal(self._title, self._release, self._playlist_button, classes="workspace-header")
             yield Label("↑/↓ Select · Enter/Tab Controls · Ctrl+R Reload", classes="parameter-navigation")
             yield Horizontal(self._tracks, Vertical(self._controls, self._setup, classes="split-detail"),
                              classes="split-browser")
@@ -531,12 +534,14 @@ class TrackWorkspace(PanelScreen):
         row = self._tracks.highlighted
         return None if row is None else self._option_keys[row]
 
-    def _update_release_button(self) -> None:
+    def _update_header_actions(self) -> None:
         target = self._selected()
         self._release.display = (
             not self._tracks.disabled and isinstance(target, int) and self._state is not None
             and self._state["track"] == target and self._options[target].name is not None
         )
+        self._playlist_button.display = self._release.display and self._deck_controls.can_open_playlist
+        self._playlist_button.disabled = self._controls.disabled
 
     def _show_setup_for(self, target: int | str, *, loaded: bool) -> None:
         if self._tracks.disabled:
@@ -585,6 +590,7 @@ class TrackWorkspace(PanelScreen):
     def _read(self, target: int | str | None) -> None:
         self._busy = "read"
         self._controls.disabled = True
+        self._update_header_actions()
         self._status.update(f"Reading {self.heading.lower()}…")
         self._request({} if target is None else {"track": target})
 
@@ -604,7 +610,7 @@ class TrackWorkspace(PanelScreen):
             self._setup.select_target(target, reload=True)
 
     def action_close(self) -> None:
-        if not (self._setup.close_view() or self._deck_controls.close_view()):
+        if not (self._setup.close_view() or self._close_playlist()):
             self.return_to_prompt()
 
     def prepare_departure(self) -> bool:
@@ -616,10 +622,11 @@ class TrackWorkspace(PanelScreen):
         if reviewing:
             self._controls.display = False
             self._setup.display = True
-        self._update_release_button()
+        self._update_header_actions()
 
     def _deck_view_changed(self, playlist: bool) -> None:
         self.set_class(playlist, "-deck-view")
+        self._update_header_actions()
         if playlist:
             self._scroll.scroll_home(animate=False)
         else:
@@ -631,19 +638,33 @@ class TrackWorkspace(PanelScreen):
         target = self._selected()
         if target is None:
             return
-        self._update_release_button()
+        self._update_header_actions()
         if target != self._state["track"]:
             self._setup.display = False
             if self._busy is None:
                 self._read(target)
             else:
                 self._controls.disabled = True
+                self._update_header_actions()
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         if event.option_list is not self._tracks:
             return
         if not self._controls.disabled:
             self._focus_controls()
+
+    @on(Button.Pressed, "#deck-playlist-toggle")
+    def _open_playlist(self) -> None:
+        if self._playlist_button.display and not self._playlist_button.disabled:
+            self._deck_controls.open_view()
+
+    @on(Button.Pressed, "#deck-back")
+    def _close_playlist(self) -> bool:
+        if not self._deck_controls.close_view():
+            return False
+        if self._playlist_button.display:
+            self._playlist_button.focus()
+        return True
 
     @on(Button.Pressed, "#workspace-release")
     def _release_track(self) -> None:
@@ -663,6 +684,9 @@ class TrackWorkspace(PanelScreen):
         return True
 
     def _focus_controls(self) -> None:
+        if self._playlist_button.display:
+            self._playlist_button.focus()
+            return
         if self._controls.display and (
             self._deck_controls.focus_first() or self._focus_first_row(self._source)
             or self._focus_first_row(self._inserts) or self._focus_first_row(self._mix_details)
@@ -794,7 +818,7 @@ class TrackWorkspace(PanelScreen):
             self._controls.disabled = True
             return
         self._controls.disabled = False
-        self._update_release_button()
+        self._update_header_actions()
         if action != "refresh":
             style = self.app.current_theme.success if action == "apply" else None
             self._status.update(Text(state.get("message", ""), style=style))

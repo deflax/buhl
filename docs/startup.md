@@ -164,9 +164,9 @@ effect** or select an existing insert to review removal. To edit inserts on a lo
 
 In **Tracks**, select a deck or loop track to see its waveform and
 transport above the exposed parameters without changing the daemon's track
-focus. Use **Show Playlist** at the top right of the deck section to give the
+focus. Use **Show Playlist** next to **Clear Track** to give the
 playlist the full height of the right pane while keeping the track list on the
-left. From the track list, press **Enter** or **Tab** to focus the button, then
+left. From the track list, press **Enter** to focus the button, then
 **Enter** to open the playlist and start browsing. Click
 **Back to Tracks** or press **Esc** to return to the track parameters.
 Songs are sorted by detected BPM; slot numbers stay the same.
