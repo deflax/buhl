@@ -73,9 +73,11 @@ and any unfinished command stay below it.
 Shortcut numbers are green for performance (Clock, Tracks, Sequencer), yellow
 for routing and signal checks (Audio, MIDI, Signal), and purple for command and
 session management (Command, Sessions).
-Inside a panel, the prompt is aligned to the right.
-Click a label to open its panel. **Tracks** combines setup, track parameters,
-and mixer controls in one workspace.
+At the Command prompt, use your terminal's usual text selection, copy, paste,
+and scrollback controls. Open panels from there with number or function keys.
+Inside a panel, the prompt is aligned to the right and you can click a shortcut
+label to switch panels. **Tracks** combines setup, track parameters, and mixer
+controls in one workspace.
 In panels, the current panel label is orange and underlined. **1** (with an
 empty command line), **F1**, or **Ctrl+D** returns to Command. At an empty
 Command prompt, **Ctrl+D** disconnects.

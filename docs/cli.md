@@ -33,8 +33,8 @@ such as `help track deck`, `help set .in`, `help set .out`, and `help midi gener
 focus on one operation; Tab completes valid topics. Unknown topics are errors.
 The interactive help table uses the shortcut palette for category headings and
 command names: green for performance, yellow for routing and diagnostics, and
-purple for command and session management. The title is Pimpernel Orange.
-Descriptions stay neutral and wrap to the terminal width.
+purple for command and session management. The title and descriptions stay
+neutral, and descriptions wrap to the terminal width.
 
 The interactive client uses `prompt_toolkit` for the `buhl>` command line
 and Rich for terminal presentation. `help`, `get`, `status`, and the cached

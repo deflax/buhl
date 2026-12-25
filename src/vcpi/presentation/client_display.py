@@ -9,7 +9,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from vcpi.presentation.logo import PIMPERNEL_ORANGE, logo_colour
+from vcpi.presentation.logo import logo_colour
 from vcpi.presentation.terminal_text import is_binary_values, range_bar, switch_text, terminal_literal
 from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN, VIOLACEA_VIOLET
 
@@ -26,8 +26,8 @@ _HELP_COLOURS = {
 }
 
 
-def _table(title: str, *columns: str, title_style: str = "") -> Table:
-    table = Table(title=Text(title, style=title_style), box=box.SIMPLE, border_style="cyan")
+def _table(title: str, *columns: str) -> Table:
+    table = Table(title=Text(title), box=box.SIMPLE, border_style="cyan")
     for column in columns:
         table.add_column(
             column, style="cyan" if column == columns[0] else None, overflow="fold",
@@ -36,8 +36,7 @@ def _table(title: str, *columns: str, title_style: str = "") -> Table:
 
 
 def _help(console: Console, lines: list[str]) -> None:
-    table = _table("Available commands", "Category", "Command", "Description",
-                   title_style=PIMPERNEL_ORANGE)
+    table = _table("Available commands", "Category", "Command", "Description")
     # Keep the open table style, with a visible rule at explicit section breaks.
     table.box = box.Box("    \n    \n ── \n    \n ── \n ── \n    \n    \n")
     table.border_style = None

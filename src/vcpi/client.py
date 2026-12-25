@@ -37,7 +37,6 @@ from prompt_toolkit.key_binding.key_processor import KeyPress
 from prompt_toolkit.keys import Keys
 from prompt_toolkit.layout import ConditionalContainer, FloatContainer, FormattedTextControl, HSplit, Layout, Window
 from prompt_toolkit.layout.menus import CompletionsMenu, MultiColumnCompletionsMenu
-from prompt_toolkit.mouse_events import MouseButton, MouseEventType
 from prompt_toolkit.styles import Style
 from rich.console import Console
 from rich.text import Text
@@ -191,15 +190,9 @@ def _panel_navigation(completer: CommandCompleter) -> tuple[KeyBindings, Conditi
         def on_key(event, key=key) -> None:
             open_panel(event.app, key)
 
-        def on_mouse(event, key=key):
-            if event.event_type == MouseEventType.MOUSE_UP and event.button == MouseButton.LEFT:
-                open_panel(get_app(), key)
-                return None
-            return NotImplemented
-
         bindings.add(f"f{number}")(on_key)
         bindings.add(number, filter=has_focus(DEFAULT_BUFFER) & number_navigation)(on_key)
-        shortcuts.extend(((color, number, on_mouse), ("", f" {label} ", on_mouse)))
+        shortcuts.extend(((color, number), ("", f" {label} ")))
     width = fragment_list_width(shortcuts)
     split = (len(shortcuts) // 2 + 1) // 2 * 2
     wide = ((shortcuts, width),)
@@ -275,7 +268,8 @@ def connect(sock_path: str | Path | None = None, *, panels: bool = True):
                 complete_while_typing=False,
                 reserve_space_for_menu=0,
                 key_bindings=bindings,
-                mouse_support=navigation is not None,
+                # Leave mouse gestures to the terminal for selection, paste and scrollback.
+                mouse_support=False,
                 bottom_toolbar=None if navigation else _prompt_hint,
                 style=Style.from_dict({
                     "bottom-toolbar": "noreverse",
