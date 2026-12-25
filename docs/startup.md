@@ -143,6 +143,9 @@ to focus the selected track's controls. Use **Tab** to move between controls and
 
 Select Master to adjust its level, or Cue for on/off, level, and cue/master
 blend. Open a cue output in **F4 Audio** before adjusting Cue.
+Track, Master, and Cue level faders move in equal decibel steps, from silence
+to unity. Exact-value entry still uses linear gain (0 to 1). The **Audio Out**
+meters, channel-list meters, and **Rec In** use the same −60 to 0 dBFS scale.
 
 Flip switches **On** or **Off** by clicking or pressing **Space** or **Enter**.
 Choose an option from the horizontal strip by clicking it or pressing **←/→**.

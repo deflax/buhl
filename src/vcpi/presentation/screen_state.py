@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from itertools import islice
-from math import floor, isfinite, log10
+from math import floor, isfinite
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import psutil
@@ -13,6 +13,7 @@ from vcpi.controllers.akai_midimix import STRIPS_PER_BANK
 from vcpi.deck_bank import DECK_GRID_LABELS, current_song_label, deck_loop_display_bars, playlist_by_bpm
 from vcpi.models import SourceControl, is_deck_track, is_empty_loop
 from vcpi.presentation.health import output_health, stream_health
+from vcpi.presentation.levels import LEVEL_FLOOR_DB, amplitude_db
 from vcpi.presentation.screen_session import SessionState, session_state
 from vcpi.presentation.screen_signal_check import SignalCheckState, signal_check_state
 from vcpi.presentation.status import format_audio_route
@@ -29,7 +30,6 @@ SAMPLE_ERRORS = (ArithmeticError, AttributeError, LookupError, TypeError, ValueE
 BAR_BEATS = int(MusicalTimeline.BAR)
 DECK_PROGRESS_STEPS = 512
 PLAYLIST_ALREADY_LOADED = "SELECT / LOADED!"
-MIXER_PEAK_LABEL_MIN_DB = -60
 
 _CLOCKS = {"internal": "Internal", "link": "Ableton Link", "beatstep": "BeatStep Pro"}
 _DECK_LOOP_LABELS = {"looping": "ACTIVE", "resize queued": "RESIZE"}
@@ -362,15 +362,16 @@ def _track_state(host: VcpiCore, index: int, control: SourceControl | None) -> T
 
 
 def _gain_db(amplitude: float) -> float | None:
-    return round(20 * log10(amplitude), 1) if amplitude > 0 else None
+    level = amplitude_db(amplitude)
+    return round(level, 1) if level is not None else None
 
 
 def _peak_db(amplitude: float) -> float | None:
-    if amplitude <= 0:
+    level = amplitude_db(amplitude)
+    if level is None:
         return None
-    level = 20 * log10(amplitude)
-    if level < MIXER_PEAK_LABEL_MIN_DB:
-        return MIXER_PEAK_LABEL_MIN_DB - 0.1
+    if level < LEVEL_FLOOR_DB:
+        return LEVEL_FLOOR_DB - 0.1
     rounded = round(level, 1)
     # Keep peaks below full scale visibly distinct from overload.
     return min(-0.1, rounded) if amplitude < 1 else rounded

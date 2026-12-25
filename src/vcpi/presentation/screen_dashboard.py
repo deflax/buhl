@@ -14,11 +14,12 @@ from vcpi.controllers.akai_midimix import STRIPS_PER_BANK
 from vcpi.deck_bank import deck_loop_bars_label
 from vcpi.models import SCREEN_PAGES
 from vcpi.presentation.banner import SHORT_REVISION
+from vcpi.presentation.levels import LEVEL_FLOOR_DB, db_position
 from vcpi.presentation.logo import LOGO, PIMPERNEL_ORANGE, logo_cell_colour
 from vcpi.presentation.screen_session import SessionColumn, SessionState
 from vcpi.presentation.screen_signal_check import SignalCheckState
 from vcpi.presentation.screen_state import (
-    BAR_BEATS, DECK_PROGRESS_STEPS, MIXER_PEAK_LABEL_MIN_DB, PLAYLIST_ALREADY_LOADED, SAMPLE_ERRORS,
+    BAR_BEATS, DECK_PROGRESS_STEPS, PLAYLIST_ALREADY_LOADED, SAMPLE_ERRORS,
     DashboardState, DecksState, MixerState, MixerStrip, PlaylistState, ResourceUsage,
     ScreenSample, ScreenSampler, ScreenState, TrackState,
 )
@@ -69,7 +70,6 @@ _MIXER_MASTER_WIDTH = 64
 _MIXER_MASTER_CENTER = 38
 _MIXER_MASTER_BAR_WIDTH = 12
 _MIXER_PEAK_TOP = 86
-_MIXER_PEAK_BAR_MIN_DB = -30
 _MIXER_PEAK_BAR_HEIGHT = 138
 _MIXER_READOUT_TOP = _MIXER_PEAK_TOP + _MIXER_PEAK_BAR_HEIGHT
 _MIXER_CONTROLS_TOP = _MIXER_READOUT_TOP + 18
@@ -120,10 +120,7 @@ _WIDE = _Layout(
 
 
 def _peak_bar_pixels(db: float | None) -> int:
-    if db is None:
-        return 0
-    minimum = _MIXER_PEAK_BAR_MIN_DB
-    return round(_MIXER_PEAK_BAR_HEIGHT * (min(max(db, minimum), 0) - minimum) / -minimum)
+    return round(_MIXER_PEAK_BAR_HEIGHT * db_position(db))
 
 
 _MIXER_PEAK_ZONES = ((_peak_bar_pixels(-12), _GREEN), (_peak_bar_pixels(-3), _AMBER),
@@ -902,7 +899,7 @@ class _Dashboard(Generic[_Tile]):
     def _mixer_scale(self) -> _Tile:
         tile = self._image((32, _MIXER_PEAK_BAR_HEIGHT), _BACKGROUND)
         draw = self._draw(tile)
-        for db in (0, -6, -12, -18, -24, _MIXER_PEAK_BAR_MIN_DB):
+        for db in range(0, LEVEL_FLOOR_DB - 1, -12):
             y = min(tile.height - _peak_bar_pixels(db), tile.height - 1)
             draw.line((26, y, 31, y), _LINE)
             draw.text((23, min(max(y, 5), tile.height - 6)), str(db), _MUTED,
@@ -940,6 +937,8 @@ class _Dashboard(Generic[_Tile]):
         font = self._fonts[11]
         width = right - left - 8  # Leave room for the F label and a gap.
         draw.line((left, 50, right, 50), _LINE)
+        position = left + round((right - left) * db_position(db))
+        draw.line((position, 49, position, 51), _TEXT)
         draw.text((left, 57), "F", _MUTED, font=font, anchor="lm")
         draw.text((right, 57), _clip(_db_label(db), width, font), _TEXT, font=font, anchor="rm")
 
@@ -964,8 +963,8 @@ class _Dashboard(Generic[_Tile]):
                             level: float | None, running: bool) -> None:
         if not running:
             label = "--"
-        elif level is not None and level < MIXER_PEAK_LABEL_MIN_DB:
-            label = f"<{MIXER_PEAK_LABEL_MIN_DB}"
+        elif level is not None and level < LEVEL_FLOOR_DB:
+            label = f"<{LEVEL_FLOOR_DB}"
         else:
             label = _db_label(level)
         if level is not None and level >= 0:

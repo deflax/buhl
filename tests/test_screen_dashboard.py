@@ -1095,30 +1095,28 @@ class ScreenDashboardTests(unittest.TestCase):
             (_, _, expected), = dashboard.updates(state)
             self.assertEqual(image.tobytes(), expected.tobytes())
 
-    def test_fourteen_db_drop_uses_nearly_half_the_meter(self):
+    def test_track_and_master_meters_and_faders_share_the_sixty_db_scale(self):
         dashboard = Dashboard((480, 320))
-        controls = MixerControls(0, (0, 0, 0), False, False)
+        controls = MixerControls(None, (0, 0, 0), False, False)
         strips = (MixerStrip(1, True, controls), *(MixerStrip(i, False) for i in range(2, 9)))
-        silent = MixerState(0, MasterStrip(0, None), True, strips)
+        silent = MixerState(0, MasterStrip(None, None), True, strips)
         (_, _, baseline), = dashboard.updates(silent)
+        knob = ImageColor.getrgb("#ffffff")
 
-        def filled(db):
-            state = silent._replace(strips=(strips[0]._replace(peak_db=db), *strips[1:]))
-            (_, _, image), = dashboard.updates(state)
-            # Scan a column through the bar, above the readout and controls.
-            return [y for y in range(84, 224) if image.getpixel((26, y)) != baseline.getpixel((26, y))]
-
-        full = filled(0)
-        self.assertGreater(len(full), 120)
-        before, after = filled(-10), filled(-24)
-        self.assertTrue(after)
-        self.assertEqual(before[-1], full[-1])
-        self.assertEqual(after[-1], full[-1])
-        self.assertLess(full[0], before[0])
-        self.assertLess(before[0], after[0])
-        self.assertAlmostEqual((len(before) - len(after)) / len(full), 14 / 30, delta=0.02)
-        self.assertFalse(filled(-30))
-        self.assertFalse(filled(-40))
+        for db, pixels, track_knob, master_knob in (
+            (None, 0, 5, 435), (-70, 0, 5, 435), (-60, 0, 5, 435),
+            (-45, 34, 15, 444), (-30, 69, 25, 453), (0, 138, 45, 471),
+        ):
+            with self.subTest(db=db):
+                strip = strips[0]._replace(controls=controls._replace(fader_db=db), peak_db=db)
+                state = silent._replace(strips=(strip, *strips[1:]), master=MasterStrip(db, db))
+                (_, _, image), = dashboard.updates(state)
+                for x in (26, 454):
+                    filled = [y for y in range(86, 224) if image.getpixel((x, y)) != baseline.getpixel((x, y))]
+                    self.assertEqual(filled, list(range(224 - pixels, 224)))
+                for left, right, expected in ((5, 45, track_knob), (435, 471, master_knob)):
+                    self.assertEqual([x for x in range(left, right + 1) if image.getpixel((x, 292)) == knob],
+                                     [expected])
 
     def test_rgb565_preserves_channel_order_and_byte_order(self):
         image = Image.new("RGB", (3, 1))

@@ -40,11 +40,13 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                                  track_peak=lambda index: (0.5, 0.1)[index], master_peak=0.25, master_gain=1.0,
                                  master_effects=[PluginSnapshot(3, name="Limiter")])
         engine.set_master_gain = lambda value: setattr(engine, "master_gain", value)
-        self.cue_state = SimpleNamespace(armed=False, route=None, level=0.5, mix=0.0)
-        cue = SimpleNamespace(snapshot=lambda: self.cue_state)
+        self.cue_state = SimpleNamespace(armed=False, route=None, level=0.5, mix=0.0, error="")
+        cue = SimpleNamespace(snapshot=lambda: self.cue_state,
+                              set_level=lambda value: setattr(self.cue_state, "level", value))
         self.host = SimpleNamespace(engine=engine, track_focus=TrackFocus(), outputs=SimpleNamespace(cue=cue),
                                     loop_recorder=SimpleNamespace(progress=None),
-                                    midi=SimpleNamespace(midimix=SimpleNamespace(refresh_leds=lambda _: None)))
+                                    midi=SimpleNamespace(midimix=SimpleNamespace(refresh_leds=lambda _: None)),
+                                    screen_pages=SimpleNamespace(activity=lambda _: None))
         self.host.load_pd_patch = self.load_patch
         self.host.remove_effect = self.remove_effect
         self.host.remove_instrument = self.remove_instrument
@@ -290,7 +292,9 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(meter.region.x, strip.region.x)
             width = meter.region.width
             self.assertEqual(width, strip.region.width)
-            self.assertEqual(meter.render().plain, "Audio Out\n" + "█" * width)
+            bar = meter.render().plain.splitlines()[1]
+            self.assertGreater(bar.count("█"), width * 0.85)
+            self.assertLess(bar.count("█"), width)
             await pilot.mouse_down(fader)
             await self.settle(pilot)
             self.assertEqual(self.track.gain, 0.0)
@@ -298,6 +302,16 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.mouse_up(fader, offset=(fader.size.width - 1, 0))
             await self.settle(pilot)
             self.assertEqual(self.track.gain, 1.0)
+
+            span = fader.size.width - 1
+            midpoint = span // 2
+            await pilot.click(fader, offset=(midpoint, 0))
+            await self.settle(pilot)
+            half_gain = 10 ** ((midpoint / span - 1) * 3)
+            self.assertAlmostEqual(self.track.gain, half_gain)
+            await pilot.press("right")
+            await self.settle(pilot)
+            self.assertAlmostEqual(self.track.gain / half_gain, 10 ** (3 / span))
 
             self.host.engine.track_peak = lambda index: 1.0 if index == 0 else 0.1
             await pilot.pause(TrackWorkspace.refresh_interval)
@@ -365,10 +379,10 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIs(self.app.screen, screen)
             self.assertEqual(tracks.highlighted, 1)
             self.assertEqual(self.host.track_focus.snapshot()[0], 0)
-            self.assertIn("█", tracks.get_option_at_index(1).prompt.plain)
+            self.assertRegex(tracks.get_option_at_index(1).prompt.plain, r"^02 ████·· ")
             meter = screen.query_one(".mixer-output")
             width = meter.region.width
-            filled = width * 5 // 6
+            filled = width * 2 // 3
             self.assertEqual(meter.render().plain, "Audio Out\n" + "█" * filled + "·" * (width - filled))
             self.assertIs(self.app.focused, fader)
 
@@ -406,7 +420,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIs(self.app.focused, master)
             await pilot.press("left")
             await self.settle(pilot)
-            self.assertLess(self.host.engine.master_gain, 1)
+            self.assertAlmostEqual(self.host.engine.master_gain, 10 ** (-3 / (master.size.width - 1)))
             self.assertEqual(self.track.gain, deck_gain)
             self.assertFalse(screen.query_one("#mix-strip").display)
             self.assertEqual(len(screen.query("#track-parameters .parameter-row")), 0)
@@ -422,6 +436,11 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.press("enter")
             self.assertIs(self.app.focused, screen.query_one("#mix-details .parameter-switch"))
             self.assertEqual(len(screen.query("#track-parameters .parameter-row")), 0)
+            cue_level = screen.query("#mix-details .parameter-slider").first()
+            span = cue_level.size.width - 1
+            await pilot.click(cue_level, offset=(span // 2, 0))
+            await self.settle(pilot)
+            self.assertAlmostEqual(self.cue_state.level, 10 ** ((span // 2 / span - 1) * 3))
 
     async def test_clearing_then_loading_a_patch_restores_inserts_on_the_same_track(self):
         self.host.engine.tracks.append(None)

@@ -199,6 +199,12 @@ class LoopPanelTests(unittest.TestCase):
                 width = meter.region.width
                 self.assertEqual(width, meter.parent.content_size.width)
                 self.assertEqual(meter.render().plain, "Rec In · Unavailable\n" + "·" * width)
+                self.meter.capture_peak.return_value = 10 ** (-30 / 20)
+                tracks.focus()
+                await pilot.press("ctrl+r")
+                await settle()
+                self.assertEqual(meter.render().plain,
+                                 "Rec In · -30.0 dBFS\n" + "█" * (width // 2) + "·" * (width - width // 2))
                 self.meter.capture_peak.return_value = 0.95
                 await pilot.click("#loop-boost-up")
                 await settle()

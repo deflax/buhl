@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from bisect import bisect_right
 from collections.abc import Callable
 from math import isfinite
 from typing import Any, NamedTuple
@@ -18,6 +17,7 @@ from textual.widgets import Button, Input, Label, OptionList, Static, Switch
 from textual.widgets.input import Selection
 
 from vcpi.commands.track_setup import TRACK_SETUP_REQUEST
+from vcpi.presentation.levels import amplitude_db, db_position, fader_gain
 from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.presentation.tui.decks import DeckControls
 from vcpi.presentation.tui.loop_recorder import LoopRecorderControls
@@ -190,9 +190,11 @@ class _ParameterRow(Vertical):
             self.row = row
             self.value = value
 
-    def __init__(self, slot: int | None, token: int | None, parameter: dict[str, Any], *, compact: bool):
+    def __init__(self, slot: int | None, token: int | None, parameter: dict[str, Any], *,
+                 compact: bool, logarithmic: bool):
         super().__init__(classes="parameter-row")
         self._compact = compact
+        self._logarithmic = logarithmic
         self.key = slot, parameter["name"]
         self.token = token
         self.parameter = parameter
@@ -340,17 +342,27 @@ class _ParameterRow(Vertical):
             return
         low, high = self.parameter["bounds"]
         value = self._number()
-        position = 0 if value is None else min(1, max(0, (value - low) / (high - low)))
+        if self._logarithmic:
+            position = db_position(amplitude_db(value)) if value is not None else 0
+        else:
+            position = 0 if value is None else min(1, max(0, (value - low) / (high - low)))
         self._slider.set_position(position)
 
     def _adjust(self, direction: int) -> None:
         assert self._slider is not None
         low, high = self.parameter["bounds"]
         value = self._number()
+        if self._logarithmic:
+            position = db_position(amplitude_db(value)) if value is not None else 0
+            self._seek(position + direction / self._slider.span)
+            return
         step = 1 if self.parameter["kind"] == "int" else (high - low) / self._slider.span
         self._submit_number((low if value is None else value) + step * direction)
 
     def _seek(self, position: float) -> None:
+        if self._logarithmic:
+            self._submit_number(fader_gain(position))
+            return
         low, high = self.parameter["bounds"]
         self._submit_number(low + position * (high - low))
 
@@ -401,8 +413,8 @@ def _same_layout(old, new) -> bool:
     return True
 
 
-# Six levels in 10 dB steps from -60 dBFS. Clip indication is separate.
-_METER_THRESHOLDS = tuple(10 ** (db / 20) for db in range(-60, 0, 10))
+_SIDEBAR_METER_WIDTH = 6
+_LEVEL_CONTROLS = {".gain", ".level"}
 _QUICK_CONTROLS = {".gain", ".mute", ".solo"}
 
 
@@ -507,8 +519,8 @@ class TrackWorkspace(PanelScreen):
         self._playlist_button = Button("Show Playlist", id="deck-playlist-toggle", classes="panel-action")
         self._playlist_button.display = False
         self._tracks = OptionList(id="parameter-tracks", classes="split-sidebar")
-        self._meter = PeakMeter("Audio Out", steps=len(_METER_THRESHOLDS), classes="mixer-output")
-        self._meter.tooltip = "Post-fader peak; ! means clipping"
+        self._meter = PeakMeter("Audio Out", classes="mixer-output")
+        self._meter.tooltip = "Post-fader peak (−60 to 0 dBFS); ! means clipping"
         self._quick = Horizontal()
         mix_strip = Vertical(self._meter, self._quick, id="mix-strip")
         self._mix_details = Vertical(id="mix-details", classes="parameter-groups")
@@ -575,7 +587,7 @@ class TrackWorkspace(PanelScreen):
         number = f"{target:02}" if isinstance(target, int) else "  "
         return Text.assemble(
             f"{number} ", ("█" * bars, self.app.current_theme.error if clipping else self.app.current_theme.success),
-            ("·" * (6 - bars) + " ", "dim"), (flags + " ", "bold"),
+            ("·" * (_SIDEBAR_METER_WIDTH - bars) + " ", "dim"), (flags + " ", "bold"),
             terminal_literal(name if name is not None else "Empty"),
             no_wrap=True, overflow="ellipsis",
         )
@@ -588,7 +600,8 @@ class TrackWorkspace(PanelScreen):
                 flags = "On" if strip["armed"] else "Off" if strip["ready"] else "--"
             else:
                 flags = f"{'M' if strip.get('muted') else '·'}{'S' if strip.get('solo') else '·'}"
-            options[target] = _Strip(strip["name"], bisect_right(_METER_THRESHOLDS, peak), peak >= 1, flags,
+            bars = int(_SIDEBAR_METER_WIDTH * db_position(amplitude_db(peak)))
+            options[target] = _Strip(strip["name"], bars, peak >= 1, flags,
                                      target == "cue" and not strip["ready"])
         keys = tuple(options)
         if keys != self._option_keys:
@@ -818,7 +831,8 @@ class TrackWorkspace(PanelScreen):
         details = [p for p in mix if p["name"] not in _QUICK_CONTROLS] if has_track_mix else mix
         await self._render_section(self._quick, [{"parameters": quick}], compact=True)
         if has_track_mix:
-            self._meter.show_level(option.bars, warning="!" if option.clipping else "")
+            peak = next(strip["peak"] for strip in options if strip["target"] == target)
+            self._meter.show_level(amplitude_db(peak), warning="!" if option.clipping else "")
         await self._render_section(
             self._mix_details, [{"parameters": details}],
             empty="Open a cue output in Audio Setup (F4) before adjusting Cue." if option.cue_closed else None)
@@ -857,6 +871,7 @@ class TrackWorkspace(PanelScreen):
             if self._rows.get(row.key) is row:
                 del self._rows[row.key]
         await container.remove_children()
+        mixer = container is self._quick or container is self._mix_details
         widgets = []
         for group in groups:
             if not group["parameters"]:
@@ -864,7 +879,8 @@ class TrackWorkspace(PanelScreen):
             if group.get("label"):
                 widgets.append(Label(terminal_literal(group["label"]), classes="panel-heading", markup=False))
             for parameter in group["parameters"]:
-                row = _ParameterRow(group.get("fx"), group.get("token"), parameter, compact=compact)
+                row = _ParameterRow(group.get("fx"), group.get("token"), parameter, compact=compact,
+                                    logarithmic=mixer and parameter["name"] in _LEVEL_CONTROLS)
                 if compact and parameter["kind"] == "bool":
                     row.add_class("-switch")
                 self._rows[row.key] = row
