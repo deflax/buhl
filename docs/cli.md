@@ -31,9 +31,10 @@ not as a separate row; it remains available as a command and completion.
 Use `help <command>` for detailed syntax, defaults, and usage. Nested topics
 such as `help track deck`, `help set .in`, `help set .out`, and `help midi generic`
 focus on one operation; Tab completes valid topics. Unknown topics are errors.
-The interactive overview uses one compact table, with a different colour for each
-category's heading and command names; descriptions remain neutral. Descriptions
-wrap to the terminal width; detailed help remains readable plain text.
+The interactive help table uses the shortcut palette for category headings and
+command names: green for performance, yellow for routing and diagnostics, and
+purple for command and session management. The title is Pimpernel Orange.
+Descriptions stay neutral and wrap to the terminal width.
 
 The interactive client uses `prompt_toolkit` for the `buhl>` command line
 and Rich for terminal presentation. `help`, `get`, `status`, and the cached

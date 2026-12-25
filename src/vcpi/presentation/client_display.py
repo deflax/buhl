@@ -9,12 +9,25 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from vcpi.presentation.logo import logo_colour
+from vcpi.presentation.logo import PIMPERNEL_ORANGE, logo_colour
 from vcpi.presentation.terminal_text import is_binary_values, range_bar, switch_text, terminal_literal
+from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN, VIOLACEA_VIOLET
 
 
-def _table(title: str, *columns: str) -> Table:
-    table = Table(title=Text(title), box=box.SIMPLE, border_style="cyan")
+_HELP_COLOURS = {
+    "Save & load sessions": VIOLACEA_VIOLET,
+    "Status, signal & logging": BANGFACE_YELLOW,
+    "Help, exit & shutdown": VIOLACEA_VIOLET,
+    "Overview": BANGFACE_YELLOW,
+    "Instruments & effects": DVAISKA_GREEN,
+    "Audio devices & output": BANGFACE_YELLOW,
+    "MIDI ports & routing": BANGFACE_YELLOW,
+    "Sequencing, tempo & Link": DVAISKA_GREEN,
+}
+
+
+def _table(title: str, *columns: str, title_style: str = "") -> Table:
+    table = Table(title=Text(title, style=title_style), box=box.SIMPLE, border_style="cyan")
     for column in columns:
         table.add_column(
             column, style="cyan" if column == columns[0] else None, overflow="fold",
@@ -23,15 +36,14 @@ def _table(title: str, *columns: str) -> Table:
 
 
 def _help(console: Console, lines: list[str]) -> None:
-    table = _table("Available commands", "Category", "Command", "Description")
+    table = _table("Available commands", "Category", "Command", "Description",
+                   title_style=PIMPERNEL_ORANGE)
     # Keep the open table style, with a visible rule at explicit section breaks.
     table.box = box.Box("    \n    \n ── \n    \n ── \n ── \n    \n    \n")
+    table.border_style = None
     table.columns[0].style = "bold"
     table.columns[1].no_wrap = True
-    colours = ("cyan", "green", "yellow", "magenta",
-               "bright_blue", "bright_cyan", "bright_green", "bright_magenta")
-    group_index = 0
-    colour = colours[0]
+    colour = VIOLACEA_VIOLET
     category = ""
     notes: list[str] = []
     for line in lines:
@@ -43,19 +55,18 @@ def _help(console: Console, lines: list[str]) -> None:
             table.add_section()
         elif not line.startswith(" ") and stripped.endswith(":"):
             category = stripped[:-1]
-            colour = colours[group_index % len(colours)]
-            group_index += 1
+            colour = _HELP_COLOURS.get(category, VIOLACEA_VIOLET)
         elif line.startswith("  "):
             name, _, summary = stripped.partition(" ")
             table.add_row(Text(category, style=colour), Text(name, style=colour),
-                          switch_text(summary.strip()))
+                          Text(summary.strip()))
             category = ""
         else:
             notes.append(line)
     if table.row_count:
         console.print(table)
     for note in notes:
-        console.print(switch_text(note))
+        console.print(Text(note))
 
 
 def _status_table(lines: list[str], title: str) -> Table | None:
