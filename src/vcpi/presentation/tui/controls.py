@@ -461,6 +461,8 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace #parameter-status, TrackWorkspace #recording-status { height: auto; }
     TrackWorkspace #recording-status { color: $warning; }
     TrackWorkspace #parameter-controls { width: 1fr; height: 1fr; }
+    TrackWorkspace.-master #parameter-pane,
+    TrackWorkspace.-master #parameter-controls { height: auto; }
     TrackWorkspace #mix-strip { height: 2; margin-bottom: 1; display: none; }
     TrackWorkspace.-mix-strip #mix-strip { display: block; }
     TrackWorkspace #mix-strip .parameter-row { width: 1fr; margin: 0 1 0 0; }
@@ -468,7 +470,6 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace #mix-strip .parameter-entry { width: 8; }
     TrackWorkspace #mix-strip .parameter-switch { padding: 0; }
     TrackWorkspace #mix-strip .parameter-switch-label { display: none; }
-    TrackWorkspace TrackSetup.split-detail { width: 24; }
     TrackWorkspace.-narrow .split-sidebar { width: 19; }
     TrackWorkspace.-deck-view #mix-strip,
     TrackWorkspace.-deck-view .parameter-groups,
@@ -502,7 +503,7 @@ class TrackWorkspace(PanelScreen):
         self._scroll = VerticalScroll(self._deck_controls, self._source, self._quick, self._mix_details,
                                       self._inserts, id="parameter-controls")
         self._scroll.can_focus = False
-        self._controls = Vertical(self._scroll, classes="split-detail")
+        self._controls = Vertical(self._scroll, id="parameter-pane")
         self._setup = TrackSetup(self._request_setup, self._set_setup_reviewing)
         self._setup.display = False
         self._recording_status = Static(id="recording-status", markup=False)
@@ -513,7 +514,8 @@ class TrackWorkspace(PanelScreen):
         with Vertical(classes="split-page"):
             yield Horizontal(self._title, self._release, classes="workspace-header")
             yield Label("↑/↓ Select · Enter/Tab Controls · Ctrl+R Reload", classes="parameter-navigation")
-            yield Horizontal(self._tracks, self._controls, self._setup, classes="split-browser")
+            yield Horizontal(self._tracks, Vertical(self._controls, self._setup, classes="split-detail"),
+                             classes="split-browser")
             yield self._recording_status
             yield self._status
 
@@ -539,9 +541,13 @@ class TrackWorkspace(PanelScreen):
     def _show_setup_for(self, target: int | str, *, loaded: bool) -> None:
         if self._tracks.disabled:
             return
-        show = not isinstance(target, int) or not loaded
+        empty_track = isinstance(target, int) and not loaded
+        master = target == "master"
+        show = empty_track or master
         if not show and self._setup.has_focus_within:
             self._tracks.focus()
+        self.set_class(master, "-master")
+        self._controls.display = not empty_track
         self._setup.display = show
         self._setup.select_target(target if show else None)
 
@@ -608,6 +614,7 @@ class TrackWorkspace(PanelScreen):
         self._tracks.disabled = reviewing
         self._scroll.disabled = reviewing
         if reviewing:
+            self._controls.display = False
             self._setup.display = True
         self._update_release_button()
 
@@ -656,9 +663,13 @@ class TrackWorkspace(PanelScreen):
         return True
 
     def _focus_controls(self) -> None:
-        if not (self._deck_controls.focus_first() or self._focus_first_row(self._source)
-                or self._focus_first_row(self._inserts) or self._focus_first_row(self._mix_details)
-                or self._focus_first_row(self._quick)):
+        if self._controls.display and (
+            self._deck_controls.focus_first() or self._focus_first_row(self._source)
+            or self._focus_first_row(self._inserts) or self._focus_first_row(self._mix_details)
+            or self._focus_first_row(self._quick)
+        ):
+            return
+        if self._setup.display:
             self._setup.focus_actions()
 
     @on(DeckControls.Apply)

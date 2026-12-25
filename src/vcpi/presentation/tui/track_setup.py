@@ -29,6 +29,7 @@ def _line(text: str) -> Text:
 
 class TrackSetup(Vertical):
     DEFAULT_CSS = """
+    TrackSetup { height: 1fr; }
     TrackSetup #track-review, TrackSetup #track-editor { height: 1fr; }
     TrackSetup #track-source { height: auto; max-height: 3; }
     TrackSetup #track-actions { height: auto; max-height: 8; }
@@ -40,7 +41,7 @@ class TrackSetup(Vertical):
 
     def __init__(self, request: Callable[[dict[str, object]], None],
                  set_reviewing: Callable[[bool], None]):
-        super().__init__(classes="split-detail")
+        super().__init__()
         self._request = request
         self._set_reviewing = set_reviewing
         self._busy: str | None = None
@@ -114,9 +115,7 @@ class TrackSetup(Vertical):
         self._send("release", {"target": target}, "Reading track setup…")
 
     def _read_target(self) -> None:
-        if self._target == "cue":
-            self._status.update("Cue has no source or inserts.")
-        elif self._target is not None:
+        if self._target is not None:
             self._send("read", {"target": self._target}, "Reading track setup…")
 
     def focus_actions(self) -> None:

@@ -143,8 +143,9 @@ commits the change.
 
 #### Source and insert setup
 
-On an empty track, **Source & Inserts** sits beside the live controls. Use it to
-browse Pd or VCV patches, create a loop, or load a deck file or playlist directory.
+On an empty track, **Source & Inserts** takes the place of the live controls
+in the main pane. Browse Pd or VCV patches, create a loop, or load a deck file or
+playlist directory.
 You can also enter an asset name or path on the daemon. Turn off the deck's sync
 filter to browse audio without a beat grid.
 
@@ -152,8 +153,8 @@ Once a source is loaded, Tracks hides setup. To choose another source, click
 **Clear Track** and confirm unloading the current source and removing its inserts.
 **Cancel** or **Esc** leaves the track unchanged.
 
-**Master** keeps its insert setup: choose **Add VST3 effect** or select an existing
-insert to review removal. To edit inserts on a loaded numbered track, use the
+**Master** keeps its insert setup below its level control. Choose **Add VST3
+effect** or select an existing insert to review removal. To edit inserts on a loaded numbered track, use the
 [`track … fx` commands](plugins.md#plugin-commands). **Cue** has neither a source nor inserts.
 
 ### Decks in the Track Workspace
