@@ -107,6 +107,33 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await self.app.pending
             await pilot.pause()
 
+    async def test_long_track_name_keeps_one_browser_row_and_wraps_in_detail(self):
+        name = "Wide 界界界界界界界界界界 track with a long descriptive name at the end"
+        self.track.name = name
+        self.track.muted = self.track.solo = True
+        async with self.app.run_test(size=(80, 26)) as pilot:
+            await self.settle(pilot)
+            tracks = self.app.screen.query_one("#parameter-tracks", OptionList)
+            detail = self.app.screen.query_one("#selected-channel")
+            narrow_row = tracks.render_line(0).text.rstrip()
+            self.assertRegex(narrow_row, r"^01 [█·]{6} MS W.*…$")
+            self.assertRegex(tracks.render_line(1).text, r"^02 [█·]{6} ·· L")
+            self.assertEqual(detail.render().plain, f"Track 01 · {name}")
+            self.assertGreater(detail.region.height, 1)
+
+            await pilot.resize_terminal(130, 26)
+            wide_row = tracks.render_line(0).text.rstrip()
+            self.assertTrue(wide_row.endswith("…"))
+            self.assertTrue(wide_row.startswith(narrow_row[:-1]))
+            self.assertGreater(len(wide_row), len(narrow_row))
+            self.assertIn("界", wide_row)
+            self.assertRegex(tracks.render_line(1).text.rstrip(), r"^02 [█·]{6} ·· Lead$")
+            self.assertEqual(detail.region.height, 1)
+
+            await pilot.press("down")
+            await self.settle(pilot)
+            self.assertEqual(detail.render().plain, "Track 02 · Lead")
+
     async def test_playlist_keeps_track_browser_and_retains_song_selection_and_transport(self):
         self.track.deck.update(
             tracks=[{"id": str(i), "title": f"Song {i}"} for i in range(1, 13)],

@@ -131,6 +131,8 @@ Press **3** or **F3**, click **Tracks**, or enter `tracks` at the `buhl>` prompt
 to open the workspace on the daemon's focused track. Use **↑/↓** in the channel list (or click) to
 browse all 16 tracks, Cue, and Master without changing daemon focus. The bars
 show live peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
+Each channel takes one row. Long names end in an ellipsis in the list; the
+right-hand pane shows the selected channel's full name.
 
 On a loaded track, source and playback controls come first, followed by the
 mixer and then insert parameters. The full-width **Audio Out** meter above the

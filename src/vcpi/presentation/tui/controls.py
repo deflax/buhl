@@ -459,6 +459,8 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace .parameter-set { min-width: 7; margin-left: 1; }
     TrackWorkspace .workspace-header { height: 1; }
     TrackWorkspace #workspace-title { height: 1; width: 1fr; }
+    TrackWorkspace #parameter-tracks { text-wrap: nowrap; text-overflow: ellipsis; }
+    TrackWorkspace #selected-channel { width: 1fr; height: auto; }
     TrackWorkspace #deck-playlist-toggle { width: 17; margin-left: 1; }
     TrackWorkspace #parameter-status, TrackWorkspace #recording-status { height: auto; }
     TrackWorkspace #recording-status { color: $warning; }
@@ -498,8 +500,8 @@ class TrackWorkspace(PanelScreen):
         self._layouts: dict[Widget, list] = {}
         self._options: dict[int | str, Any] = {}
         self._option_keys: tuple[int | str, ...] = ()
-        self._heading = self.heading
-        self._title = Label(self._heading, id="workspace-title", classes="panel-heading", markup=False)
+        self._channel: str | None = None
+        self._title = Label(self.heading, id="workspace-title", classes="panel-heading", markup=False)
         self._release = Button("Clear Track", id="workspace-release", classes="panel-action")
         self._release.display = False
         self._playlist_button = Button("Show Playlist", id="deck-playlist-toggle", classes="panel-action")
@@ -519,7 +521,9 @@ class TrackWorkspace(PanelScreen):
                         self._inserts, id="live-parameters")
         self._scroll = VerticalScroll(live, self._setup, id="parameter-controls")
         self._scroll.can_focus = False
-        self._controls = Vertical(self._scroll, id="parameter-pane")
+        self._detail_title = Label(id="selected-channel", classes="panel-heading", markup=False)
+        self._detail_title.display = False
+        self._controls = Vertical(self._detail_title, self._scroll, id="parameter-pane")
         self._recording_status = Static(id="recording-status", markup=False)
         self._recording_status.display = False
         self._status = Static(id="parameter-status", markup=False)
@@ -793,10 +797,10 @@ class TrackWorkspace(PanelScreen):
         self._show_setup_for(target, loaded=option.name is not None)
         name = terminal_literal(option.name if option.name is not None else "Empty track")
         channel = f"Track {target:02} · {name}" if isinstance(target, int) else name
-        heading = f"{self.heading} · {channel}"
-        if heading != self._heading:
-            self._heading = heading
-            self._title.update(heading)
+        if channel != self._channel:
+            self._channel = channel
+            self._detail_title.update(channel)
+            self._detail_title.display = True
         self._deck_controls.show_deck(state["deck"], state["loop"])
         status = state["recording"]
         self._recording_status.display = status is not None
