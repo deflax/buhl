@@ -414,6 +414,7 @@ def _same_layout(old, new) -> bool:
 
 
 _SIDEBAR_METER_WIDTH = 6
+_SIDEBAR_SOURCE_NAMES = {"Cardinal": "vcv", "plugdata": "pd"}
 _LEVEL_CONTROLS = {".gain", ".level"}
 _QUICK_CONTROLS = {".gain", ".mute", ".solo"}
 
@@ -585,10 +586,16 @@ class TrackWorkspace(PanelScreen):
     def _option_prompt(self, target: int | str, option: _Strip) -> Text:
         name, bars, clipping, flags, _ = option
         number = f"{target:02}" if isinstance(target, int) else "  "
+        if name is None:
+            label = "Empty"
+        else:
+            source, separator, patch = name.partition(":")
+            short = _SIDEBAR_SOURCE_NAMES.get(source)
+            label = name if short is None else short + separator + patch
         return Text.assemble(
             f"{number} ", ("█" * bars, self.app.current_theme.error if clipping else self.app.current_theme.success),
             ("·" * (_SIDEBAR_METER_WIDTH - bars) + " ", "dim"), (flags + " ", "bold"),
-            terminal_literal(name if name is not None else "Empty"),
+            terminal_literal(label),
             no_wrap=True, overflow="ellipsis",
         )
 
