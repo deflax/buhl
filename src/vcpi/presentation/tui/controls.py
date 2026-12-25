@@ -22,6 +22,7 @@ from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.presentation.tui.decks import DeckControls
 from vcpi.presentation.tui.loop_recorder import LoopRecorderControls
 from vcpi.presentation.tui.panels import PanelReply, PanelScreen
+from vcpi.presentation.tui.peak_meter import PeakMeter
 from vcpi.presentation.tui.track_setup import TrackSetup
 
 
@@ -199,11 +200,6 @@ class _ParameterRow(Vertical):
         self._requested = parameter.get("requested")
         self._label = Label(markup=False)
         self._entry = self._slider = self._choices = self._switch = self._set = None
-        self._output = (Static(classes="mixer-output", markup=False)
-                        if compact and parameter["name"] == ".gain" else None)
-        if self._output is not None:
-            self._output.tooltip = "Post-fader peak; ! means clipping"
-        self._output_level: tuple[int, bool] | None = None
         self._switch_label: Label | None = None
         kind, choices = parameter["kind"], parameter["choices"]
         if kind == "bool":
@@ -236,8 +232,6 @@ class _ParameterRow(Vertical):
                     if widget is not None)
 
     def compose(self) -> ComposeResult:
-        if self._output is not None:
-            yield self._output
         yield self._label
         if self._compact and self._slider is not None:
             yield Horizontal(self._slider, self._entry, classes="parameter-controls")
@@ -246,18 +240,6 @@ class _ParameterRow(Vertical):
                 yield self._slider
             controls = (self._switch, self._switch_label, self._choices, self._entry, self._set)
             yield Horizontal(*(widget for widget in controls if widget is not None), classes="parameter-controls")
-
-    def show_output(self, bars: int, clipping: bool) -> None:
-        assert self._output is not None
-        level = bars, clipping
-        if level != self._output_level:
-            self._output_level = level
-            theme = self.app.current_theme
-            self._output.update(Text.assemble(
-                ("Audio Out", "bold"), (" !" if clipping else "", theme.error), "\n",
-                ("██" * bars, theme.error if clipping else theme.success),
-                ("··" * (6 - bars), "dim"),
-            ))
 
     def _update_label(self) -> None:
         name, label = self.parameter["name"], self.parameter["label"]
@@ -419,7 +401,7 @@ def _same_layout(old, new) -> bool:
     return True
 
 
-# Six cells in 10 dB steps from -60 dBFS. Clip indication is separate.
+# Six levels in 10 dB steps from -60 dBFS. Clip indication is separate.
 _METER_THRESHOLDS = tuple(10 ** (db / 20) for db in range(-60, 0, 10))
 _QUICK_CONTROLS = {".gain", ".mute", ".solo"}
 
@@ -489,12 +471,12 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace.-with-params #track-overview { height: auto; }
     TrackWorkspace.-with-params #track-browser { height: 13; }
     TrackWorkspace.-with-params #track-inserts { height: auto; max-height: 8; }
-    TrackWorkspace #mix-strip { height: 2; margin-bottom: 1; display: none; }
+    TrackWorkspace #mix-strip { height: auto; margin-bottom: 1; display: none; }
     TrackWorkspace.-mix-strip #mix-strip { display: block; }
+    TrackWorkspace #mix-strip > Horizontal { height: 2; }
     TrackWorkspace #mix-strip .parameter-row { width: 1fr; margin: 0 1 0 0; }
     TrackWorkspace #mix-strip .parameter-row.-switch { width: 8; }
     TrackWorkspace #mix-strip .parameter-entry { width: 8; }
-    TrackWorkspace #mix-strip .mixer-output { dock: right; width: 13; height: 2; }
     TrackWorkspace #mix-strip .parameter-switch { padding: 0; }
     TrackWorkspace #mix-strip .parameter-switch-label { display: none; }
     TrackWorkspace.-narrow .split-sidebar { width: 19; }
@@ -524,14 +506,17 @@ class TrackWorkspace(PanelScreen):
         self._playlist_button = Button("Show Playlist", id="deck-playlist-toggle", classes="panel-action")
         self._playlist_button.display = False
         self._tracks = OptionList(id="parameter-tracks", classes="split-sidebar")
-        self._quick = Horizontal(id="mix-strip")
+        self._meter = PeakMeter("Audio Out", steps=len(_METER_THRESHOLDS), classes="mixer-output")
+        self._meter.tooltip = "Post-fader peak; ! means clipping"
+        self._quick = Horizontal()
+        mix_strip = Vertical(self._meter, self._quick, id="mix-strip")
         self._mix_details = Vertical(id="mix-details", classes="parameter-groups")
         self._deck_controls = DeckControls(self._deck_view_changed)
         self._source = Vertical(id="track-parameters", classes="parameter-groups")
         self._inserts = Vertical(id="insert-parameters", classes="parameter-groups")
         self._setup = TrackSetup(self._request_setup, self._set_setup_reviewing)
         self._setup.display = False
-        self._scroll = VerticalScroll(self._deck_controls, self._source, self._quick, self._mix_details,
+        self._scroll = VerticalScroll(self._deck_controls, self._source, mix_strip, self._mix_details,
                                       self._inserts, self._setup, id="parameter-controls")
         self._scroll.can_focus = False
         self._controls = Vertical(self._scroll, id="parameter-pane")
@@ -829,7 +814,7 @@ class TrackWorkspace(PanelScreen):
         details = [p for p in mix if p["name"] not in _QUICK_CONTROLS] if has_track_mix else mix
         await self._render_section(self._quick, [{"parameters": quick}], compact=True)
         if has_track_mix:
-            self._rows[None, ".gain"].show_output(option.bars, option.clipping)
+            self._meter.show_level(option.bars, warning="!" if option.clipping else "")
         await self._render_section(
             self._mix_details, [{"parameters": details}],
             empty="Open a cue output in Audio Setup (F4) before adjusting Cue." if option.cue_closed else None)

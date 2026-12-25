@@ -253,13 +253,16 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.app.return_value, [])
 
     async def test_mixer_fader_updates_before_release(self):
-        async with self.app.run_test(size=(100, 26)) as pilot:
+        async with self.app.run_test(size=(100, 30)) as pilot:
             await self.settle(pilot)
             fader = self.app.screen.query_one("#mix-strip .parameter-slider")
             meter = self.app.screen.query_one(".mixer-output")
-            self.assertEqual(meter.region.y + 1, fader.region.y)
-            self.assertGreaterEqual(meter.region.x, fader.region.right)
-            self.assertEqual(meter.render().plain, "Audio Out\n" + "█" * 12)
+            strip = self.app.screen.query_one("#mix-strip")
+            self.assertLessEqual(meter.region.bottom, fader.region.y)
+            self.assertEqual(meter.region.x, strip.region.x)
+            width = meter.region.width
+            self.assertEqual(width, strip.region.width)
+            self.assertEqual(meter.render().plain, "Audio Out\n" + "█" * width)
             await pilot.mouse_down(fader)
             await self.settle(pilot)
             self.assertEqual(self.track.gain, 0.0)
@@ -271,12 +274,18 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.host.engine.track_peak = lambda index: 1.0 if index == 0 else 0.1
             await pilot.pause(TrackWorkspace.refresh_interval)
             await self.settle(pilot)
-            self.assertEqual(meter.render().plain, "Audio Out !\n" + "█" * 12)
+            self.assertEqual(meter.render().plain, "Audio Out !\n" + "█" * width)
 
             self.host.engine.running = False
             await pilot.pause(TrackWorkspace.refresh_interval)
             await self.settle(pilot)
-            self.assertEqual(meter.render().plain, "Audio Out\n" + "·" * 12)
+            self.assertEqual(meter.render().plain, "Audio Out\n" + "·" * width)
+
+            await pilot.resize_terminal(72, 24)
+            await self.settle(pilot)
+            self.assertLess(meter.region.width, width)
+            self.assertEqual(meter.region.width, strip.region.width)
+            self.assertEqual(meter.render().plain, "Audio Out\n" + "·" * strip.region.width)
 
     async def test_lost_release_and_tab_focus_do_not_leave_a_drag_active(self):
         async with self.app.run_test(size=(100, 26)) as pilot:
@@ -329,7 +338,10 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tracks.highlighted, 1)
             self.assertEqual(self.host.track_focus.snapshot()[0], 0)
             self.assertIn("█", tracks.get_option_at_index(1).prompt.plain)
-            self.assertEqual(screen.query_one(".mixer-output").render().plain, "Audio Out\n" + "█" * 10 + "··")
+            meter = screen.query_one(".mixer-output")
+            width = meter.region.width
+            filled = width * 5 // 6
+            self.assertEqual(meter.render().plain, "Audio Out\n" + "█" * filled + "·" * (width - filled))
             self.assertIs(self.app.focused, fader)
 
             sliders = list(screen.query("#mix-details .parameter-slider"))

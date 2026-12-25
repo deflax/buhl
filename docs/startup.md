@@ -133,11 +133,11 @@ browse all 16 tracks, Cue, and Master without changing daemon focus. The bars
 show live peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
 
 On a loaded track, source and playback controls come first, followed by the
-mixer and then insert parameters. **Audio Out** beside the track fader shows
-the post-fader peak and marks clipping with **!**. EQ and delay are always
-visible in the mixer section. Press **Enter** from the channel list to focus the selected
-track's controls. Use **Tab** to move between controls and **Ctrl+R** from
-the list to reload.
+mixer and then insert parameters. The full-width **Audio Out** meter above the
+track fader shows the post-fader peak and marks clipping with **!**. EQ and delay
+are always visible in the mixer section. Press **Enter** from the channel list
+to focus the selected track's controls. Use **Tab** to move between controls and
+**Ctrl+R** from the list to reload.
 
 Select Master to adjust its level, or Cue for on/off, level, and cue/master
 blend. Open a cue output in **F4 Audio** before adjusting Cue.
@@ -308,8 +308,8 @@ direct output.
 
 Choose **Create loop** under **Source & Inserts** in **Tracks**, then assign a capture input and
 open an audio output in **F4 Audio**. Select the loop track in **Tracks** to
-see **Rec**, its capture input, and anything that still needs setup. The **Rec In**
-meter shows the louder channel's peak after boost, even before you start a take.
+see **Rec**, its capture input, and anything that still needs setup. The full-width
+**Rec In** meter shows the louder channel's peak after boost, even before you start a take.
 Use **Rec In Boost** to add up to **+12 dB** to that track's next recording. Back
 off if the meter shows **OVER** (0 dBFS or higher). The boost affects only new
 takes, not playback or hardware input gain, and lasts until the daemon restarts.

@@ -1,5 +1,6 @@
 """Track-local capture controls for loop sources."""
 
+from bisect import bisect_right
 from typing import Any
 
 from rich.text import Text
@@ -9,6 +10,10 @@ from textual.message import Message
 from textual.widgets import Button, Static
 
 from vcpi.presentation.terminal_text import terminal_literal
+from vcpi.presentation.tui.peak_meter import PeakMeter
+
+
+_LEVEL_THRESHOLDS = range(-60, 0, 5)
 
 
 class LoopRecorderControls(Vertical):
@@ -30,7 +35,7 @@ class LoopRecorderControls(Vertical):
         self.display = False
         self._target: dict[str, Any] | None = None
         self._capture = Static(id="loop-capture", markup=False)
-        self._level = Static(id="loop-level", markup=False)
+        self._level = PeakMeter("Rec In", steps=len(_LEVEL_THRESHOLDS), id="loop-level")
         self._blocker = Static(id="loop-blocker", markup=False)
         self._result = Static(id="loop-result", markup=False)
         self.record_button = Button("Rec", id="loop-record", classes="panel-action", disabled=True)
@@ -71,14 +76,10 @@ class LoopRecorderControls(Vertical):
         self.record_button.label = "Stop Recording" if target["action"] == "stop" else "Rec"
 
     def _show_level(self, db: float | None, live: bool) -> None:
-        bars = sum(db >= threshold for threshold in range(-60, 0, 5)) if db is not None else 0
+        bars = bisect_right(_LEVEL_THRESHOLDS, db) if db is not None else 0
         over = db is not None and db >= 0
-        theme = self.app.current_theme
         reading = f"{db:+.1f} dBFS" if db is not None else "No signal" if live else "Unavailable"
-        self._level.update(Text.assemble(
-            ("Rec In  ", "bold"), ("█" * bars, theme.error if over else theme.success),
-            ("·" * (12 - bars) + "  ", "dim"), reading, ("  OVER" if over else "", theme.error),
-        ))
+        self._level.show_level(bars, reading=reading, warning="OVER" if over else "")
 
     @staticmethod
     def _payload(target: dict[str, Any], action: str) -> dict[str, object]:
