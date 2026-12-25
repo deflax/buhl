@@ -215,23 +215,24 @@ class LoopRecorder:
         return path, recorded_bpm, beats, phase
 
     def _publish(self, target: _Capture, path: Path, bpm: float | None, beats: int, phase: float):
+        status = f"Saved · T{target.index + 1}"
         if bpm is None:
-            return f"Saved {path.name} unquantized (no reliable beat-aligned cut); playback unchanged."
+            return f"{status} · unquantized; playback unchanged"
         track = self._host.engine.tracks[target.index]
         if track is None or track.generation != target.generation or track.source_type != "loop":
-            return f"Saved {path.name} (track changed; not loaded)."
+            return f"{status} · track changed; not loaded"
         in_range = 0.5 <= self._host.timeline.bpm / bpm <= 2
         try:
             catalog = self.catalog_for_track(target.index, deck=track.deck, launch=path if in_range else None)
             self._host._replace_track("update_deck_catalog", target.index, catalog=catalog)
         except (OSError, RuntimeError, ValueError) as error:
-            return f"Saved {path.name}, but the playlist could not be refreshed: {error}"
+            return f"{status} · playlist refresh failed: {error}"
         if not in_range:
-            return f"Saved {path.name} ({bpm:.1f} BPM source) to the playlist; the mix tempo is outside deck sync range."
+            return f"{status} · {bpm:.1f} BPM · outside sync range"
         count, unit = (beats // 4, "bar") if beats % 4 == 0 else (beats, "beat")
         length = f"{count} {unit}{'s' if count != 1 else ''}"
-        correction = f", phase {phase:+.3f} beats" if phase else ""
-        return f"Track {target.index + 1} loaded {path.name} ({length} at {bpm:.1f} BPM source{correction})."
+        correction = f" · phase {phase:+.3f} beats" if phase else ""
+        return f"{status} · {length} · {bpm:.1f} BPM{correction}"
 
     def poll(self):
         if self._take is not None and self._take[1].done():
@@ -240,14 +241,12 @@ class LoopRecorder:
             try:
                 result = take.result()
                 if result is not None:
-                    self._status = self._publish(target, *result)
-                    if target.input_latency_ms is None:
-                        self._status += " Driver-reported input latency unavailable."
-                    else:
-                        ms = target.input_latency_ms
-                        bpm = self._host.timeline.bpm
-                        self._status += (f" Driver-reported input latency: {ms:.1f} ms "
-                                         f"({ms * bpm / 60_000:.3f} beats at {bpm:g} BPM; reference only).")
+                    path, bpm, beats, phase = result
+                    status = self._publish(target, path, bpm, beats, phase)
+                    if (ms := target.input_latency_ms) is not None:
+                        mix_bpm = self._host.timeline.bpm
+                        status += f" · Input latency {ms:.1f} ms ({ms * mix_bpm / 60_000:.3f} beats @ {mix_bpm:g} BPM)"
+                    self._status = f"{status} · {path.name}"
             except Exception as error:
                 self._status = f"Track {target.index + 1} recording failed: {error}"
             self._progress = None

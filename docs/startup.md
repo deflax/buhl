@@ -185,6 +185,7 @@ playlist the full height of the right pane while keeping the track list on the
 left. From the track list, press **Enter** to focus the button, then
 **Enter** to open the playlist and start browsing. Click
 **Back to Tracks** or press **Esc** to return to the track parameters.
+On loop tracks, the capture controls are hidden while browsing the playlist.
 Songs are sorted by detected BPM; slot numbers stay the same.
 Press **Enter** on a song or click it to request it. **Requested** means the
 switch is in progress; **Loaded** marks the song the engine has actually switched

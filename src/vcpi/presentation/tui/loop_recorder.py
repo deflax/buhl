@@ -28,7 +28,6 @@ class LoopRecorderControls(Vertical):
 
     def __init__(self):
         super().__init__()
-        self.display = False
         self._target: dict[str, Any] | None = None
         self._capture = Static(id="loop-capture", markup=False)
         self._level = PeakMeter("Rec In", id="loop-level")
@@ -51,7 +50,6 @@ class LoopRecorderControls(Vertical):
         if target == self._target:
             return
         self._target = target
-        self.display = self.record_button.display = target is not None
         if target is None:
             return
         self._capture.update(Text.assemble(

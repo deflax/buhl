@@ -58,6 +58,7 @@ class DeckControls(Vertical):
         self.display = False
         self._view_changed = view_changed
         self._playlist_open = False
+        self._is_loop = False
         self._deck: dict[str, Any] | None = None
         self._song_scope: tuple[int, int] | None = None
         self._rows: dict[str, _SongRow] = {}
@@ -66,6 +67,7 @@ class DeckControls(Vertical):
         self._back = Button("Back to Tracks", id="deck-back", classes="panel-action")
         self._back.display = False
         self._recorder = LoopRecorderControls()
+        self._recorder.display = False
         self._heading = Label("Deck", classes="panel-heading", markup=False)
         self._song_id = Static(classes="deck-heading", markup=False)
         self._timeline = DeckTimeline(id="deck-timeline")
@@ -126,10 +128,12 @@ class DeckControls(Vertical):
 
     def show_deck(self, deck: dict[str, Any] | None, loop: dict[str, Any] | None) -> None:
         self._recorder.show_target(loop)
-        show_cue = loop is None
-        if deck == self._deck and self._cue.display == show_cue:
+        is_loop = loop is not None
+        if deck == self._deck and self._is_loop == is_loop:
             return
-        self._cue.display = self._cue_set.display = show_cue
+        self._is_loop = is_loop
+        self._cue.display = self._cue_set.display = not is_loop
+        self._update_recorder_visibility()
         self._deck = deck
         self.display = deck is not None
         self._show_playlist(deck)
@@ -151,7 +155,7 @@ class DeckControls(Vertical):
             if deck["state"] in {"buffering", "ended"}:
                 transport += f" ({deck['state']})"
             position, duration = _time(deck["position"]), _time(deck["duration"])
-            if show_cue:
+            if not is_loop:
                 cue = "unset" if deck["cue"] is None else _time(deck["cue"])
                 transport_cue = f"  ·  Cue {cue}"
             else:
@@ -180,14 +184,18 @@ class DeckControls(Vertical):
         return True
 
     def _update_heading(self) -> None:
-        source = "Loop" if self._recorder.display else "Deck"
+        source = "Loop" if self._is_loop else "Deck"
         self._heading.update(f"{source} Playlist" if self._playlist_open else source)
+
+    def _update_recorder_visibility(self) -> None:
+        self._recorder.display = self._recorder.record_button.display = self._is_loop and not self._playlist_open
 
     def _set_playlist_open(self, opened: bool) -> None:
         self._playlist_open = opened
         self.set_class(opened, "-playlist")
         self._update_heading()
         self._playlist.display = self._back.display = opened
+        self._update_recorder_visibility()
         self._view_changed(opened)
         if opened:
             self._playlist.focus()
