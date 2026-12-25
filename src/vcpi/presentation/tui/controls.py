@@ -462,8 +462,14 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace #parameter-status, TrackWorkspace #recording-status { height: auto; }
     TrackWorkspace #recording-status { color: $warning; }
     TrackWorkspace #parameter-controls { width: 1fr; height: 1fr; }
-    TrackWorkspace.-master #parameter-pane,
-    TrackWorkspace.-master #parameter-controls { height: auto; }
+    TrackWorkspace.-setup-only DeckControls,
+    TrackWorkspace.-setup-only .parameter-groups,
+    TrackWorkspace.-setup-only #mix-strip { display: none; }
+    TrackWorkspace.-with-params TrackSetup,
+    TrackWorkspace.-with-params #track-editor,
+    TrackWorkspace.-with-params #track-overview { height: auto; }
+    TrackWorkspace.-with-params #track-browser { height: 13; }
+    TrackWorkspace.-with-params #track-inserts { height: auto; max-height: 8; }
     TrackWorkspace #mix-strip { height: 2; margin-bottom: 1; display: none; }
     TrackWorkspace.-mix-strip #mix-strip { display: block; }
     TrackWorkspace #mix-strip .parameter-row { width: 1fr; margin: 0 1 0 0; }
@@ -503,12 +509,12 @@ class TrackWorkspace(PanelScreen):
         self._deck_controls = DeckControls(self._deck_view_changed)
         self._source = Vertical(id="track-parameters", classes="parameter-groups")
         self._inserts = Vertical(id="insert-parameters", classes="parameter-groups")
-        self._scroll = VerticalScroll(self._deck_controls, self._source, self._quick, self._mix_details,
-                                      self._inserts, id="parameter-controls")
-        self._scroll.can_focus = False
-        self._controls = Vertical(self._scroll, id="parameter-pane")
         self._setup = TrackSetup(self._request_setup, self._set_setup_reviewing)
         self._setup.display = False
+        self._scroll = VerticalScroll(self._deck_controls, self._source, self._quick, self._mix_details,
+                                      self._inserts, self._setup, id="parameter-controls")
+        self._scroll.can_focus = False
+        self._controls = Vertical(self._scroll, id="parameter-pane")
         self._recording_status = Static(id="recording-status", markup=False)
         self._recording_status.display = False
         self._status = Static(id="parameter-status", markup=False)
@@ -517,7 +523,7 @@ class TrackWorkspace(PanelScreen):
         with Vertical(classes="split-page"):
             yield Horizontal(self._title, self._release, self._playlist_button, classes="workspace-header")
             yield Label("↑/↓ Select · Enter/Tab Controls · Ctrl+R Reload", classes="parameter-navigation")
-            yield Horizontal(self._tracks, Vertical(self._controls, self._setup, classes="split-detail"),
+            yield Horizontal(self._tracks, Vertical(self._controls, classes="split-detail"),
                              classes="split-browser")
             yield self._recording_status
             yield self._status
@@ -547,13 +553,12 @@ class TrackWorkspace(PanelScreen):
         if self._tracks.disabled:
             return
         empty_track = isinstance(target, int) and not loaded
-        master = target == "master"
-        show = empty_track or master
+        show = target != "cue"
         if not show and self._setup.has_focus_within:
             self._tracks.focus()
-        self.set_class(master, "-master")
-        self._controls.display = not empty_track
-        self._setup.display = show
+        self.set_class(show and not empty_track, "-with-params")
+        self.set_class(empty_track, "-setup-only")
+        self._setup.display = show and not self.has_class("-deck-view")
         self._setup.select_target(target if show else None)
 
     def _option_prompt(self, target: int | str, option: _Strip) -> Text:
@@ -610,7 +615,7 @@ class TrackWorkspace(PanelScreen):
             self._setup.select_target(target, reload=True)
 
     def action_close(self) -> None:
-        if not (self._setup.close_view() or self._close_playlist()):
+        if not (self._close_playlist() or self._setup.close_view()):
             self.return_to_prompt()
 
     def prepare_departure(self) -> bool:
@@ -618,14 +623,16 @@ class TrackWorkspace(PanelScreen):
 
     def _set_setup_reviewing(self, reviewing: bool) -> None:
         self._tracks.disabled = reviewing
-        self._scroll.disabled = reviewing
         if reviewing:
-            self._controls.display = False
+            self.remove_class("-with-params")
+            self.add_class("-setup-only")
             self._setup.display = True
+            self._scroll.scroll_home(animate=False)
         self._update_header_actions()
 
     def _deck_view_changed(self, playlist: bool) -> None:
         self.set_class(playlist, "-deck-view")
+        self._setup.display = not playlist and self._selected() != "cue"
         self._update_header_actions()
         if playlist:
             self._scroll.scroll_home(animate=False)
@@ -687,7 +694,7 @@ class TrackWorkspace(PanelScreen):
         if self._playlist_button.display:
             self._playlist_button.focus()
             return
-        if self._controls.display and (
+        if not self.has_class("-setup-only") and (
             self._deck_controls.focus_first() or self._focus_first_row(self._source)
             or self._focus_first_row(self._inserts) or self._focus_first_row(self._mix_details)
             or self._focus_first_row(self._quick)
@@ -730,8 +737,6 @@ class TrackWorkspace(PanelScreen):
                 loaded = (reply.data["source"] is not None if applied and reply.data is not None
                           else self._options[target].name is not None)
                 self._show_setup_for(target, loaded=loaded)
-                if reply.data is None and not self._setup.display:
-                    self.notify(reply.error, severity="error")
             if self._busy is not None:
                 return
         else:
@@ -812,7 +817,7 @@ class TrackWorkspace(PanelScreen):
         empty = "No editable source parameters." if numbered and option.name is not None else None
         await self._render_section(self._source, source, empty=empty)
         await self._render_section(self._inserts, inserts)
-        if action == "read":
+        if action == "read" and (previous is None or previous["track"] != target or self._tracks.has_focus):
             self._scroll.scroll_home(animate=False)
         if self._selected() != target:
             self._controls.disabled = True

@@ -55,12 +55,13 @@ class TrackSetup(Vertical):
         self._token: str | None = None
         self._cancel_requested = False
 
+        self._heading = Label("Source & Inserts", id="track-setup-heading", classes="panel-heading")
         self._source = Static(markup=False)
         self._source_area = VerticalScroll(self._source, id="track-source")
         self._actions = OptionList(id="track-actions")
         self._inserts = OptionList(id="track-inserts")
         self._chain = Static(classes="panel-heading", markup=False)
-        self._overview = Vertical(self._source_area, self._actions, self._chain, self._inserts)
+        self._overview = Vertical(self._source_area, self._actions, self._chain, self._inserts, id="track-overview")
 
         self._asset_title = Label(classes="panel-heading")
         self._assets = OptionList(id="track-assets")
@@ -70,7 +71,8 @@ class TrackSetup(Vertical):
         self._browse = Button("Browse", classes="panel-action")
         self._back = Button("Back", classes="panel-action")
         self._browser = Vertical(self._asset_title, self._assets, self._entry, self._sync,
-                                 Horizontal(self._load, self._browse, self._back, classes="track-buttons"))
+                                 Horizontal(self._load, self._browse, self._back, classes="track-buttons"),
+                                 id="track-browser")
         self._editor = Vertical(self._overview, self._browser, id="track-editor")
 
         self._confirmation = Static(markup=False)
@@ -82,7 +84,7 @@ class TrackSetup(Vertical):
         self._status = Static(id="track-status", markup=False)
 
     def compose(self) -> ComposeResult:
-        yield Label("Source & Inserts", classes="panel-heading")
+        yield self._heading
         yield self._editor
         yield self._review
         yield self._status
@@ -100,6 +102,7 @@ class TrackSetup(Vertical):
         if target == self._target and (not reload or self._busy or self._review.display):
             return
         self._target = target
+        self._heading.update("Inserts" if target == "master" else "Source & Inserts")
         self._focus_pending = False
         self._view = None
         self._overview.display = self._browser.display = False
@@ -166,6 +169,7 @@ class TrackSetup(Vertical):
         self._view = data
         target = self._target = data["target"]
         master = target == "master"
+        self._source_area.display = not master
         source = data["source"]
         actions = [] if master else ["pd", "vcv", "deck", "loop"]
         if master or source:
@@ -176,7 +180,7 @@ class TrackSetup(Vertical):
             if source["detail"]:
                 label += "\n" + terminal_literal(source["detail"])
         else:
-            label = "Master bus · effects only" if master else "Source: Empty"
+            label = "Source: Empty"
         self._source.update(label)
         self._source_area.scroll_home(animate=False)
         self._actions.clear_options().add_options(Option(_ACTIONS[key], id=key) for key in actions)

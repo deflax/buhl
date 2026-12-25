@@ -152,13 +152,13 @@ playlist directory.
 You can also enter an asset name or path on the daemon. Turn off the deck's sync
 filter to browse audio without a beat grid.
 
-Once a source is loaded, Tracks hides setup. To choose another source, click
-**Clear Track** and confirm unloading the current source and removing its inserts.
-**Cancel** or **Esc** leaves the track unchanged.
+On a loaded track, scroll below the live controls to find **Source & Inserts**.
+Choose another source there, or click **Clear Track** to review unloading the
+source and removing its inserts. **Cancel** or **Esc** leaves the track unchanged.
 
-**Master** keeps its insert setup below its level control. Choose **Add VST3
-effect** or select an existing insert to review removal. To edit inserts on a loaded numbered track, use the
-[`track … fx` commands](plugins.md#plugin-commands). **Cue** has neither a source nor inserts.
+On numbered tracks and **Master**, choose **Add VST3 effect** or select an
+existing insert to review removal. Master's **Inserts** block is below its level
+control. **Cue** has neither a source nor inserts.
 
 ### Decks in the Track Workspace
 
