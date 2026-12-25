@@ -253,6 +253,10 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
         async with self.app.run_test(size=(100, 26)) as pilot:
             await self.settle(pilot)
             fader = self.app.screen.query_one("#mix-strip .parameter-slider")
+            meter = self.app.screen.query_one(".mixer-output")
+            self.assertEqual(meter.region.y + 1, fader.region.y)
+            self.assertGreaterEqual(meter.region.x, fader.region.right)
+            self.assertEqual(meter.render().plain, "Audio Out\n" + "█" * 12)
             await pilot.mouse_down(fader)
             await self.settle(pilot)
             self.assertEqual(self.track.gain, 0.0)
@@ -260,6 +264,16 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.mouse_up(fader, offset=(fader.size.width - 1, 0))
             await self.settle(pilot)
             self.assertEqual(self.track.gain, 1.0)
+
+            self.host.engine.track_peak = lambda index: 1.0 if index == 0 else 0.1
+            await pilot.pause(TrackWorkspace.refresh_interval)
+            await self.settle(pilot)
+            self.assertEqual(meter.render().plain, "Audio Out !\n" + "█" * 12)
+
+            self.host.engine.running = False
+            await pilot.pause(TrackWorkspace.refresh_interval)
+            await self.settle(pilot)
+            self.assertEqual(meter.render().plain, "Audio Out\n" + "·" * 12)
 
     async def test_lost_release_and_tab_focus_do_not_leave_a_drag_active(self):
         async with self.app.run_test(size=(100, 26)) as pilot:
@@ -312,6 +326,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tracks.highlighted, 1)
             self.assertEqual(self.host.track_focus.snapshot()[0], 0)
             self.assertIn("█", tracks.get_option_at_index(1).prompt.plain)
+            self.assertEqual(screen.query_one(".mixer-output").render().plain, "Audio Out\n" + "█" * 10 + "··")
             self.assertIs(self.app.focused, fader)
 
             sliders = list(screen.query("#mix-details .parameter-slider"))

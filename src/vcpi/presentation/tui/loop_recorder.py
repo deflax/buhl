@@ -71,13 +71,13 @@ class LoopRecorderControls(Vertical):
         self.record_button.label = "Stop Recording" if target["action"] == "stop" else "Rec"
 
     def _show_level(self, db: float | None, live: bool) -> None:
-        bars = sum(db >= threshold for threshold in range(-60, 0, 10)) if db is not None else 0
+        bars = sum(db >= threshold for threshold in range(-60, 0, 5)) if db is not None else 0
         over = db is not None and db >= 0
         theme = self.app.current_theme
         reading = f"{db:+.1f} dBFS" if db is not None else "No signal" if live else "Unavailable"
         self._level.update(Text.assemble(
             ("Rec In  ", "bold"), ("█" * bars, theme.error if over else theme.success),
-            ("·" * (6 - bars) + "  ", "dim"), reading, ("  OVER" if over else "", theme.error),
+            ("·" * (12 - bars) + "  ", "dim"), reading, ("  OVER" if over else "", theme.error),
         ))
 
     @staticmethod

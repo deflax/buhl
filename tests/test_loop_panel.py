@@ -196,11 +196,13 @@ class LoopPanelTests(unittest.TestCase):
                 self.assertIn("Stage Box", screen.query_one("#loop-capture").render().plain)
                 self.submit.assert_not_called()
                 self.assertIn("Unavailable", screen.query_one("#loop-level").render().plain)
+                self.assertIn("·" * 12, screen.query_one("#loop-level").render().plain)
                 self.meter.capture_peak.return_value = 0.95
                 await pilot.click("#loop-boost-up")
                 await settle()
                 self.assertIn("+1 dB", screen.query_one("#loop-boost-value").render().plain)
                 self.assertIn("OVER", screen.query_one("#loop-level").render().plain)
+                self.assertIn("█" * 12, screen.query_one("#loop-level").render().plain)
                 await pilot.click("#loop-boost-down")
                 await settle()
                 self.assertNotIn("OVER", screen.query_one("#loop-level").render().plain)

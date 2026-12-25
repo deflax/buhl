@@ -199,6 +199,11 @@ class _ParameterRow(Vertical):
         self._requested = parameter.get("requested")
         self._label = Label(markup=False)
         self._entry = self._slider = self._choices = self._switch = self._set = None
+        self._output = (Static(classes="mixer-output", markup=False)
+                        if compact and parameter["name"] == ".gain" else None)
+        if self._output is not None:
+            self._output.tooltip = "Post-fader peak; ! means clipping"
+        self._output_level: tuple[int, bool] | None = None
         self._switch_label: Label | None = None
         kind, choices = parameter["kind"], parameter["choices"]
         if kind == "bool":
@@ -231,6 +236,8 @@ class _ParameterRow(Vertical):
                     if widget is not None)
 
     def compose(self) -> ComposeResult:
+        if self._output is not None:
+            yield self._output
         yield self._label
         if self._compact and self._slider is not None:
             yield Horizontal(self._slider, self._entry, classes="parameter-controls")
@@ -239,6 +246,18 @@ class _ParameterRow(Vertical):
                 yield self._slider
             controls = (self._switch, self._switch_label, self._choices, self._entry, self._set)
             yield Horizontal(*(widget for widget in controls if widget is not None), classes="parameter-controls")
+
+    def show_output(self, bars: int, clipping: bool) -> None:
+        assert self._output is not None
+        level = bars, clipping
+        if level != self._output_level:
+            self._output_level = level
+            theme = self.app.current_theme
+            self._output.update(Text.assemble(
+                ("Audio Out", "bold"), (" !" if clipping else "", theme.error), "\n",
+                ("██" * bars, theme.error if clipping else theme.success),
+                ("··" * (6 - bars), "dim"),
+            ))
 
     def _update_label(self) -> None:
         name, label = self.parameter["name"], self.parameter["label"]
@@ -475,6 +494,7 @@ class TrackWorkspace(PanelScreen):
     TrackWorkspace #mix-strip .parameter-row { width: 1fr; margin: 0 1 0 0; }
     TrackWorkspace #mix-strip .parameter-row.-switch { width: 8; }
     TrackWorkspace #mix-strip .parameter-entry { width: 8; }
+    TrackWorkspace #mix-strip .mixer-output { dock: right; width: 13; height: 2; }
     TrackWorkspace #mix-strip .parameter-switch { padding: 0; }
     TrackWorkspace #mix-strip .parameter-switch-label { display: none; }
     TrackWorkspace.-narrow .split-sidebar { width: 19; }
@@ -808,6 +828,8 @@ class TrackWorkspace(PanelScreen):
         quick = [p for p in mix if p["name"] in _QUICK_CONTROLS] if has_track_mix else []
         details = [p for p in mix if p["name"] not in _QUICK_CONTROLS] if has_track_mix else mix
         await self._render_section(self._quick, [{"parameters": quick}], compact=True)
+        if has_track_mix:
+            self._rows[None, ".gain"].show_output(option.bars, option.clipping)
         await self._render_section(
             self._mix_details, [{"parameters": details}],
             empty="Open a cue output in Audio Setup (F2) before adjusting Cue." if option.cue_closed else None)

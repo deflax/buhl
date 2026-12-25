@@ -123,8 +123,9 @@ browse all 16 tracks, Cue, and Master without changing daemon focus. The bars
 show live peaks (post-fader on tracks), and **M** and **S** mark muted and soloed tracks.
 
 On a loaded track, source and playback controls come first, followed by the
-mixer and then insert parameters. EQ and delay are always visible in the
-mixer section. Press **Enter** from the channel list to focus the selected
+mixer and then insert parameters. **Audio Out** beside the track fader shows
+the post-fader peak and marks clipping with **!**. EQ and delay are always
+visible in the mixer section. Press **Enter** from the channel list to focus the selected
 track's controls. Use **Tab** to move between controls and **Ctrl+R** from
 the list to reload.
 
