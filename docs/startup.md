@@ -71,6 +71,9 @@ and mixer controls in one workspace.
 In panels, the current panel label is orange and underlined. **1** (with an
 empty command line), **F1**, or **Ctrl+D** returns to Command. At an empty
 Command prompt, **Ctrl+D** disconnects.
+Dragging across panel text does not select it. Mouse controls still work, and
+editable fields retain their own selection behavior. Some terminals can still
+select screen text with a modifier such as **Shift**.
 Start typing on any panel to edit `buhl>` in place, unless a value field has focus.
 Press **Enter** to submit and see the result on Command. The prompt uses the same
 history and completion as Command.

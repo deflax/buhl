@@ -275,6 +275,7 @@ class PanelScreen(Screen[None]):
 
 class _PanelApp(App[list[KeyPress]], inherit_bindings=False):
     ENABLE_COMMAND_PALETTE = False
+    ALLOW_SELECT = False
     BINDINGS = [
         Binding(key, f"open_page({key!r})", label, show=False, priority=True)
         for key, number, label, _ in PANEL_MENU if number is not None
