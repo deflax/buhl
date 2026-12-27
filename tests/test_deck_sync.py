@@ -3,6 +3,8 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import time
 import unittest
@@ -113,6 +115,46 @@ class NativeDeckSyncTests(unittest.TestCase):
                 return status
             self.assertLess(time.monotonic(), deadline, status)
             time.sleep(0.001)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is needed to generate MP3 fixtures")
+    def test_mp3_with_or_without_frame_count_analyzes_and_plays_past_wrap(self):
+        song = self.percussion("mp3-pulse", rate=44100, seconds=24)
+        for xing, damaged in ((False, False), (True, False), (True, True)):
+            with self.subTest(xing=xing, damaged=damaged):
+                mp3 = song.with_name(f"tagged-{int(xing)}-{int(damaged)}.mp3")
+                subprocess.run([
+                    "ffmpeg", "-nostdin", "-v", "error", "-i", str(song),
+                    "-c:a", "libmp3lame", "-ac", "2", "-b:a", "320k",
+                    "-write_xing", str(int(xing)), "-id3v2_version", "0", "-write_id3v1", "1",
+                    "-metadata", "title=Deck test", str(mp3),
+                ], check=True, capture_output=True)
+                if damaged:
+                    raw = bytearray(mp3.read_bytes())
+                    # Preserve the header but make the first audio frame depend on
+                    # a prior bit reservoir, as with a cut from a longer MP3.
+                    first_audio = 144 * 320000 // 44100 + ((raw[2] >> 1) & 1)
+                    raw[first_audio + 4] = 0xff
+                    raw[first_audio + 5] |= 0x80
+                    # Leave the Info header's frame count and ID3v1 tag intact.
+                    del raw[-128 - 1044:-128]
+                    mp3.write_bytes(raw)
+
+                deck = self.deck([mp3], sync_filter=True, sync=False)
+                plugin, _ = deck
+                status = plugin.deck_status()
+                self.assertAlmostEqual(status["bpm"], 120, delta=0.15)
+                tolerance = 0.001 if xing and not damaged else 2 * 1152 / 44100
+                self.assertAlmostEqual(status["duration"], 24, delta=tolerance)
+                if damaged:
+                    self.assertLess(status["duration"], 23.999)
+
+                plugin.deck_command("seek", status["duration"] - 0.25)
+                self.assertEqual(self.settle_request(deck)["error"], "")
+                plugin.set_parameter("play", True)
+                audio, = self.render([deck], 0.55)
+                after = plugin.deck_status()
+                self.assertEqual((after["song_wraps"], after["error"]), (1, ""))
+                self.assertGreater(np.max(np.abs(audio[round(0.25 * self.rate):])), 0.1)
 
     def test_paused_jog_uses_source_beats_with_or_without_sync(self):
         deck = self.deck([self.percussion("jog-grid", 100, seconds=16)], bpm_hint=100,

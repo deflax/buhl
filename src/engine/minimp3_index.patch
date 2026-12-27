@@ -1,0 +1,58 @@
+--- a/minimp3_ex.h
++++ b/minimp3_ex.h
+@@ -732,7 +732,13 @@
+                 }
+                 dec->detected_samples = dec->samples;
+                 dec->vbr_tag_found = 1;
+-                return MP3D_E_USER;
++                if (!dec->io || (dec->flags & MP3D_DO_NOT_SCAN))
++                    return MP3D_E_USER;
++                /* Count physical stream frames even with a tag. Seek adds
++                   encoder delay in raw sample coordinates, which include
++                   reservoir-dependent frames before the first decoded PCM. */
++                dec->samples = 0;
++                return 0;
+             } else if (ret < 0)
+                 return 0;
+         }
+@@ -755,11 +761,22 @@
+     idx_frame = &dec->index.frames[dec->index.num_frames++];
+     idx_frame->offset = offset;
+     idx_frame->sample = dec->samples;
++    int tagged_stream = dec->io && dec->vbr_tag_found;
+     if (!dec->buffer_samples && dec->index.num_frames < 256)
+     {   /* for some cutted mp3 frames, bit-reservoir not filled and decoding can't be started from first frames */
+         /* try to decode up to 255 first frames till samples starts to decode */
+         dec->buffer_samples = mp3dec_decode_frame(&dec->mp3d, frame, (int)MINIMP3_MIN(buf_size, (size_t)INT_MAX), dec->buffer, info);
+-        dec->samples += dec->buffer_samples*info->channels;
++        if (tagged_stream)
++        {
++            dec->samples += hdr_frame_samples(frame)*info->channels;
++            if (!dec->buffer_samples && dec->samples > (uint64_t)dec->start_delay)
++            {
++                /* An undecodable leading frame consumes its whole span. */
++                uint64_t extra = dec->samples - (uint64_t)dec->start_delay;
++                dec->detected_samples -= MINIMP3_MIN(dec->detected_samples, extra);
++                dec->start_delay = dec->to_skip = (int)dec->samples;
++            }
++        } else dec->samples += dec->buffer_samples*info->channels;
+     } else
+         dec->samples += hdr_frame_samples(frame)*info->channels;
+     return 0;
+@@ -1174,7 +1191,15 @@
+     }
+     mp3dec_init(&dec->mp3d);
+     dec->buffer_samples = 0;
+-    dec->indexes_built = !(dec->vbr_tag_found || (flags & MP3D_DO_NOT_SCAN));
++    if (dec->vbr_tag_found && !(flags & MP3D_DO_NOT_SCAN))
++    {
++        /* A stale tag may describe frames missing from the end of the file.
++           Keep the tagged gapless length only up to the last physical frame. */
++        uint64_t delay = (uint64_t)dec->start_delay;
++        uint64_t available = dec->samples > delay ? dec->samples - delay : 0;
++        dec->samples = dec->detected_samples = MINIMP3_MIN(dec->detected_samples, available);
++    }
++    dec->indexes_built = !(flags & MP3D_DO_NOT_SCAN);
+     dec->flags &= (~MP3D_DO_NOT_SCAN);
+     return 0;
+ }

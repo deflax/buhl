@@ -55,6 +55,9 @@ FetchContent_Declare(juce GIT_REPOSITORY https://github.com/juce-framework/JUCE.
 # Consume only the onset/tempo implementation and its bundled KissFFT backend.
 FetchContent_Declare(qm_dsp GIT_REPOSITORY https://github.com/c4dm/qm-dsp.git
     GIT_TAG e34a3cc188332ed7c33cd9257ef164de5b587191 GIT_SUBMODULES "" SOURCE_SUBDIR vcpi-unused)
+# Frame-indexed MP3 decoding; JUCE's byte-size estimate can read past audio into tags.
+FetchContent_Declare(minimp3 GIT_REPOSITORY https://github.com/lieff/minimp3.git
+    GIT_TAG 28e1c201afcca587375a3e940bdff51e55a2be7e GIT_SUBMODULES "" SOURCE_SUBDIR vcpi-unused)
 set(PA_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 set(PA_BUILD_STATIC ON CACHE BOOL "" FORCE)
 set(PA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -79,7 +82,7 @@ if(vcpi_restore_deprecation_warnings)
     unset(CMAKE_WARN_DEPRECATED CACHE)
     unset(vcpi_restore_deprecation_warnings)
 endif()
-FetchContent_MakeAvailable(juce qm_dsp)
+FetchContent_MakeAvailable(juce qm_dsp minimp3)
 
 add_library(vcpi_qm_dsp STATIC
     "${qm_dsp_SOURCE_DIR}/dsp/onsets/DetectionFunction.cpp"
@@ -109,6 +112,22 @@ foreach(module IN ITEMS juce_core juce_events juce_audio_basics juce_audio_forma
     list(APPEND juce_sources ${sources})
 endforeach()
 include(juce_vst3.cmake)
+set(minimp3_overlay "${CMAKE_CURRENT_BINARY_DIR}/vcpi_minimp3_overlay")
+set(minimp3_header "${minimp3_SOURCE_DIR}/minimp3_ex.h")
+set(minimp3_patch "${CMAKE_CURRENT_SOURCE_DIR}/minimp3_index.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${minimp3_header}" "${minimp3_patch}")
+file(MAKE_DIRECTORY "${minimp3_overlay}")
+execute_process(
+    COMMAND "${VCPI_PATCH_EXECUTABLE}" -f -F 0 -o "${minimp3_overlay}/minimp3_ex.h.tmp"
+        "${minimp3_header}" "${minimp3_patch}"
+    RESULT_VARIABLE minimp3_patch_result
+    OUTPUT_VARIABLE minimp3_patch_output
+    ERROR_VARIABLE minimp3_patch_error)
+if(NOT minimp3_patch_result STREQUAL "0")
+    message(FATAL_ERROR "Cannot apply the vcpi minimp3 index patch:\n${minimp3_patch_output}${minimp3_patch_error}")
+endif()
+file(COPY_FILE "${minimp3_overlay}/minimp3_ex.h.tmp" "${minimp3_overlay}/minimp3_ex.h" ONLY_IF_DIFFERENT)
+file(REMOVE "${minimp3_overlay}/minimp3_ex.h.tmp")
 add_library(vcpi_juce STATIC ${juce_sources})
 set_target_properties(vcpi_juce PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 target_include_directories(vcpi_juce BEFORE PRIVATE "${juce_overlay}" "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -120,7 +139,7 @@ target_compile_definitions(vcpi_juce PUBLIC
     JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_VST=0 JUCE_PLUGINHOST_AU=0
     JUCE_PLUGINHOST_LADSPA=0 JUCE_PLUGINHOST_LV2=0 JUCE_PLUGINHOST_ARA=0
     JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
-    JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=0 JUCE_USE_OPUS=0 JUCE_USE_MP3AUDIOFORMAT=1
+    JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=0 JUCE_USE_OPUS=0 JUCE_USE_MP3AUDIOFORMAT=0
     JUCE_REPORT_APP_USAGE=0)
 find_package(Threads REQUIRED)
 target_link_libraries(vcpi_juce PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
@@ -131,9 +150,10 @@ if(APPLE)
     endforeach()
 endif()
 pybind11_add_module(_vcpi_native NO_EXTRAS bindings.cpp plugin.cpp pd_state.cpp deck.cpp deck_worker.cpp stereo_sinc.cpp
-    beat_analysis.cpp analysis_cache.cpp transport.cpp wakeup.cpp runtime.cpp cue.cpp track_runner.cpp)
+    beat_analysis.cpp analysis_cache.cpp mp3_reader.cpp transport.cpp wakeup.cpp runtime.cpp cue.cpp track_runner.cpp)
 target_link_libraries(_vcpi_native PRIVATE vcpi_juce vcpi_qm_dsp portaudio_static)
 target_include_directories(_vcpi_native PRIVATE "${portaudio_SOURCE_DIR}/include")
+target_include_directories(_vcpi_native SYSTEM PRIVATE "${minimp3_overlay}" "${minimp3_SOURCE_DIR}")
 # Keep the linker output private to this build, even when two architectures
 # use the same Python extension suffix. The wrapper publishes after success.
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/native-$<CONFIG>.txt"

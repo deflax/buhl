@@ -1,4 +1,5 @@
 #include "deck.hpp"
+#include "mp3_reader.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cinttypes>
@@ -138,9 +139,11 @@ std::unique_ptr<juce::AudioFormatReader> Deck::openReader(const Track& track, co
     const juce::File file{juce::String(track.path)};
     if (!file.hasFileExtension("wav;wave;aif;aiff;aifc;mp3;flac"))
         throw std::invalid_argument("Deck supports AIFF, WAV, MP3 and FLAC files");
-    auto* format = formats.findFormatForFileExtension(file.getFileExtension());
     std::unique_ptr<juce::AudioFormatReader> reader;
-    if (format) reader.reset(format->createReaderFor(source.openSource().release(), true));
+    if (file.hasFileExtension("mp3"))
+        reader = openMp3(source.openSource());
+    else if (auto* format = formats.findFormatForFileExtension(file.getFileExtension()))
+        reader.reset(format->createReaderFor(source.openSource().release(), true));
     if (!reader) throw std::runtime_error("Unable to decode deck audio: " + file.getFullPathName().toStdString());
     if (reader->numChannels < 1 || reader->numChannels > 2)
         throw std::invalid_argument("Deck audio must be mono or stereo");

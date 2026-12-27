@@ -60,6 +60,9 @@ std::optional<SourceIdentity> identify(const std::string& path, std::optional<do
     identity->setProperty("ctime_seconds", static_cast<juce::int64>(changed.tv_sec));
     identity->setProperty("ctime_nanoseconds", static_cast<juce::int64>(changed.tv_nsec));
     identity->setProperty("analyzer_version", beatAnalyzerVersion);
+    // The MP3 decoder honors encoder delay/padding, changing some saved beat origins.
+    if (juce::File(juce::String::fromUTF8(path.c_str())).hasFileExtension("mp3"))
+        identity->setProperty("mp3_decoder", 1);
     if (bpmHint) identity->setProperty("bpm_hint", *bpmHint);
     return SourceIdentity{canonical.string(), juce::JSON::toString(object, true, 17).toStdString()};
 }

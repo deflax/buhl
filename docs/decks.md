@@ -519,6 +519,8 @@ canonical path, file size, device and inode, high-resolution modification/change
 times, analyzer/grid version and BPM hint. Different hints have separate cache
 records. Changed files or analyzer versions invalidate the entry; moving a file
 to a new canonical path requires fresh analysis. No-grid results are cached too.
+After upgrading from the old MP3 reader, explicitly reload MP3 playlists once
+to rebuild their beat grids. Session restore alone does not run analysis.
 
 The cache is separate from sessions and music folders. Missing, malformed or
 stale records are recomputed; unavailable/unwritable storage does not prevent

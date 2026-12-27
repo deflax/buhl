@@ -230,7 +230,6 @@ Deck::Deck(const std::string& catalog, double rate, int frames)
     playlistGridLoad = resolved.analyzeOnLoad ? GridLoad::analyzeMissing : GridLoad::cached;
     formats.registerFormat(new juce::WavAudioFormat(), true);
     formats.registerFormat(new juce::AiffAudioFormat(), false);
-    formats.registerFormat(new juce::MP3AudioFormat(), false);
     formats.registerFormat(new juce::FlacAudioFormat(), false);
     if (tracks.empty()) {
         // A loop source has no reader or worker until its first take is published.
