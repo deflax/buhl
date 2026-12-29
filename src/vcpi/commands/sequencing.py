@@ -1,8 +1,90 @@
 """Sequencing command handlers."""
 
-from vcpi.sequencer import NUM_SEQ_BANKS, midi_to_note_name
+from fractions import Fraction
+
+from vcpi.patterns import TICKS_PER_BEAT
+from vcpi.sequencer import NUM_SEQ_BANKS, midi_to_note_name, note_name_to_midi
 from vcpi.link import validate_bpm
 from .context import track_index
+
+
+_LAUNCH_COMMANDS = ("phrase", "pattern", "launch", "cancel", "playing")
+
+
+def _ticks(beats):
+    try:
+        ticks = Fraction(beats) * TICKS_PER_BEAT
+    except (ValueError, ZeroDivisionError) as error:
+        raise ValueError(f"Invalid beat value: {beats}.") from error
+    if ticks.denominator != 1:
+        raise ValueError(f"Beat value {beats} isn't on the 1/{TICKS_PER_BEAT}-beat grid.")
+    return int(ticks)
+
+
+def _notes(tokens):
+    events = []
+    for token in tokens:
+        fields = token.split(":")
+        if len(fields) not in (3, 4):
+            raise ValueError(f"Expected beat:note[+note...]:length[:velocity], got {token}.")
+        start, chord, length = fields[:3]
+        start, length = _ticks(start), _ticks(length)
+        velocity = int(fields[3]) if len(fields) == 4 else 100
+        events.extend((start, note_name_to_midi(pitch), length, velocity) for pitch in chord.split("+"))
+    return events
+
+
+def _launcher(ctx, action, args):
+    sequencer = ctx.host.sequencer
+    try:
+        match action, args:
+            case ("phrase", [name, length, *notes]):
+                sequencer.set_phrase(name, _ticks(length), _notes(notes))
+                ctx.emit(f"Phrase {name} saved.")
+            case ("pattern", [name, assignment, *rest]):
+                tracks = []
+                for token in (assignment, *rest):
+                    track, sep, phrase = token.partition("=")
+                    if not sep or not phrase:
+                        raise ValueError(f"Expected track=phrase or track=off, got {token}.")
+                    tracks.append((int(track), None if phrase == "off" else phrase))
+                sequencer.set_pattern(name, tracks)
+                ctx.emit(f"Pattern {name} saved.")
+            case (("phrase" | "pattern") as kind, names) if len(names) <= 1:
+                entries = sequencer.launcher_snapshot()[kind + "s"]
+                if names and names[0] not in entries:
+                    raise ValueError(f"Unknown {kind}: {names[0]}.")
+                if not entries:
+                    ctx.emit(f"No {kind}s defined.")
+                for name in names or sorted(entries):
+                    entry = entries[name]
+                    if kind == "phrase":
+                        length = Fraction(entry["length"], TICKS_PER_BEAT)
+                        events = " ".join(
+                            f"{Fraction(start, TICKS_PER_BEAT)}:{midi_to_note_name(pitch)}:"
+                            f"{Fraction(duration, TICKS_PER_BEAT)}:{velocity}"
+                            for start, pitch, duration, velocity in entry["notes"])
+                        ctx.emit(f"  {name} {length} {events}".rstrip())
+                    else:
+                        tracks = " ".join(f"{track}={phrase or 'off'}" for track, phrase in entry.items())
+                        ctx.emit(f"  {name} {tracks}")
+            case ("launch", [name]):
+                sequencer.queue_pattern(name)
+                ctx.emit(f"Requested {name} for the next bar.")
+            case ("cancel", []):
+                ctx.emit("Launch cancelled." if sequencer.cancel_pattern() else "No launch queued.")
+            case ("playing", []):
+                view = sequencer.launcher_view()
+                active = ", ".join(f"track {track}: {name}" for track, name in view["active"].items())
+                ctx.emit(f"Playing: {active or 'none'}")
+                queued = view["queued"]
+                ctx.emit(f"Queued: {queued['name']} at bar {queued['bar']}" if queued else "Queued: none")
+                if view["notice"]:
+                    ctx.emit(view["notice"])
+            case _:
+                raise ValueError(f"See help seq {action}.")
+    except ValueError as error:
+        ctx.emit(f"Error: {error}")
 
 
 def seq(ctx, arg):
@@ -17,8 +99,12 @@ def seq(ctx, arg):
       seq link 1 5         -- attach sequence bank 1 to track 5
       seq cut 5            -- remove sequences from track 5
     """
-    parts = ctx.tokens(arg, "seq [bank [notes...]] | seq link <bank> <track> | seq cut <track> | seq clear <bank>")
+    parts = ctx.tokens(arg, "seq [bank [notes...]] | seq phrase | seq pattern | seq launch | seq cancel | seq playing")
     if parts is None:
+        return
+
+    if parts and (action := parts[0].lower()) in _LAUNCH_COMMANDS:
+        _launcher(ctx, action, parts[1:])
         return
 
     # No args: display all banks

@@ -742,6 +742,26 @@ class SequencerPanelSocketTests(unittest.TestCase):
             self.request(bank=1, revision=edited["revision"], action="clear")
         self.assertEqual(self.request()["notes"], ["G5"])
 
+    def test_phrase_commands_and_panel_share_the_launch_queue(self):
+        def command(line):
+            output, _ = self.server._run_command(line, "sequencer")
+            return output
+
+        self.assertIn("saved", command("seq phrase harmony 8 0:C4+E4:1/3:82 4:G4:2"))
+        self.assertIn("saved", command("seq pattern verse 1=harmony"))
+        self.assertIn("0:E4:1/3:82", command("seq phrase harmony"))
+        self.assertIn("Error:", command("seq phrase harmony 8 0:C4:1/7"))
+        self.assertIn("Error:", command("seq pattern verse 1=harmony 1=off"))
+        self.assertIn("next bar", command("seq launch verse"))
+        self.assertEqual(self.request()["launcher"]["queued"], {"name": "verse", "bar": 2})
+        self.assertIsNone(self.write(1, "cancel")["launcher"]["queued"])
+        self.assertEqual(self.write(1, "launch", value="verse")["launcher"]["queued"]["name"], "verse")
+        self.tick(2)
+        self.assertEqual(self.request()["launcher"]["active"], {"1": "harmony"})
+        self.assertIn("track 1: harmony", command("seq playing"))
+        notes = [call.args[1] for call in self.engine.enqueue_midi.call_args_list]
+        self.assertEqual([(note.note, note.velocity) for note in notes], [(60, 82), (64, 82)])
+
 
 class PrivateSocketTests(unittest.TestCase):
     def setUp(self):

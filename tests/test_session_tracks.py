@@ -150,6 +150,9 @@ class TrackSessionTests(unittest.TestCase):
             path = Path(directory) / "session.json"
             for fields in ({"routing": []}, {"routing": {"17": 1}}, {"routing": {"1": True}},
                            {"master_gain": "bad"}, {"tracks": ["bad"]}, {"sequences": {}},
+                           {"launcher": {"phrases": {}, "patterns": {"bad": {"1": "missing"}}}},
+                           {"launcher": {"phrases": {"bad": {"length": 960, "notes": [[0, 60, 961, 80]]}},
+                                         "patterns": {}}},
                            *({"tracks": [{"name": value}]} for value in (0, True, [], {})),
                            *({"tracks": [{"delay_ms": value}]} for value in ("8", True, -1001, 1001)),
                            *({"tracks": [{field: value}]}
@@ -229,6 +232,7 @@ class TrackSessionTests(unittest.TestCase):
         host.midi.preferred_xonek2_ports = {"input": None, "output": None}
         host.engine.state_lock = nullcontext()
         host.engine.master_effects = []
+        host.sequencer.session_snapshot.return_value = ([], {"phrases": {}, "patterns": {}})
         host.track_focus = TrackFocus()
         host.outputs.cue = HeadphoneCue(host.engine, host.track_focus)
         for kind in ("vcv", "pd"):

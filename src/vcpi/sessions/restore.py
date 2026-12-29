@@ -76,7 +76,7 @@ def apply_session(host: VcpiCore, plan: RestorePlan, *, start_audio: bool) -> Re
             _restore_tracks(host, plan.tracks, errors)
             _restore_master_effects(host, plan.master_effects, errors)
             _restore_routing(host, plan.routing)
-            errors.extend(host.sequencer.restore(plan.sequences))
+            errors.extend(host.sequencer.restore(plan.sequences, plan.launcher))
             host.track_focus.select(plan.focus)
         if start_audio and "output" not in plan.skip_settings:
             warnings.extend(host.outputs.resume())

@@ -28,8 +28,15 @@ def sequencer_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]
     if request.keys() == _VIEW:
         return sequencer.playback_view(index)
 
-    bank = sequencer.bank_for_edit(index, request["revision"])
     action, value = request["action"], request.get("value")
+    if action == "launch" and isinstance(value, str):
+        sequencer.queue_pattern(value)
+        return sequencer.playback_view(index)
+    if action == "cancel" and request.keys() == _EDIT:
+        sequencer.cancel_pattern()
+        return sequencer.playback_view(index)
+
+    bank = sequencer.bank_for_edit(index, request["revision"])
     if action == "notes" and isinstance(value, str):
         names = value.split()
         if not names:

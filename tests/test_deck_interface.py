@@ -246,7 +246,7 @@ class DeckCLITests(unittest.TestCase):
         self.host.buffer_size = 256
         self.host.link_requested = False
         self.host.timeline = SimpleNamespace(bpm=120, source="auto")
-        self.host.sequencer = SimpleNamespace(snapshot=lambda: [])
+        self.host.sequencer = SimpleNamespace(session_snapshot=lambda: ([], {"phrases": {}, "patterns": {}}))
         self.host.track_focus = TrackFocus()
         self.host.outputs.cue = HeadphoneCue(self.engine, self.host.track_focus)
         saved = snapshot(self.host)["tracks"][0]

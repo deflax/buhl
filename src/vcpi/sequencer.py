@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from vcpi.host import VcpiCore
 
+from vcpi.patterns import LaunchLibrary, PatternPlayer
+
 logger = logging.getLogger(__name__)
 NUM_SEQ_BANKS = 16
 _NOTE_NAMES = {
@@ -82,6 +84,7 @@ class Sequencer:
         self._lock = threading.RLock()
         self._playback: dict[int, _Playback] = {}
         self._stop_revision = 0
+        self._patterns = PatternPlayer(host.engine, host.timeline.BAR)
 
     @staticmethod
     def _check_index(index):
@@ -115,6 +118,8 @@ class Sequencer:
             bank = self.banks[bank_index]
             if bank is None:
                 raise ValueError(f"sequence bank {bank_index + 1} is empty")
+            if track_index in self._patterns.active:
+                raise ValueError(f"Track {track_index + 1} has a playing phrase. Use seq cut first.")
             self._discard(bank_index)
             bank.linked_track = track_index
             self._bank_revisions[bank_index] += 1
@@ -122,16 +127,25 @@ class Sequencer:
             self._playback[bank_index] = self._pending_playback(bank, sample)
         self.start()
 
+    def _unlink_track_banks(self, track_index):
+        for index, bank in enumerate(self.banks):
+            if bank is not None and bank.linked_track == track_index:
+                self._discard(index)
+                bank.linked_track = None
+                self._bank_revisions[index] += 1
+
     def detach_track(self, track_index):
+        from vcpi import deps
         with self._lock:
-            for index, bank in enumerate(self.banks):
-                if bank is not None and bank.linked_track == track_index:
-                    self._discard(index)
-                    bank.linked_track = None
-                    self._bank_revisions[index] += 1
-            linked = any(b and b.linked_track is not None for b in self.banks)
-        if not linked:
+            self._patterns.detach(track_index, deps.mido)
+            self._unlink_track_banks(track_index)
+            idle = self._idle()
+        if idle:
             self.stop()
+
+    def _idle(self):
+        return (not self._patterns.active and self._patterns.pending is None
+                and not any(b and b.linked_track is not None for b in self.banks))
 
     def detach_bank(self, bank_index):
         self._unlink_bank(bank_index, clear=False)
@@ -146,8 +160,8 @@ class Sequencer:
             elif bank is not None:
                 bank.linked_track = None
             self._bank_revisions[bank_index] += 1
-            linked = any(b and b.linked_track is not None for b in self.banks)
-        if not linked:
+            idle = self._idle()
+        if idle:
             self.stop()
 
     def start(self):
@@ -166,12 +180,14 @@ class Sequencer:
 
     def stop(self):
         """Shut down the worker and release every held note exactly once."""
+        from vcpi import deps
         self._running = False
         self._stop_event.set()
         if self._thread is not None:
             self._thread.join()
             self._thread = None
         with self._lock:
+            self._patterns.reset(deps.mido)
             self._silence()
             self._playback.clear()
 
@@ -221,12 +237,13 @@ class Sequencer:
             beat = sample.beat
             bar = self._host.timeline.BAR
             audio_running = self._host.engine.running
-            if not sample.running or not audio_running or sample.stop_revision != self._stop_revision:
+            stopped = not sample.running or not audio_running or sample.stop_revision != self._stop_revision
+            if stopped:
                 # Stop can be followed by Continue between polls. Close the
                 # old gates before scheduling, without rewinding played steps.
                 self._stop_revision = sample.stop_revision
                 self._silence()
-            next_beat = math.inf
+            next_beat = self._patterns.tick(sample, mido, audio_running, stopped, self._unlink_track_banks)
             for index, bank in enumerate(self.banks):
                 if bank is None or bank.linked_track is None or not bank.notes:
                     self._discard(index)
@@ -301,7 +318,37 @@ class Sequencer:
             self._running = False
             self._stop_event.set()
             with self._lock:
+                self._patterns.silence(deps.mido)
                 self._silence()
+
+    def set_phrase(self, name, length, notes):
+        with self._lock:
+            self._patterns.set_phrase(name, length, notes, self._host.timeline.snapshot())
+
+    def set_pattern(self, name, assignments):
+        with self._lock:
+            self._patterns.library.set_pattern(name, assignments)
+
+    def queue_pattern(self, name):
+        with self._lock:
+            self._patterns.queue(name, self._host.timeline.snapshot())
+        self.start()
+
+    def cancel_pattern(self):
+        with self._lock:
+            cancelled = self._patterns.cancel()
+            idle = self._idle()
+        if idle:
+            self.stop()
+        return cancelled
+
+    def launcher_view(self):
+        with self._lock:
+            return self._patterns.view()
+
+    def launcher_snapshot(self):
+        with self._lock:
+            return self._patterns.library.snapshot()
 
     def bank_for_edit(self, bank_index: int, revision: int) -> SequenceBank | None:
         """Check a main-thread edit; only playback changes on the worker."""
@@ -348,10 +395,12 @@ class Sequencer:
             selected = self.banks[bank_index]
             notes = selected.notes if selected is not None else ()
             revision = self._bank_revisions[bank_index]
+            launcher = self._patterns.view()
         return {
             "bank": bank_index + 1, "banks": banks, "tracks": tracks,
             "notes": [midi_to_note_name(note) for note in notes], "revision": revision,
             "track": banks[bank_index]["track"], "state": banks[bank_index]["state"], "step": step,
+            "launcher": launcher,
         }
 
     def snapshot(self):
@@ -362,8 +411,12 @@ class Sequencer:
                 "linked_track": bank.linked_track + 1 if bank.linked_track is not None else None,
             } for bank in self.banks]
 
-    def restore(self, data) -> tuple[str, ...]:
-        """Publish valid banks together; report malformed slots without scheduling them."""
+    def session_snapshot(self):
+        with self._lock:
+            return self.snapshot(), self._patterns.library.snapshot()
+
+    def restore(self, data, library: LaunchLibrary | None = None) -> tuple[str, ...]:
+        """Publish definitions and valid banks; never restore an armed launch."""
         if not isinstance(data, list):
             raise ValueError("sequences must be a list")
         banks = [None] * NUM_SEQ_BANKS
@@ -386,6 +439,9 @@ class Sequencer:
                 logger.warning("[SEQ] %s", warnings[-1])
 
         with self._lock:
+            from vcpi import deps
+            self._patterns.reset(deps.mido)
+            self._patterns.library = library if library is not None else LaunchLibrary()
             self._silence()
             sample = self._host.timeline.snapshot()
             self.banks = banks

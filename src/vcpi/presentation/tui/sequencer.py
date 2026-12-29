@@ -49,9 +49,10 @@ class SequencerPanel(PanelScreen):
     BINDINGS = [Binding("escape", "close", show=False), Binding("ctrl+r", "reload", show=False)]
     DEFAULT_CSS = """
     SequencerPanel .seq-line, SequencerPanel .seq-actions { height: 1; }
-    SequencerPanel #seq-bar, SequencerPanel #seq-editor { height: 3; }
+    SequencerPanel #seq-bar, SequencerPanel #seq-editor, SequencerPanel #seq-launcher { height: 3; }
     SequencerPanel #seq-notes { width: 1fr; margin-right: 1; }
-    SequencerPanel #seq-set { margin-top: 1; }
+    SequencerPanel #seq-pattern { width: 1fr; margin-right: 1; }
+    SequencerPanel #seq-set, SequencerPanel #seq-launcher Button { margin-top: 1; }
     SequencerPanel #seq-tracks { height: 1fr; }
     SequencerPanel Button { min-width: 10; width: auto; }
     SequencerPanel .seq-actions Button { margin-right: 1; }
@@ -96,11 +97,21 @@ class SequencerPanel(PanelScreen):
             classes="split-detail",
         )
         self._status = Static("Reading sequencer…", classes="seq-line", markup=False)
+        self._launcher_view: dict[str, Any] | None = None
+        self._launch_status = Static("Reading pattern launcher…", classes="seq-line", markup=False)
+        self._playing = Static(classes="seq-line", markup=False)
+        self._pattern = Input(placeholder="Pattern name (define with seq pattern)", id="seq-pattern")
+        self._launch = Button("Queue", id="seq-launch", classes="panel-action")
+        self._cancel_launch = Button("Cancel launch", id="seq-cancel-launch", classes="panel-action")
+        self._cancel_launch.disabled = True
 
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
             yield Label("Sequencer", classes="panel-heading")
             yield Label("↑/↓ Browse · Enter Edit/Set · Tab Controls · Ctrl+R Reload · Esc Close")
+            yield Horizontal(self._pattern, self._launch, self._cancel_launch, id="seq-launcher")
+            yield self._launch_status
+            yield self._playing
             yield Horizontal(self._bank_list, self._detail, classes="split-browser")
             yield self._status
 
@@ -144,6 +155,11 @@ class SequencerPanel(PanelScreen):
             return
         self._submit({"bank": view["bank"], "revision": view["revision"], "action": action, **fields})
 
+    def _apply_launch(self, action, **fields):
+        view = self._view
+        if view is not None and self._clear_request is None:
+            self._submit({"bank": view["bank"], "revision": view["revision"], "action": action, **fields})
+
     def _submit(self, payload: dict[str, object]) -> None:
         if (payload["bank"] != self._selected() or self._queued is not None
                 or (self._inflight and "action" in self._inflight)):
@@ -180,6 +196,8 @@ class SequencerPanel(PanelScreen):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input is self._notes:
             self._apply("notes", value=event.value)
+        elif event.input is self._pattern:
+            self._apply_launch("launch", value=event.value.strip())
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if self._clear_request is not None:
@@ -192,6 +210,10 @@ class SequencerPanel(PanelScreen):
             return
         if event.button is self._set_notes:
             self._apply("notes", value=self._notes.value)
+        elif event.button is self._launch:
+            self._apply_launch("launch", value=self._pattern.value.strip())
+        elif event.button is self._cancel_launch:
+            self._apply_launch("cancel")
         elif event.button is self._link and self._track_list.highlighted is not None:
             self._apply("link", value=self._track_list.highlighted + 1)
         elif event.button is self._unlink:
@@ -236,8 +258,12 @@ class SequencerPanel(PanelScreen):
             self._status.update(_line(reply.error, self.app.current_theme.error))
         else:
             self._show_lists(data)
+            self._show_launcher(data["launcher"])
             bank = data["bank"]
             action = request.get("action")
+            if action in ("launch", "cancel"):
+                self._status.update("")
+                action = None
             if action or (self._view is not None and data["revision"] != self._view["revision"]):
                 self._save_draft()
             if action and (draft := self._drafts.get(bank)) is not None:
@@ -254,6 +280,19 @@ class SequencerPanel(PanelScreen):
             self._send(payload)
         elif request.get("bank", 1) != self._selected():
             self._read()
+
+    def _show_launcher(self, view: dict[str, Any]) -> None:
+        if view == self._launcher_view:
+            return
+        self._launcher_view = view
+        queued = view["queued"]
+        self._cancel_launch.disabled = queued is None
+        if queued:
+            self._launch_status.update(_line(f"Queued: {queued['name']} · bar {queued['bar']}", BANGFACE_YELLOW))
+        else:
+            self._launch_status.update(_line(view["notice"] or "No pattern queued"))
+        tracks = ", ".join(f"{track}: {name}" for track, name in view["active"].items())
+        self._playing.update(_line(f"Active phrases · {tracks or 'none'}", DVAISKA_GREEN if tracks else ""))
 
     def _show_lists(self, data: dict[str, Any]) -> None:
         banks = data["banks"]

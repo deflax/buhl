@@ -368,6 +368,40 @@ resets both shifts. Preview off silences both headphone sources.
 
 ## Sequencer Commands
 
+### Launchable patterns for VCV and Pd
+
+A **phrase** is a reusable note loop with its own length. A **pattern** assigns
+phrases to some tracks and leaves omitted tracks playing from their existing
+positions. Use `off` to stop sequencing a track, not to mute its audio. This
+launcher targets only loaded VCV and Pd tracks; decks and loops keep their own
+transport and controls.
+
+```text
+seq phrase drums 4 0:C2:1/8:110 1:D2:1/8 2:C2:1/8 3:D2:1/8
+seq phrase bass 12 0:C3:2:90 4:E3:1 8:G3:2
+seq phrase stab 4 1:C4+E4+G4:1/2:85
+seq pattern groove 1=drums 2=bass
+seq pattern break 1=off 3=stab
+seq launch groove
+seq playing
+```
+
+In a phrase, the first number is the loop length in beats (four beats per
+bar). Each note is `start:note:length[:velocity]`, with positions starting at
+zero and velocity defaulting to 100. Use `+` for chords and leave gaps for
+rests. Use `seq phrase` or `seq pattern` to list definitions, or add a name
+to inspect one.
+
+`seq launch` queues a switch for the next shared bar and replaces any previous
+queue. Use `seq cancel` or the **F6 Sequencer** launcher to cancel it without
+affecting the playing phrases. A switch updates its assigned tracks together,
+replacing any step-bank links on those tracks. Editing a sounding phrase
+restarts only that phrase at the next bar. `seq cut <track>` stops sequencing
+on that track immediately. Pattern and phrase definitions are saved with the
+session; launch them again after opening it.
+
+### One-bar step banks
+
 buhl has a built-in step sequencer with up to 16 sequence banks. Notes in
 a bank loop over one bar at the current tempo. Notes are evenly spaced:
 1 note plays once per bar, 4 notes play as quarter notes, etc.

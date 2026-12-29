@@ -11,7 +11,7 @@ from .plugin_state import _saved_plugin_state
 if TYPE_CHECKING:
     from vcpi.host import VcpiCore
 
-SESSION_VERSION = 7
+SESSION_VERSION = 8
 
 
 def _saved_effect(plugin, native_states=None) -> dict:
@@ -25,13 +25,13 @@ def _saved_effect(plugin, native_states=None) -> dict:
 def snapshot(host: VcpiCore, native_states: dict[int, bytes] | None = None) -> dict:
     """Copy coherent cached metadata, consuming any detached checkpoint chunks."""
     # The sequencer can acquire the engine lock when reporting an owner failure.
-    sequences = host.sequencer.snapshot()
+    sequences, launcher = host.sequencer.session_snapshot()
     bpm = host.timeline.bpm
     with host.engine.state_lock:
-        return _snapshot_cached(host, sequences, bpm, native_states)
+        return _snapshot_cached(host, sequences, launcher, bpm, native_states)
 
 
-def _snapshot_cached(host: VcpiCore, sequences, bpm: float, native_states) -> dict:
+def _snapshot_cached(host: VcpiCore, sequences, launcher, bpm: float, native_states) -> dict:
     """Capture the full restorable state of the host as a plain dict."""
     tracks_data = []
     for track in host.engine.tracks:
@@ -137,4 +137,5 @@ def _snapshot_cached(host: VcpiCore, sequences, bpm: float, native_states) -> di
         "master_effects": [_saved_effect(fx, native_states) for fx in host.engine.master_effects],
         "connections": connections,
         "sequences": sequences,
+        "launcher": launcher,
     }

@@ -137,7 +137,8 @@ class CompletionTests(unittest.TestCase):
 
     def test_sequencer_banks_are_ordered_numerically(self):
         banks = [str(i) for i in range(1, NUM_SEQ_BANKS + 1)]
-        self.assertEqual(self.matches("seq "), ["clear", "cut", "link", *banks])
+        self.assertEqual(self.matches("seq "),
+                         ["cancel", "clear", "cut", "launch", "link", "pattern", "phrase", "playing", *banks])
         for before in ("seq link ", "seq clear "):
             self.assertEqual(self.matches(before), banks, before)
 

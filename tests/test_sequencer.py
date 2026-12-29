@@ -6,17 +6,18 @@ from unittest.mock import patch
 from vcpi import deps
 from vcpi.link import LinkSync
 from vcpi.sequencer import Sequencer
+from vcpi.patterns import TICKS_PER_BEAT as PPQ
 from vcpi.timeline import MusicalTimeline
 
 
-class SequencerTimingTests(unittest.TestCase):
+class _SequencerFixture(unittest.TestCase):
     def setUp(self):
         self.now = 0.0
         self.events = []
         self.timeline = MusicalTimeline(LinkSync(), clock=lambda: self.now)
         engine = SimpleNamespace(
             running=True,
-            tracks=[SimpleNamespace(generation=index + 10) for index in range(8)],
+            tracks=[SimpleNamespace(generation=index + 10, source_type="pd") for index in range(8)],
             enqueue_midi=lambda track, message, generation=None:
                 self.events.append((self.now, track, message, generation)),
         )
@@ -41,6 +42,8 @@ class SequencerTimingTests(unittest.TestCase):
         return [(time, message.note) for time, ti, message, _ in self.events
                 if ti == track and message.type == "note_off"]
 
+
+class SequencerTimingTests(_SequencerFixture):
     def test_octave_crossing_accidentals_round_trip_through_saved_note_names(self):
         bank = self.seq.set_bank(0, ["Cb4", "B#4", "cb", "b#", "Cb0", "B#8"])
         self.assertEqual(bank.notes, [59, 72, 59, 72, 11, 120])
@@ -384,6 +387,134 @@ class SequencerTimingTests(unittest.TestCase):
         self.assertEqual(self.ons(), [])
         self.tick(2)
         self.assertEqual(self.ons(), [(2, 60)])
+
+
+class PatternLaunchTests(_SequencerFixture):
+    def setUp(self):
+        super().setUp()
+        self.tracks = self.seq._host.engine.tracks
+        self.tracks[0].source_type = "vcv"
+        self.tracks[2].source_type = "deck"
+        self.tracks[3].source_type = "loop"
+        self.tracks[4] = None
+
+    def phrase(self, name, beats, *notes):
+        self.seq.set_phrase(name, beats * PPQ, [
+            (int(start * PPQ), pitch, int(length * PPQ), velocity)
+            for start, pitch, length, velocity in notes
+        ])
+
+    def launch(self, name):
+        with patch.object(self.seq, "start"):
+            self.seq.queue_pattern(name)
+
+    def test_partial_launch_keeps_three_bar_phrase_phase_and_releases_chord(self):
+        self.phrase("chord", 8, (0, 60, 6, 90), (0, 64, 6, 80))
+        self.phrase("bass", 12, (0, 48, 1, 100), (4, 50, 1, 100), (8, 52, 1, 100))
+        self.seq.set_pattern("groove", [(1, "chord"), (2, "bass")])
+        self.seq.set_pattern("break", [(1, None)])
+        self.now = 0.25
+        self.launch("groove")
+        self.tick(1.99)
+        self.assertEqual(self.events, [])
+        self.tick(2)
+        self.assertEqual(self.ons(), [(2, 60), (2, 64)])
+        self.assertEqual(self.ons(1), [(2, 48)])
+        self.assertEqual([msg.velocity for _, t, msg, _ in self.events if t == 0], [90, 80])
+        self.tick(2.5)
+        self.launch("break")
+        self.tick(4)
+        self.tick(4.5)
+        self.tick(6)
+        self.tick(6.5)
+        self.tick(8)
+        self.assertEqual(self.offs(), [(4, 60), (4, 64)])
+        self.assertEqual(self.ons(1), [(2, 48), (4, 50), (6, 52), (8, 48)])
+        self.assertEqual({track for _, track, _, _ in self.events}, {0, 1})
+
+    def test_rejects_non_instrument_targets_and_rejects_entire_changed_launch(self):
+        self.phrase("note", 4, (0, 60, 1, 100))
+        self.seq.set_pattern("good", [(1, "note"), (2, "note")])
+        self.launch("good")
+        for track in (3, 4, 5):
+            with self.subTest(track=track):
+                self.seq.set_pattern("bad", [(1, "note"), (track, None)])
+                with self.assertRaisesRegex(ValueError, "must have a VCV or Pd"):
+                    self.launch("bad")
+                self.assertEqual(self.seq.launcher_view()["queued"]["name"], "good")
+        self.tracks[1] = self.tracks[3]
+        self.tick(2)
+        self.assertEqual(self.events, [])
+        self.assertIn("track 2 changed", self.seq.launcher_view()["notice"])
+
+    def test_replace_and_cancel_queue_without_changing_active_phrase(self):
+        self.phrase("first", 4, (0, 60, 3, 100))
+        self.phrase("second", 4, (0, 62, 3, 100))
+        self.seq.set_pattern("a", [(1, "first")])
+        self.seq.set_pattern("b", [(1, "second")])
+        self.launch("a")
+        self.launch("b")
+        self.tick(2)
+        self.launch("a")
+        self.assertTrue(self.seq.cancel_pattern())
+        self.tick(4)
+        self.assertEqual(self.ons(), [(2, 62), (4, 62)])
+        self.assertIsNone(self.seq.launcher_view()["queued"])
+
+    def test_stop_and_continue_does_not_replay_chord_or_backfill_expired_gates(self):
+        self.phrase("part", 4, (0, 60, 2, 100), (0, 64, 3, 100), (3, 67, 0.25, 100))
+        self.seq.set_pattern("set", [(1, "part")])
+        self.launch("set")
+        self.tick(2)
+        self.tick(2.25)
+        self.timeline.stop()
+        self.timeline.resume()
+        self.tick()
+        self.tick(3.75)
+        self.assertEqual(self.ons(), [(2, 60), (2, 64)])
+        self.assertEqual(self.offs(), [(2.25, 60), (2.25, 64)])
+        self.tick(4)
+        self.assertEqual(self.ons()[-2:], [(4, 60), (4, 64)])
+
+    def test_edit_publishes_next_bar_and_leaves_other_phase_intact(self):
+        self.phrase("a", 8, (0, 60, 8, 100))
+        self.phrase("b", 12, (2, 48, 1, 100), (6, 50, 1, 100))
+        self.seq.set_pattern("set", [(1, "a"), (2, "b")])
+        self.launch("set")
+        self.tick(2)
+        self.tick(3)
+        self.phrase("a", 8, (0, 62, 8, 100))
+        self.tick(3.99)
+        self.assertEqual(self.offs(), [])
+        self.tick(4)
+        self.tick(5)
+        self.assertEqual(self.offs(), [(4, 60)])
+        self.assertEqual(self.ons(), [(2, 60), (4, 62)])
+        self.assertEqual(self.ons(1), [(3, 48), (5, 50)])
+
+    def test_pending_launch_rebases_after_transport_reset(self):
+        self.phrase("a", 4, (0, 60, 1, 100))
+        self.seq.set_pattern("set", [(1, "a")])
+        self.tick(10.2)
+        self.launch("set")
+        self.timeline.start()
+        self.tick(10.2)
+        self.tick(12.19)
+        self.assertEqual(self.events, [])
+        self.tick(12.2)
+        self.assertEqual(self.ons(), [(12.2, 60)])
+
+    def test_unavailable_audio_defers_launch_to_another_bar(self):
+        self.phrase("a", 4, (0, 60, 2, 100))
+        self.seq.set_pattern("set", [(1, "a")])
+        self.launch("set")
+        self.seq._host.engine.running = False
+        self.tick(2)
+        self.seq._host.engine.running = True
+        self.tick(2.25)
+        self.assertEqual(self.events, [])
+        self.tick(4)
+        self.assertEqual(self.ons(), [(4, 60)])
 
 
 if __name__ == "__main__":

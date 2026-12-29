@@ -238,12 +238,16 @@ def _complete_sequencing(ctx):
         return choices(("link", "cut")) if not args else empty
     if command == "seq":
         if not args:
-            return choices(("link", "cut", "clear", *_BANKS), sort_key=_numbered_choice_sort_key)
+            return choices(("link", "cut", "clear", "phrase", "pattern", "launch", "cancel", "playing",
+                            *_BANKS), sort_key=_numbered_choice_sort_key)
         if len(args) == 1 and args[0] in ("link", "clear", "cut"):
             return choices(_TRACKS if args[0] == "cut" else _BANKS,
                            sort_key=_numbered_choice_sort_key)
         if len(args) == 2 and args[0] == "link" and args[1] in _BANKS:
             return choices(_TRACKS, sort_key=_numbered_choice_sort_key)
+        if len(args) == 1 and args[0] in ("phrase", "pattern", "launch"):
+            kind = "phrases" if args[0] == "phrase" else "patterns"
+            return choices(ctx.host.sequencer.launcher_snapshot()[kind])
         return empty
     return empty
 
