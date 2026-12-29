@@ -1,8 +1,6 @@
 """Sequencing command handlers."""
 
-from fractions import Fraction
-
-from vcpi.patterns import TICKS_PER_BEAT
+from vcpi.patterns import beat_text, beat_ticks
 from vcpi.sequencer import NUM_SEQ_BANKS, midi_to_note_name, note_name_to_midi
 from vcpi.link import validate_bpm
 from .context import track_index
@@ -10,15 +8,6 @@ from .context import track_index
 
 _LAUNCH_COMMANDS = ("phrase", "pattern", "launch", "cancel", "playing")
 
-
-def _ticks(beats):
-    try:
-        ticks = Fraction(beats) * TICKS_PER_BEAT
-    except (ValueError, ZeroDivisionError) as error:
-        raise ValueError(f"Invalid beat value: {beats}.") from error
-    if ticks.denominator != 1:
-        raise ValueError(f"Beat value {beats} isn't on the 1/{TICKS_PER_BEAT}-beat grid.")
-    return int(ticks)
 
 
 def _notes(tokens):
@@ -28,7 +17,7 @@ def _notes(tokens):
         if len(fields) not in (3, 4):
             raise ValueError(f"Expected beat:note[+note...]:length[:velocity], got {token}.")
         start, chord, length = fields[:3]
-        start, length = _ticks(start), _ticks(length)
+        start, length = beat_ticks(start), beat_ticks(length)
         velocity = int(fields[3]) if len(fields) == 4 else 100
         events.extend((start, note_name_to_midi(pitch), length, velocity) for pitch in chord.split("+"))
     return events
@@ -39,7 +28,7 @@ def _launcher(ctx, action, args):
     try:
         match action, args:
             case ("phrase", [name, length, *notes]):
-                sequencer.set_phrase(name, _ticks(length), _notes(notes))
+                sequencer.set_phrase(name, beat_ticks(length), _notes(notes))
                 ctx.emit(f"Phrase {name} saved.")
             case ("pattern", [name, assignment, *rest]):
                 tracks = []
@@ -59,10 +48,10 @@ def _launcher(ctx, action, args):
                 for name in names or sorted(entries):
                     entry = entries[name]
                     if kind == "phrase":
-                        length = Fraction(entry["length"], TICKS_PER_BEAT)
+                        length = beat_text(entry["length"])
                         events = " ".join(
-                            f"{Fraction(start, TICKS_PER_BEAT)}:{midi_to_note_name(pitch)}:"
-                            f"{Fraction(duration, TICKS_PER_BEAT)}:{velocity}"
+                            f"{beat_text(start)}:{midi_to_note_name(pitch)}:"
+                            f"{beat_text(duration)}:{velocity}"
                             for start, pitch, duration, velocity in entry["notes"])
                         ctx.emit(f"  {name} {length} {events}".rstrip())
                     else:

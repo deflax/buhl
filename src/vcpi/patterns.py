@@ -4,6 +4,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
 import math
 import re
 from typing import TYPE_CHECKING, Any
@@ -17,6 +18,21 @@ if TYPE_CHECKING:
 TICKS_PER_BEAT = 960
 _NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}")
 _EPSILON = 1e-6  # Round-off tolerance in ticks, not a scheduling window.
+
+
+def beat_ticks(value: str) -> int:
+    """Parse a beat position or duration without rounding to the event grid."""
+    try:
+        ticks = Fraction(value) * TICKS_PER_BEAT
+    except (ValueError, ZeroDivisionError) as error:
+        raise ValueError(f"Invalid beat value: {value}.") from error
+    if ticks.denominator != 1:
+        raise ValueError(f"Beat value {value} isn't on the 1/{TICKS_PER_BEAT}-beat grid.")
+    return int(ticks)
+
+
+def beat_text(ticks: int) -> str:
+    return str(Fraction(ticks, TICKS_PER_BEAT))
 
 
 def _name(value: object) -> str:

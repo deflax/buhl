@@ -3,6 +3,7 @@
 import json
 from typing import TYPE_CHECKING
 
+from vcpi.models import NUM_TRACKS
 from vcpi.sequencer import NUM_SEQ_BANKS, SequenceBank
 
 if TYPE_CHECKING:
@@ -14,9 +15,30 @@ _EDIT = _VIEW | {"revision", "action"}
 _VALUE = _EDIT | {"value"}
 
 
+def _edit_library(sequencer, request):
+    kind, name, revision, value = (request[key] for key in ("editor", "name", "revision", "value"))
+    if not isinstance(name, str) or type(revision) is not int or not isinstance(value, dict):
+        raise ValueError("Expected an editor name, revision and definition.")
+    if kind == "phrase" and value.keys() == {"length", "notes"}:
+        sequencer.set_phrase(name, value["length"], value["notes"], revision=revision)
+    elif kind == "pattern":
+        numbers = {str(n): n for n in range(1, NUM_TRACKS + 1)}
+        if not value.keys() <= numbers.keys():
+            raise ValueError("Invalid pattern tracks.")
+        sequencer.set_pattern(name, ((numbers[t], phrase) for t, phrase in value.items()), revision=revision)
+    else:
+        raise ValueError("Invalid phrase or pattern definition.")
+
+
 def sequencer_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
     request = json.loads(payload)
     sequencer = host.sequencer
+    if isinstance(request, dict) and "editor" in request:
+        if request.keys() == {"editor", "name", "revision", "value"}:
+            _edit_library(sequencer, request)
+        elif request != {"editor": "read"}:
+            raise ValueError("Invalid pattern library request.")
+        return sequencer.launcher_editor_view()
     if request == {}:
         return sequencer.playback_view(0)
     if not isinstance(request, dict) or request.keys() not in (_VIEW, _EDIT, _VALUE):

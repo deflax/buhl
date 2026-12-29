@@ -392,6 +392,16 @@ zero and velocity defaulting to 100. Use `+` for chords and leave gaps for
 rests. Use `seq phrase` or `seq pattern` to list definitions, or add a name
 to inspect one.
 
+In **F6 Sequencer → Phrases**, pick a saved phrase or **New phrase**.
+Set its loop length in beats, then enter a start, pitch (or chord such as
+`C4+E4`), note length and velocity. **Add note** stages the notes; select a
+note to update or remove it. **Save** publishes the phrase.
+
+In **F6 Sequencer → Patterns**, pick a saved pattern or **New pattern**, then
+choose **Keep playing**, **Play** a named phrase, or **Stop sequencing** for a
+track. **Save** changes the definition without launching it; use **Queue**
+when ready. **Reload** discards the editor draft and reads the saved library.
+
 `seq launch` queues a switch for the next shared bar and replaces any previous
 queue. Use `seq cancel` or the **F6 Sequencer** launcher to cancel it without
 affecting the playing phrases. A switch updates its assigned tracks together,

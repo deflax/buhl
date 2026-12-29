@@ -84,6 +84,7 @@ class Sequencer:
         self._lock = threading.RLock()
         self._playback: dict[int, _Playback] = {}
         self._stop_revision = 0
+        self._launcher_revision = 0
         self._patterns = PatternPlayer(host.engine, host.timeline.BAR)
 
     @staticmethod
@@ -321,13 +322,25 @@ class Sequencer:
                 self._patterns.silence(deps.mido)
                 self._silence()
 
-    def set_phrase(self, name, length, notes):
+    def set_phrase(self, name, length, notes, *, revision=None):
         with self._lock:
+            self._check_launcher_revision(revision)
             self._patterns.set_phrase(name, length, notes, self._host.timeline.snapshot())
+            self._launcher_revision += 1
 
-    def set_pattern(self, name, assignments):
+    def set_pattern(self, name, assignments, *, revision=None):
         with self._lock:
+            self._check_launcher_revision(revision)
             self._patterns.library.set_pattern(name, assignments)
+            self._launcher_revision += 1
+
+    def _check_launcher_revision(self, revision):
+        if revision is not None and revision != self._launcher_revision:
+            raise ValueError("The library changed. Reload before saving.")
+
+    def launcher_editor_view(self):
+        with self._lock:
+            return {"revision": self._launcher_revision, "library": self._patterns.library.snapshot()}
 
     def queue_pattern(self, name):
         with self._lock:
@@ -442,6 +455,7 @@ class Sequencer:
             from vcpi import deps
             self._patterns.reset(deps.mido)
             self._patterns.library = library if library is not None else LaunchLibrary()
+            self._launcher_revision += 1
             self._silence()
             sample = self._host.timeline.snapshot()
             self.banks = banks

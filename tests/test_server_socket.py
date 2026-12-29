@@ -762,6 +762,24 @@ class SequencerPanelSocketTests(unittest.TestCase):
         notes = [call.args[1] for call in self.engine.enqueue_midi.call_args_list]
         self.assertEqual([(note.note, note.velocity) for note in notes], [(60, 82), (64, 82)])
 
+    def test_library_edits_guard_revision_and_do_not_change_a_queued_pattern(self):
+        self.seq.set_phrase("stab", 3840, [(0, 60, 960, 100)])
+        self.seq.set_pattern("break", [(1, "stab")])
+        self.write(1, "launch", value="break")
+        before = self.request(editor="read")
+        revision = before["revision"]
+        saved = self.request(editor="pattern", name="break", revision=revision, value={"1": None})
+        self.assertEqual(saved["library"]["patterns"]["break"], {"1": None})
+        with self.assertRaisesRegex(ValueError, "library changed"):
+            self.request(editor="phrase", name="stab", revision=revision,
+                         value={"length": 3840, "notes": [[0, 64, 960, 100]]})
+        self.assertEqual(self.request(editor="read"), saved)
+        self.tick(2)
+        self.assertEqual(self.engine.enqueue_midi.call_args.args[1].note, 60)
+        self.write(1, "launch", value="break")
+        self.tick(4)
+        self.assertEqual(self.request()["launcher"]["active"], {})
+
 
 class PrivateSocketTests(unittest.TestCase):
     def setUp(self):

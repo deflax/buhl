@@ -1,4 +1,4 @@
-"""Browse one-bar patterns and edit a bank without driving its playback cursor."""
+"""Launch patterns and edit the sequencer library and step banks."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -12,6 +12,7 @@ from textual.widgets import Button, Input, Label, OptionList, Static
 
 from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN
+from vcpi.presentation.tui.launcher_editor import LauncherEditor
 from vcpi.presentation.tui.panels import PanelReply, PanelScreen
 
 
@@ -100,22 +101,29 @@ class SequencerPanel(PanelScreen):
         self._launcher_view: dict[str, Any] | None = None
         self._launch_status = Static("Reading pattern launcher…", classes="seq-line", markup=False)
         self._playing = Static(classes="seq-line", markup=False)
-        self._pattern = Input(placeholder="Pattern name (define with seq pattern)", id="seq-pattern")
+        self._pattern = Input(placeholder="Pattern name", id="seq-pattern")
         self._launch = Button("Queue", id="seq-launch", classes="panel-action")
         self._cancel_launch = Button("Cancel launch", id="seq-cancel-launch", classes="panel-action")
         self._cancel_launch.disabled = True
+        self._banks_tab = Button("Step banks", id="seq-tab-banks", classes="panel-action")
+        self._patterns_tab = Button("Patterns", id="seq-tab-patterns", classes="panel-action")
+        self._phrases_tab = Button("Phrases", id="seq-tab-phrases", classes="panel-action")
+        self._bank_browser = Horizontal(self._bank_list, self._detail, classes="split-browser")
+        self._library_editor = LauncherEditor(self._submit, self._status.update)
 
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
             yield Label("Sequencer", classes="panel-heading")
-            yield Label("↑/↓ Browse · Enter Edit/Set · Tab Controls · Ctrl+R Reload · Esc Close")
+            yield Horizontal(self._banks_tab, self._patterns_tab, self._phrases_tab, classes="seq-actions")
             yield Horizontal(self._pattern, self._launch, self._cancel_launch, id="seq-launcher")
             yield self._launch_status
             yield self._playing
-            yield Horizontal(self._bank_list, self._detail, classes="split-browser")
+            yield self._bank_browser
+            yield self._library_editor
             yield self._status
 
     def on_mount(self) -> None:
+        self._library_editor.display = False
         self._detail.display = False
         self._review.display = False
         self._bank_list.focus()
@@ -129,6 +137,9 @@ class SequencerPanel(PanelScreen):
         self.return_to_prompt()
 
     def action_reload(self) -> None:
+        if self._library_editor.display:
+            self._library_editor.reload()
+            return
         if self._clear_request is not None:
             self._close_review()
         self._drafts.pop(self._selected(), None)
@@ -160,15 +171,32 @@ class SequencerPanel(PanelScreen):
         if view is not None and self._clear_request is None:
             self._submit({"bank": view["bank"], "revision": view["revision"], "action": action, **fields})
 
-    def _submit(self, payload: dict[str, object]) -> None:
-        if (payload["bank"] != self._selected() or self._queued is not None
-                or (self._inflight and "action" in self._inflight)):
-            return
+    def _submit(self, payload: dict[str, object]) -> bool:
+        if (("bank" in payload and payload["bank"] != self._selected()) or self._queued is not None
+                or (self._inflight and ("action" in self._inflight or "editor" in self._inflight))):
+            return False
         self._status.update("Applying change…")
         if self._inflight is None:
             self._send(payload)
         else:
             self._queued = payload
+        return True
+
+    def _show_tab(self, kind: str) -> None:
+        editor = self._library_editor
+        if editor.display:
+            if editor.kind == kind or editor.disabled:
+                return
+            if editor.dirty:
+                self._status.update("Save or reload the draft before switching editors.")
+                return
+        self._status.update("")
+        self._bank_browser.display = kind == "bank"
+        editor.display = kind != "bank"
+        if editor.display:
+            editor.open(kind)
+        else:
+            self._bank_list.focus()
 
     def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
         if event.option_list is not self._bank_list:
@@ -214,6 +242,12 @@ class SequencerPanel(PanelScreen):
             self._apply_launch("launch", value=self._pattern.value.strip())
         elif event.button is self._cancel_launch:
             self._apply_launch("cancel")
+        elif event.button is self._banks_tab:
+            self._show_tab("bank")
+        elif event.button is self._patterns_tab:
+            self._show_tab("pattern")
+        elif event.button is self._phrases_tab:
+            self._show_tab("phrase")
         elif event.button is self._link and self._track_list.highlighted is not None:
             self._apply("link", value=self._track_list.highlighted + 1)
         elif event.button is self._unlink:
@@ -256,7 +290,15 @@ class SequencerPanel(PanelScreen):
         data = reply.data
         if data is None:
             self._status.update(_line(reply.error, self.app.current_theme.error))
-        else:
+        if "editor" in request:
+            self._library_editor.reply(request, data)
+            if data is not None:
+                if request["editor"] == "pattern":
+                    self._pattern.value = request["name"]
+                message = ("" if request["editor"] == "read"
+                           else f"Saved {request['editor']} {request['name']}. Nothing launched.")
+                self._status.update(_line(message, self.app.current_theme.success))
+        elif data is not None:
             self._show_lists(data)
             self._show_launcher(data["launcher"])
             bank = data["bank"]
@@ -314,6 +356,7 @@ class SequencerPanel(PanelScreen):
             )
             self._track_list.highlighted = highlighted
             self._tracks = tracks
+            self._library_editor.show_tracks(tracks)
 
     def _show_bank(self, data: dict[str, Any], edited: bool) -> None:
         before, self._view = self._view, data
