@@ -37,9 +37,11 @@ DECK_LOOP_BARS_CC = 22
 class MidiInputController:
     """Forward MIDI input from any device into routed instrument tracks."""
 
-    def __init__(self, engine, label: str = "MIDI-in", *, nudges=None, monitor: MidiMonitor | None = None):
+    def __init__(self, engine, label: str = "MIDI-in", *, nudges=None,
+                 monitor: MidiMonitor | None = None, on_phrase_note=None):
         self._engine = engine
         self._monitor = monitor
+        self._on_phrase_note = on_phrase_note
         self._port = MidiInPort()
         self.label = label  # human-readable name for logging / status
         self._deck_holds: dict[tuple[int, DeckTarget], set[int]] = {}
@@ -170,9 +172,13 @@ class MidiInputController:
                     if self._monitor is not None and self._monitor.active:
                         self._monitor.record(self.port_name or self.label, msg, track_index,
                                              empty=track_index is not None and track is None)
-                    if not self._instruments.dispatch(msg, track_index, track):
-                        if is_deck_track(track) and not is_empty_loop(track):
-                            self._handle_deck_midi(track_index, track, msg)
+                    if self._instruments.dispatch(msg, track_index, track):
+                        if (self._on_phrase_note is not None and track is not None
+                                and track.source_type in ("vcv", "pd") and msg.type in ("note_on", "note_off")):
+                            self._on_phrase_note(self, track_index, track.generation, channel, msg.note,
+                                                 msg.velocity if msg.type == "note_on" else 0)
+                    elif is_deck_track(track) and not is_empty_loop(track):
+                        self._handle_deck_midi(track_index, track, msg)
             else:
                 logger.debug("[%s] ch %d raw=%s ignored",
                              self.label, channel + 1, raw)

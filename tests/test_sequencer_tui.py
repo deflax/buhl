@@ -10,8 +10,11 @@ from rich.text import Text
 from textual.widgets import Input, OptionList, Select
 
 from vcpi.commands.sequencer_panel import SEQUENCER_PANEL_REQUEST, sequencer_panel_request
+from vcpi.controllers.midi_input import MidiInputController
+from vcpi.deps import HAS_MIDO
 from vcpi.link import LinkSync
 from vcpi.models import NUM_TRACKS
+from vcpi.phrase_recorder import PhraseRecorder
 from vcpi.presentation.tui.panels import _PanelApp
 from vcpi.presentation.tui.sequencer import SequencerPanel
 from vcpi.sequencer import Sequencer
@@ -20,21 +23,25 @@ from vcpi.timeline import MusicalTimeline
 
 class SequencerEditorTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        self.now = 0.0
         host = SimpleNamespace(
-            timeline=MusicalTimeline(LinkSync(), clock=lambda: 0.0),
-            engine=SimpleNamespace(running=True, enqueue_midi=Mock(), tracks=[
+            timeline=MusicalTimeline(LinkSync(), clock=lambda: self.now),
+            engine=SimpleNamespace(running=True, enqueue_midi=Mock(), channel_map={0: 0}, tracks=[
                 SimpleNamespace(name="Lead", source_type="pd", generation=1),
                 SimpleNamespace(name="Bass", source_type="vcv", generation=1),
                 *([None] * (NUM_TRACKS - 2)),
             ]),
         )
+        self.recorder = PhraseRecorder(host.engine, host.timeline)
+        host.midi = SimpleNamespace(phrase_recorder=self.recorder, input_names=["Keys"])
+        self.keyboard = MidiInputController(host.engine, on_phrase_note=self.recorder.note)
         self.sequencer = host.sequencer = Sequencer(host)
         self.addCleanup(self.sequencer.stop)
         self.launch = self.enterContext(patch.object(self.sequencer, "start"))
 
         def request(_protocol, payload):
             try:
-                return [json.dumps(sequencer_panel_request(host, json.dumps(payload)))]
+                return [json.dumps(sequencer_panel_request(host, json.dumps(payload), "test-panel"))]
             except ValueError as error:
                 return [str(error)]
 
@@ -102,3 +109,37 @@ class SequencerEditorTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await pilot.click("#seq-launch"))
             await self.settle(pilot)
             self.assertEqual(self.sequencer.launcher_view()["queued"]["name"], "break")
+
+    @unittest.skipUnless(HAS_MIDO, "MIDI ingress requires mido")
+    async def test_record_use_and_save_are_separate_and_departure_discards_an_armed_take(self):
+        async with self.app.run_test(size=(100, 25)) as pilot:
+            await self.settle(pilot)
+            self.assertTrue(await pilot.click("#seq-tab-phrases"))
+            await self.settle(pilot)
+            self.fill(name="take", length="4")
+            self.assertTrue(await pilot.click("#seq-record-midi"))
+            await self.settle(pilot)
+            self.assertTrue(await pilot.click("#seq-record-arm"))
+            await self.settle(pilot)
+            self.assertEqual(self.recorder.read("test-panel")["state"], "armed")
+            self.now = 2
+            self.keyboard.on_midi(([0x90, 62, 92], 0))
+            self.now = 2.5
+            self.keyboard.on_midi(([0x80, 62, 0], 0))
+            self.now = 4
+            self.app.screen._read()
+            await self.settle(pilot)
+            self.assertTrue(await pilot.click("#seq-record-use"))
+            await self.settle(pilot)
+            self.assertNotIn("take", self.sequencer.launcher_snapshot()["phrases"])
+            self.assertTrue(await pilot.click("#seq-save-definition"))
+            await self.settle(pilot)
+            self.assertEqual(self.sequencer.launcher_snapshot()["phrases"]["take"],
+                             {"length": 3840, "notes": [[0, 62, 960, 92]]})
+            self.launch.assert_not_called()
+            self.assertTrue(await pilot.click("#seq-record-midi"))
+            await self.settle(pilot)
+            self.assertTrue(await pilot.click("#seq-record-arm"))
+            await self.settle(pilot)
+            await pilot.press("f1")
+        self.assertEqual(self.recorder.read("test-panel")["state"], "idle")

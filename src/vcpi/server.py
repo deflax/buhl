@@ -217,6 +217,8 @@ class VcpiServer:
                     self._track_setup_confirmations.pop(req.client_id, None)
                     if (monitor := getattr(getattr(self.host, "midi", None), "monitor", None)) is not None:
                         monitor.close(req.client_id)
+                    if (recorder := getattr(getattr(self.host, "midi", None), "phrase_recorder", None)) is not None:
+                        recorder.cancel(req.client_id)
                     self._release_benchmark(req.client_id)
                     req.result_box[:] = [None, False]
                     continue
@@ -475,7 +477,8 @@ class VcpiServer:
             return json.dumps(clock_panel_request(self.host, payload), separators=(",", ":")) + "\n", False
         if line.startswith(SEQUENCER_PANEL_REQUEST + " "):
             payload = line[len(SEQUENCER_PANEL_REQUEST) + 1:]
-            return json.dumps(sequencer_panel_request(self.host, payload), separators=(",", ":")) + "\n", False
+            response = sequencer_panel_request(self.host, payload, client_id)
+            return json.dumps(response, separators=(",", ":")) + "\n", False
         if line.startswith(SIGNAL_PANEL_REQUEST + " "):
             payload = line[len(SIGNAL_PANEL_REQUEST) + 1:]
             return json.dumps(signal_panel_request(self.host, payload), separators=(",", ":")) + "\n", False

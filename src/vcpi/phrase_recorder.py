@@ -1,0 +1,175 @@
+"""Capture routed MIDI notes into a private, single-pass phrase take."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+from threading import Lock
+from typing import TYPE_CHECKING
+
+from vcpi.patterns import MAX_PHRASE_TICKS, TICKS_PER_BEAT
+
+if TYPE_CHECKING:
+    from vcpi.audio.client import RemoteAudioEngine
+    from vcpi.timeline import MusicalTimeline
+
+# A complete take must fit back through the command socket as one phrase edit.
+_MAX_NOTES = 2048
+_EPSILON = 1e-6
+_Note = tuple[int, int, int, int]
+
+
+@dataclass
+class _Take:
+    owner: str
+    track: int
+    generation: int
+    channels: frozenset[int]
+    length: int
+    start: float
+    revision: int
+    stop_revision: int
+    state: str = "armed"
+    reason: str | None = None
+    notes: list[_Note] = field(default_factory=list)
+    held: dict[int, tuple[object, int, int, int]] = field(default_factory=dict)
+    last_end: dict[int, int] = field(default_factory=dict)
+    position: int = 0
+
+
+class PhraseRecorder:
+    def __init__(self, engine: RemoteAudioEngine, timeline: MusicalTimeline) -> None:
+        self._engine = engine
+        self._timeline = timeline
+        self._lock = Lock()
+        self._take: _Take | None = None
+
+    def _channels(self, index: int) -> frozenset[int]:
+        return frozenset(ch for ch, target in self._engine.channel_map.items() if target == index)
+
+    def targets(self) -> list[dict[str, object]]:
+        routes = set(self._engine.channel_map.values())
+        return [{"track": index + 1, "name": track.name}
+                for index, track in enumerate(self._engine.tracks)
+                if index in routes and track is not None and track.source_type in ("vcv", "pd")]
+
+    def _next_bar(self, beat: float) -> float:
+        bar = self._timeline.BAR
+        return (math.floor(beat / bar) + 1) * bar
+
+    def arm(self, owner: str, index: int, length: int) -> dict[str, object]:
+        if type(length) is not int or not 1 <= length <= MAX_PHRASE_TICKS:
+            raise ValueError(f"Phrase length must be positive and no longer than {MAX_PHRASE_TICKS // TICKS_PER_BEAT} beats.")
+        with self._lock:
+            if self._take is not None:
+                raise ValueError("A MIDI take is already open. Finish or discard it before arming another.")
+            tracks = self._engine.tracks
+            track = tracks[index] if 0 <= index < len(tracks) else None
+            channels = self._channels(index)
+            if track is None or track.source_type not in ("vcv", "pd") or not channels:
+                raise ValueError("Choose a VCV or Pd track with a generic MIDI channel assigned.")
+            sample = self._timeline.snapshot()
+            self._take = take = _Take(owner, index, track.generation, channels, length, self._next_bar(sample.beat),
+                                      sample.revision, sample.stop_revision)
+            return self._view(take)
+
+    def cancel(self, owner: str | None = None) -> None:
+        with self._lock:
+            if self._take is not None and (owner is None or self._take.owner == owner):
+                self._take = None
+
+    def routes_changed(self) -> None:
+        with self._lock:
+            take = self._take
+            if take is not None and take.state in ("armed", "recording") and self._channels(take.track) != take.channels:
+                self._abort(take, "MIDI routing changed.")
+
+    @staticmethod
+    def _abort(take: _Take, reason: str) -> None:
+        take.state, take.reason = "cancelled", reason
+        take.notes.clear()
+        take.held.clear()
+
+    @staticmethod
+    def _end_note(take: _Take, pitch: int, end: int) -> None:
+        _, _, start, velocity = take.held.pop(pitch)
+        end = min(take.length, max(start + 1, end))
+        take.notes.append((start, pitch, end - start, velocity))
+        take.last_end[pitch] = end
+
+    def _advance(self, take: _Take) -> None:
+        if take.state not in ("armed", "recording"):
+            return
+        track = self._engine.tracks[take.track]
+        if track is None or track.source_type not in ("vcv", "pd") or track.generation != take.generation:
+            self._abort(take, "The target track changed.")
+            return
+        sample = self._timeline.snapshot()
+        if sample.stop_revision != take.stop_revision:
+            self._abort(take, "Transport stopped.")
+            return
+        if sample.revision != take.revision:
+            if take.state == "recording":
+                self._abort(take, "Clock position changed during recording.")
+                return
+            take.start = self._next_bar(sample.revision_beat)
+            take.revision = sample.revision
+        position = math.floor((sample.beat - take.start) * TICKS_PER_BEAT + _EPSILON)
+        if not sample.running or position < 0:
+            return
+        if position >= take.length:
+            for pitch in tuple(take.held):
+                self._end_note(take, pitch, take.length)
+            take.state = "ready"
+        else:
+            take.state = "recording"
+            take.position = max(take.position, position)
+
+    def note(self, source: object, index: int, generation: int, channel: int, pitch: int, velocity: int) -> None:
+        # Idle input does not sample the timeline or contend with editor reads.
+        take = self._take
+        if take is None or index != take.track or generation != take.generation or channel not in take.channels:
+            return
+        with self._lock:
+            if self._take is not take:
+                return
+            self._advance(take)
+            if take.state != "recording":
+                return
+            previous = take.held.get(pitch)
+            if not velocity:
+                if previous is not None and previous[:2] == (source, channel):
+                    self._end_note(take, pitch, take.position)
+                return
+            if previous is not None:
+                if previous[2] == take.position:
+                    take.held[pitch] = (source, channel, take.position, velocity)
+                    return
+                self._end_note(take, pitch, take.position)
+            position = max(take.position, take.last_end.get(pitch, 0))
+            if position < take.length:
+                if len(take.notes) + len(take.held) >= _MAX_NOTES:
+                    self._abort(take, f"The take exceeded {_MAX_NOTES} notes.")
+                    return
+                take.held[pitch] = (source, channel, position, velocity)
+
+    def _view(self, take: _Take) -> dict[str, object]:
+        return {"state": take.state, "track": take.track + 1, "reason": take.reason,
+                "bar": round(take.start / self._timeline.BAR) + 1,
+                "count": len(take.notes), "position": take.position, "length": take.length}
+
+    def read(self, owner: str) -> dict[str, object]:
+        with self._lock:
+            take = self._take
+            if take is None or take.owner != owner:
+                return {"state": "idle"}
+            self._advance(take)
+            return self._view(take)
+
+    def use(self, owner: str) -> dict[str, object]:
+        with self._lock:
+            take = self._take
+            if take is None or take.owner != owner or take.state != "ready" or not take.notes:
+                raise ValueError("There is no recorded take to use.")
+            self._take = None
+            return {"state": "used", "length": take.length, "notes": sorted(take.notes)}

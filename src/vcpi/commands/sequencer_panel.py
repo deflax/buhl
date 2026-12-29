@@ -30,9 +30,40 @@ def _edit_library(sequencer, request):
         raise ValueError("Invalid phrase or pattern definition.")
 
 
-def sequencer_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
+def _record_phrase(host: "VcpiCore", request, client_id: str):
+    recorder = host.midi.phrase_recorder
+    action = request["record"]
+    if request.keys() == {"record", "track", "length"} and action == "arm":
+        track = request["track"]
+        if type(track) is not int or not 1 <= track <= NUM_TRACKS:
+            raise ValueError(f"Track must be 1–{NUM_TRACKS}.")
+        if not host.midi.input_names:
+            raise ValueError("Connect a generic MIDI input in F5 MIDI first.")
+        return {"recording": recorder.arm(client_id, track - 1, request["length"])}
+    if request.keys() == {"record"}:
+        if action == "options":
+            return {"recording": {"state": "setup", "targets": recorder.targets(),
+                                  "connected": bool(host.midi.input_names)}}
+        if action == "cancel":
+            recorder.cancel(client_id)
+            return {"recording": {"state": "idle"}}
+        if action == "use":
+            return {"recording": recorder.use(client_id)}
+    if request.keys() == {"record", "bank"} and action == "read":
+        bank = request["bank"]
+        if type(bank) is not int or not 1 <= bank <= NUM_SEQ_BANKS:
+            raise ValueError(f"Bank must be 1–{NUM_SEQ_BANKS}.")
+        result = host.sequencer.playback_view(bank - 1)
+        result["recording"] = recorder.read(client_id)
+        return result
+    raise ValueError("Invalid phrase recording request.")
+
+
+def sequencer_panel_request(host: "VcpiCore", payload: str, client_id: str) -> dict[str, object]:
     request = json.loads(payload)
     sequencer = host.sequencer
+    if isinstance(request, dict) and "record" in request:
+        return _record_phrase(host, request, client_id)
     if isinstance(request, dict) and "editor" in request:
         if request.keys() == {"editor", "name", "revision", "value"}:
             _edit_library(sequencer, request)

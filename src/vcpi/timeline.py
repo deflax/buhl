@@ -32,6 +32,7 @@ class TimelineSnapshot:
     reset_revision: int
     stop_revision: int
     link_peers: int | None  # None when Link is disabled.
+    revision_beat: float  # Beat at the last discontinuity, not the current sample position.
 
 
 class MusicalTimeline:
@@ -57,6 +58,7 @@ class MusicalTimeline:
         self._phase_offset = 0.0
         self._running = True
         self._revision = 0
+        self._revision_beat = 0.0
         self._reset_revision = 0
         self._stop_revision = 0
         self._confirmed = True
@@ -165,6 +167,7 @@ class MusicalTimeline:
             self._confirmed = True
         if abs(self._beat - old) > 1e-6:
             self._revision += 1
+            self._revision_beat = self._beat
 
     def _defer_acquisition(self, source, beat):
         self._pending = (source, (math.floor(beat / self.BAR) + 1) * self.BAR)
@@ -231,6 +234,7 @@ class MusicalTimeline:
                 target = beat + self._link_offset
                 if abs(target - self._position(now)) > 0.25:
                     self._revision += 1
+                    self._revision_beat = target
                 self._anchor(now, target, bpm, phase=beat)
             else:
                 self._anchor(now, bpm=bpm, phase=beat)
@@ -251,7 +255,7 @@ class MusicalTimeline:
         return TimelineSnapshot(self._bpm, self._position(now), now, self._running,
                                 self._revision, self._confirmed, self._source,
                                 self._active, status, self._reset_revision,
-                                self._stop_revision, self._link_peers)
+                                self._stop_revision, self._link_peers, self._revision_beat)
 
     def _cache_snapshot(self, now, *, activity=False):
         previous = self._cached
@@ -413,6 +417,7 @@ class MusicalTimeline:
             if self._pending is not None:
                 self._defer_acquisition(self._pending[0], beat)
             self._revision += 1
+            self._revision_beat = beat
             self._reset_revision += 1
             self._confirmed = True
             self._phase_beat, self._phase_time = beat, now

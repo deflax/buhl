@@ -9,7 +9,7 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Input, Label, OptionList, Select
 
 from vcpi.models import NUM_TRACKS
-from vcpi.patterns import beat_text, beat_ticks
+from vcpi.patterns import TICKS_PER_BEAT, beat_text, beat_ticks
 from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.sequencer import midi_to_note_name, note_name_to_midi
 
@@ -71,23 +71,39 @@ class LauncherEditor(Vertical):
         self._apply_note = _button("Add note", "seq-apply-note")
         self._new_note = _button("New note", "seq-new-note")
         self._remove_note = _button("Remove note", "seq-remove-note")
+        self._record = _button("Record MIDI", "seq-record-midi")
+        self._record_target: Select[int] = Select([], prompt="MIDI track", id="seq-record-track")
+        self._arm = _button("Arm", "seq-record-arm")
+        self._discard = _button("Discard / Back", "seq-record-discard")
+        self._use = _button("Use take", "seq-record-use")
+        self._record_status = Label("", id="seq-record-status", markup=False)
+        self._record_form = Vertical(
+            self._record_status, Horizontal(self._record_target, self._arm, classes="library-row"),
+            Horizontal(self._use, self._discard, classes="library-actions"), id="seq-midi-take",
+        )
+        self._record_state: dict[str, Any] | None = None
         self._phrase_form = Vertical(
             Horizontal(Label("Loop beats"), self._length, classes="library-row"),
             Label("Start · Pitch · Length · Velocity (Enter on a note to edit)"),
             self._events,
             Horizontal(*self._note_fields, classes="library-row"),
-            Horizontal(self._apply_note, self._new_note, self._remove_note, classes="library-actions"),
+            Horizontal(self._apply_note, self._new_note, self._remove_note, self._record, classes="library-actions"),
             id="seq-phrase-draft",
+        )
+        self._definition_controls = Horizontal(
+            self._records, self._name_input, self._save, self._reload, classes="library-row",
         )
 
     def compose(self) -> ComposeResult:
-        yield Horizontal(self._records, self._name_input, self._save, self._reload, classes="library-row")
+        yield self._definition_controls
         yield self._pattern_form
         yield self._phrase_form
+        yield self._record_form
 
     def on_mount(self) -> None:
         self._pattern_form.display = False
         self._phrase_form.display = False
+        self._record_form.display = False
         self._save.disabled = True
 
     @property
@@ -97,6 +113,84 @@ class LauncherEditor(Vertical):
 
     def _note_dirty(self) -> bool:
         return tuple(field.value for field in self._note_fields) != self._note_base
+
+    @property
+    def capture_open(self) -> bool:
+        return self._record_form.display
+
+    @property
+    def capture_running(self) -> bool:
+        return self._record_state is not None and self._record_state["state"] in ("armed", "recording")
+
+    def _record_command(self, command: str, **fields: object) -> None:
+        if self._submit({"record": command, **fields}):
+            self.disabled = True
+
+    def _arm_recording(self) -> None:
+        target = self._record_target.value
+        if not isinstance(target, int):
+            self._report("Choose a routed VCV or Pd track first.")
+            return
+        try:
+            length = beat_ticks(self._length.value)
+        except ValueError as error:
+            self._report(str(error))
+            return
+        self._record_command("arm", track=target, length=length)
+
+    def record_reply(self, data: dict[str, Any] | None, *, command: bool = True) -> None:
+        if command:
+            self.disabled = False
+        if data is None or data == self._record_state:
+            return
+        self._record_state = data
+        state = data["state"]
+        if state in ("idle", "used"):
+            self._record_form.display = False
+            self._definition_controls.display = True
+            self._phrase_form.display = True
+            if state == "used":
+                self._notes = [tuple(note) for note in data["notes"]]
+                self._length.value = beat_text(data["length"])
+                self._changed = True
+                self._refresh_notes()
+                self._load_note(None)
+                self._report("Take in draft. Edit or Save to publish the phrase.")
+            self._record.focus()
+            return
+        self._record_form.display = True
+        self._definition_controls.display = False
+        self._phrase_form.display = False
+        self._arm.disabled = True
+        self._record_target.disabled = state != "setup"
+        self._use.disabled = state != "ready" or data["count"] == 0
+        if state == "setup":
+            choices = [(f"{row['track']:02} · {terminal_literal(row['name'])}", row["track"])
+                       for row in data["targets"]]
+            self._record_target.set_options(choices)
+            self._arm.disabled = not (choices and data["connected"])
+            if choices:
+                self._record_target.value = choices[0][1]
+                self._record_target.focus()
+            if not data["connected"]:
+                message = "Connect a generic MIDI input in F5 MIDI first."
+            elif not choices:
+                message = "Assign a generic MIDI channel to a VCV or Pd track first."
+            else:
+                message = f"Record one pass ({self._length.value or 'unspecified'} beats). Use take replaces the draft notes."
+        elif state == "armed":
+            message = f"Armed · track {data['track']} · starts at shared bar {data['bar']}"
+        elif state == "recording":
+            elapsed = data["position"] / TICKS_PER_BEAT
+            message = f"Recording track {data['track']} · {elapsed:.1f} / {beat_text(data['length'])} beats"
+        elif state == "ready":
+            message = (f"Take ready · {data['count']} notes · Use take or discard."
+                       if data["count"] else "No notes recorded. Discard to return to the draft.")
+            target = self._discard if self._use.disabled else self._use
+            target.focus()
+        else:
+            message = f"Recording cancelled · {data['reason']}"
+        self._record_status.update(message)
 
     def open(self, kind: str) -> None:
         if self.kind != kind:
@@ -283,6 +377,17 @@ class LauncherEditor(Vertical):
         elif event.button is self._new_note:
             self._load_note(None)
             self._start.focus()
+        elif event.button is self._record:
+            if self._note_dirty():
+                self._report("Apply the current note fields or choose New note first.")
+            else:
+                self._record_command("options")
+        elif event.button is self._arm:
+            self._arm_recording()
+        elif event.button is self._discard:
+            self._record_command("cancel")
+        elif event.button is self._use:
+            self._record_command("use")
         elif event.button is self._remove_note and self._note_index is not None:
             del self._notes[self._note_index]
             self._changed = True

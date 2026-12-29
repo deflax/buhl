@@ -14,6 +14,7 @@ from vcpi.controllers.beatstep_pro import BeatStepProController
 from vcpi.controllers.xone_k2 import XoneK2Controller
 from vcpi.controllers.held_midi import HeldNudges
 from vcpi.midi import list_midi_input_ports, list_midi_output_ports, resolve_midi_index
+from vcpi.phrase_recorder import PhraseRecorder
 
 logger = logging.getLogger(__name__)
 _DISCOVERY_INTERVAL = 2.0
@@ -30,6 +31,7 @@ class MidiPorts:
         self._monitor: threading.Thread | None = None
         self._nudges = HeldNudges(engine)
         self.monitor = MidiMonitor()
+        self.phrase_recorder = PhraseRecorder(engine, timeline)
         self.inputs: list[MidiInputController] = []
         self.preferred_inputs: list[str] = []
         self.preferred_midimix_ports: dict[str, str | None] = {"input": None, "output": None}
@@ -71,6 +73,7 @@ class MidiPorts:
                 ctrl.clear_deck_holds()
             self.beatstep.release_input_holds()
             self.xonek2.release_input_holds()
+            self.phrase_recorder.cancel()
             yield
 
     @contextmanager
@@ -80,6 +83,7 @@ class MidiPorts:
             for ctrl in self.inputs:
                 stack.enter_context(ctrl.route_change(channel))
             yield
+            self.phrase_recorder.routes_changed()
 
     def clear_track_holds(self, track_index, *, generation, bank_id=None):
         with self._lock:
@@ -87,6 +91,7 @@ class MidiPorts:
                 ctrl.clear_deck_holds(track_index=track_index, generation=generation, bank_id=bank_id)
 
     def close(self):
+        self.phrase_recorder.cancel()
         self._stop.set()
         if self._monitor is not None and self._monitor.ident is not None:
             self._monitor.join()
@@ -352,7 +357,8 @@ class MidiPorts:
                 raise ValueError("Xone:K2 input is already owned by its controller integration")
             if self.midimix.input_port_name == name:
                 raise ValueError("MIDI Mix input is already owned by its controller integration")
-            ctrl = MidiInputController(self.engine, nudges=self._nudges, monitor=self.monitor)
+            ctrl = MidiInputController(self.engine, nudges=self._nudges, monitor=self.monitor,
+                                      on_phrase_note=self.phrase_recorder.note)
             ctrl.open(name)
             if not restoring:
                 self._reassign_input(None, name, names)

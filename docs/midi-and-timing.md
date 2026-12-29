@@ -397,6 +397,15 @@ Set its loop length in beats, then enter a start, pitch (or chord such as
 `C4+E4`), note length and velocity. **Add note** stages the notes; select a
 note to update or remove it. **Save** publishes the phrase.
 
+To play a phrase in instead, connect a generic MIDI input and route its
+channel to a VCV or Pd track. Set **Loop beats**, choose **Record MIDI**,
+pick the track, then **Arm**. Capture starts on the next shared bar while the
+transport is running and stops after one pass. Notes keep their played timing,
+length and velocity; notes held at the end are cut at the loop boundary.
+**Use take** replaces the draft's notes; **Discard / Back** leaves them alone.
+Neither saves or launches the phrase. Stopping transport during capture
+cancels the take. Deck and loop tracks aren't recording targets.
+
 In **F6 Sequencer → Patterns**, pick a saved pattern or **New pattern**, then
 choose **Keep playing**, **Play** a named phrase, or **Stop sequencing** for a
 track. **Save** changes the definition without launching it; use **Queue**

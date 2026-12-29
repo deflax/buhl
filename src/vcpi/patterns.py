@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from vcpi.timeline import TimelineSnapshot
 
 TICKS_PER_BEAT = 960
+MAX_PHRASE_TICKS = 256 * TICKS_PER_BEAT
 _NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}")
 _EPSILON = 1e-6  # Round-off tolerance in ticks, not a scheduling window.
 
@@ -62,7 +63,7 @@ class Phrase:
 
     @classmethod
     def build(cls, length: int, notes: Sequence[Sequence[int]]) -> Phrase:
-        length = _int(length, 1, 256 * TICKS_PER_BEAT, "Phrase length in ticks")
+        length = _int(length, 1, MAX_PHRASE_TICKS, "Phrase length in ticks")
         if not isinstance(notes, (list, tuple)):
             raise ValueError("Expected a list of phrase notes.")
         events: list[PhraseNote] = []
