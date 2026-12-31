@@ -235,7 +235,7 @@ class DeckSocketTests(unittest.TestCase):
                     waveform_markers=(0.8,), loop_state="resize queued", loop_start=24.0,
                     loop_bars=4, active_loop_bars=8, loading=True, requested_seek=47.5)
         view = self.request(track=2)["timeline"]
-        self.assertEqual(view["levels"], "0ff0")
+        self.assertEqual(view["waveform"], "0f6337f00201")
         self.assertEqual(view["phrases"], [0.2, 0.6])
         self.assertEqual((view["position"], view["cue"], view["pending"]), (30.25, 0, 47.5))
         self.assertEqual(view["loop"], [24, 40])  # Held eight bars, not the requested four.
@@ -243,7 +243,7 @@ class DeckSocketTests(unittest.TestCase):
         deck.update(requested_track_id="slow")
         switching = self.request(track=2)
         self.assertEqual((switching["loaded"], switching["requested"]), ("fast", "slow"))
-        self.assertEqual(switching["timeline"]["levels"], view["levels"])
+        self.assertEqual(switching["timeline"]["waveform"], view["waveform"])
         self.assertEqual(switching["timeline"]["phrases"], view["phrases"])
         self.assertIsNone(switching["timeline"]["pending"])
 
@@ -251,7 +251,7 @@ class DeckSocketTests(unittest.TestCase):
                     waveform_overview_markers=(), loop_state="off", cue_set=False)
         committed = self.request(track=2)
         self.assertEqual(committed["loaded"], "slow")
-        self.assertEqual(committed["timeline"]["levels"], "30")
+        self.assertEqual(committed["timeline"]["waveform"], "300000")
         self.assertEqual(committed["timeline"]["phrases"], [])
         self.assertIsNone(committed["timeline"]["loop"])
         self.assertIsNone(committed["timeline"]["cue"])
@@ -259,7 +259,7 @@ class DeckSocketTests(unittest.TestCase):
     def test_timeline_can_show_position_before_analysis_and_omits_an_unstarted_loop(self):
         self.deck.deck.update(position=2.5, duration=12.0, loop_state="armed", bpm=120)
         view = self.request(track=2, generation=11, song_id="fast", action="cue_set")["timeline"]
-        self.assertIsNone(view["levels"])
+        self.assertIsNone(view["waveform"])
         self.assertEqual(view["position"], 2.5)
         self.assertIsNone(view["loop"])
         self.deck.deck.update(track_id=None, duration=0)

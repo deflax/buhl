@@ -28,7 +28,7 @@ def _timeline(deck: dict, switching: bool, cue: float | None) -> dict[str, objec
     # The overview interleaves RMS, bass and treble. Never use the paused cue window.
     waveform = deck.get("waveform")
     return {
-        "levels": waveform[::3].hex() if waveform else None,
+        "waveform": waveform.hex() if waveform else None,
         "duration": duration, "position": deck.get("position", 0.0), "cue": cue,
         "phrases": deck.get("waveform_overview_markers", ()),
         "pending": deck.get("requested_seek") if deck.get("loading") and not switching else None,

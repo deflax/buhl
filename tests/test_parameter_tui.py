@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from prompt_toolkit.buffer import Buffer
+from rich.console import Console
 from rich.text import Text
 from textual.widgets import Input, OptionList
 
@@ -17,6 +18,7 @@ from vcpi.audio_state import ParameterSnapshot, PluginSnapshot, TrackSnapshot
 from vcpi.commands.parameter_panel import PARAMETER_PANEL_REQUEST, parameter_panel_request
 from vcpi.commands.track_setup import TRACK_SETUP_REQUEST
 from vcpi.models import TrackFocus
+from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN, VIOLACEA_VIOLET
 from vcpi.presentation.tui.controls import TrackWorkspace
 from vcpi.presentation.tui.panels import _PanelApp
 from vcpi.server import VcpiServer
@@ -144,7 +146,8 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
     async def test_playlist_keeps_track_browser_and_retains_song_selection_and_transport(self):
         self.track.deck.update(
             tracks=[{"id": str(i), "title": f"Song {i}"} for i in range(1, 13)],
-            track_id="1", requested_track_id="1", duration=90, waveform=b"\x80\x00\x00")
+            track_id="1", requested_track_id="1", duration=90,
+            waveform=bytes((128, 255, 0, 128, 0, 0, 128, 0, 255, 0, 0, 0)))
         async with self.app.run_test(size=(100, 26)) as pilot:
             await self.settle(pilot)
             screen = self.app.screen
@@ -159,6 +162,15 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(toggle.region.y, clear.region.y)
             self.assertEqual(toggle.region.x, clear.region.right + 1)
             self.assertLess(toggle.region.y, timeline.region.y)
+            wave = timeline.render()
+            width = timeline.content_size.width
+            samples = [2 * (width + 1) + width * i // 8 for i in (1, 3, 5, 7)]
+            self.assertEqual("".join(wave.plain[i] for i in samples), "███·")
+            console = Console()
+            styles = [wave.get_style_at_offset(console, i) for i in samples]
+            self.assertEqual([style.color.name if style.color else None for style in styles],
+                             [VIOLACEA_VIOLET.lower(), DVAISKA_GREEN.lower(), BANGFACE_YELLOW.lower(), None])
+            self.assertTrue(styles[-1].dim)
             self.assertLess(play.region.y, slider.region.y)
             sidebar = tracks.region
 
@@ -167,6 +179,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             await pilot.click(play)
             await self.settle(pilot)
             self.assertTrue(self.track.deck["play"])
+            self.assertEqual(timeline.render().plain.splitlines()[:3], wave.plain.splitlines()[:3])
 
             tracks.focus()
             await pilot.press("enter")

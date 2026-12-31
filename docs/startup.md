@@ -199,8 +199,10 @@ Loop tracks have **Rec** beside **Play/Pause** instead.
 #### Deck Timeline
 
 Above the playlist, the loaded song’s ID and read-only waveform stay visible
-while you browse. The timeline shows the playhead, saved cue, phrase starts,
-and active loop range. A pending seek has its own marker until it takes effect.
+while you browse. Taller bars show louder audio; violet, green, and yellow
+highlight bass-, mid-, and treble-heavy sections, respectively. The timeline
+shows the playhead, saved cue (orange), phrase starts, and active loop range.
+A pending seek has its own marker until it takes effect.
 An armed loop has no range until it starts; a queued resize or exit still shows
 the current loop bounds. While another song is buffering, the ID and waveform
 stay on the loaded song.
