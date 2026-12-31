@@ -15,7 +15,7 @@ from vcpi.controllers.beatstep_pro import BeatStepProController
 from vcpi.controllers.xone_k2 import XoneK2Controller
 from vcpi.controllers.held_midi import HeldNudges
 from vcpi.midi import list_midi_input_ports, list_midi_output_ports, resolve_midi_index
-from vcpi.phrase_recorder import PhraseRecorder
+from vcpi.phrase_recorder import BEATSTEP_REC_OWNER, PhraseRecorder
 
 logger = logging.getLogger(__name__)
 _DISCOVERY_INTERVAL = 2.0
@@ -74,6 +74,10 @@ class MidiPorts:
                 label = "a generic MIDI input" if source == "generic" else "BeatStep Pro"
                 raise ValueError(f"Connect {label} in F5 MIDI first.")
             return self.phrase_recorder.arm(owner, track_index, length, source=source, inputs=inputs, routes=routes)
+
+    def arm_beatstep_recording(self, index: int) -> dict:
+        return self.arm_phrase_recording(BEATSTEP_REC_OWNER, index, self.phrase_recorder.capture_length(index),
+                                         source="beatstep")
 
     def start_monitor(self):
         self._monitor = threading.Thread(target=self._monitor_ports, name="vcpi-midi-discovery", daemon=True)

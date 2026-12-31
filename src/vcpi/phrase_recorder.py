@@ -9,6 +9,7 @@ import math
 from threading import Lock
 from typing import TYPE_CHECKING
 
+from vcpi.models import NUM_TRACKS
 from vcpi.patterns import MAX_PHRASE_TICKS, TICKS_PER_BEAT
 
 if TYPE_CHECKING:
@@ -23,11 +24,17 @@ logger = logging.getLogger(__name__)
 _MAX_NOTES = 2048
 _EPSILON = 1e-6
 _Note = tuple[int, int, int, int]
+BEATSTEP_REC_OWNER = object()
+
+
+def _validate_length(length: int) -> None:
+    if type(length) is not int or not 1 <= length <= MAX_PHRASE_TICKS:
+        raise ValueError(f"Phrase length must be positive and no longer than {MAX_PHRASE_TICKS // TICKS_PER_BEAT} beats.")
 
 
 @dataclass
 class _Take:
-    owner: str
+    owner: object
     track: int
     generation: int
     source: str
@@ -52,6 +59,34 @@ class PhraseRecorder:
         self._timeline = timeline
         self._lock = Lock()
         self._take: _Take | None = None
+        self._default_length = round(timeline.BAR * TICKS_PER_BEAT)
+        self._capture_lengths: dict[int, int] = {}
+
+    def capture_length(self, index: int) -> int:
+        with self._lock:
+            return self._capture_lengths.get(index, self._default_length)
+
+    def capture_lengths(self) -> dict[int, int]:
+        with self._lock:
+            return self._capture_lengths.copy()
+
+    def restore_capture_lengths(self, lengths: dict[int, int]) -> None:
+        with self._lock:
+            self._capture_lengths = {index: length for index, length in lengths.items()
+                                     if length != self._default_length}
+
+    def set_capture_length(self, index: int, length: int) -> None:
+        if type(index) is not int or not 0 <= index < NUM_TRACKS:
+            raise ValueError(f"Track must be 1–{NUM_TRACKS}.")
+        _validate_length(length)
+        with self._lock:
+            self._remember_length(index, length)
+
+    def _remember_length(self, index: int, length: int) -> None:
+        if length == self._default_length:
+            self._capture_lengths.pop(index, None)
+        else:
+            self._capture_lengths[index] = length
 
     @staticmethod
     def _channels(routes: Mapping[int, int], index: int) -> frozenset[int]:
@@ -61,11 +96,10 @@ class PhraseRecorder:
         bar = self._timeline.BAR
         return (math.floor(beat / bar) + 1) * bar
 
-    def arm(self, owner: str, index: int, length: int, *, source: str,
+    def arm(self, owner: object, index: int, length: int, *, source: str,
             inputs: tuple[BeatStepProController | MidiInputController, ...],
             routes: Mapping[int, int]) -> dict[str, object]:
-        if type(length) is not int or not 1 <= length <= MAX_PHRASE_TICKS:
-            raise ValueError(f"Phrase length must be positive and no longer than {MAX_PHRASE_TICKS // TICKS_PER_BEAT} beats.")
+        _validate_length(length)
         with self._lock:
             if self._take is not None and self._take.state in ("armed", "recording", "ready"):
                 raise ValueError("A MIDI take is already open. Finish or cancel it before arming another.")
@@ -77,12 +111,24 @@ class PhraseRecorder:
             sample = self._timeline.snapshot()
             self._take = take = _Take(owner, index, track.generation, source, inputs, channels, length,
                                       self._next_bar(sample.beat), sample.revision, sample.stop_revision)
+            self._remember_length(index, length)
             return self._view(take)
 
     def cancel(self, owner: str | None = None) -> None:
         with self._lock:
             if self._take is not None and (owner is None or self._take.owner == owner):
                 self._take = None
+
+    def cancel_beatstep(self) -> bool:
+        """Only the physical Rec button owns this take; F6 may have its own."""
+        with self._lock:
+            take = self._take
+            if take is None or take.owner is not BEATSTEP_REC_OWNER or take.state not in ("armed", "recording"):
+                return False
+            self._interrupt(take, "Cancelled with BeatStep Rec.")
+            if take.state == "cancelled":
+                logger.info("[SEQ] BeatStep Rec cancelled on track %d", take.track + 1)
+            return True
 
     def routes_changed(self) -> None:
         with self._lock:
@@ -187,12 +233,15 @@ class PhraseRecorder:
                 "bar": round(take.start / self._timeline.BAR) + 1,
                 "count": len(take.notes), "position": take.position, "length": take.length}
 
-    def read(self, owner: str) -> dict[str, object]:
+    def read(self, owner: object) -> dict[str, object]:
         with self._lock:
             take = self._take
             if take is None or take.owner != owner:
                 return {"state": "idle"}
             return self._view(take)
+
+    def read_beatstep(self) -> dict[str, object]:
+        return self.read(BEATSTEP_REC_OWNER)
 
     def poll(self, publish: Callable[[int, int, list[_Note]], str]) -> None:
         """Finalize one pass on the daemon thread, never in the MIDI callback."""
@@ -207,6 +256,8 @@ class PhraseRecorder:
                 return
             if not take.notes:
                 take.state = "empty"
+                if take.owner is BEATSTEP_REC_OWNER:
+                    logger.info("[SEQ] BeatStep Rec found no notes on track %d", take.track + 1)
                 return
         try:
             name = publish(take.track + 1, take.length, take.notes)
@@ -219,3 +270,5 @@ class PhraseRecorder:
             with self._lock:
                 take.state = "saved"
                 take.name = name
+            if take.owner is BEATSTEP_REC_OWNER:
+                logger.info("[SEQ] BeatStep Rec saved %s on track %d", name, take.track + 1)

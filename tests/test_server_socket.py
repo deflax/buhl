@@ -27,6 +27,7 @@ from vcpi.host import VcpiCore
 from vcpi.link import LinkSync
 from vcpi.models import NUM_TRACKS
 from vcpi.paths import connect_socket
+from vcpi.phrase_recorder import PhraseRecorder
 from vcpi.sequencer import Sequencer
 from vcpi.server import VcpiServer, _CommandRequest
 from vcpi.sessions import persistence
@@ -678,6 +679,7 @@ class SequencerPanelSocketTests(unittest.TestCase):
                    + [None] * (NUM_TRACKS - 1),
         )
         self.host = SimpleNamespace(timeline=self.timeline, engine=self.engine)
+        self.host.midi = SimpleNamespace(phrase_recorder=PhraseRecorder(self.engine, self.timeline))
         self.seq = self.host.sequencer = Sequencer(self.host)
         self.addCleanup(self.seq.stop)
         enter_context(self, patch.object(self.seq, "start", side_effect=lambda: setattr(self.seq, "_running", True)))

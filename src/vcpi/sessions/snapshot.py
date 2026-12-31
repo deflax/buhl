@@ -28,7 +28,11 @@ def snapshot(host: VcpiCore, native_states: dict[int, bytes] | None = None) -> d
     phrase_set, launcher = host.sequencer.checkpoint_launcher()
     bpm = host.timeline.bpm
     with host.engine.state_lock:
-        return _snapshot_cached(host, phrase_set, launcher, bpm, native_states)
+        data = _snapshot_cached(host, phrase_set, launcher, bpm, native_states)
+    # Capture preferences belong to the session, independent of the raw take journal.
+    if lengths := host.midi.phrase_recorder.capture_lengths():
+        data["phrase_capture_lengths"] = {str(index + 1): ticks for index, ticks in lengths.items()}
+    return data
 
 
 def _snapshot_cached(host: VcpiCore, phrase_set: str, launcher, bpm: float, native_states) -> dict:

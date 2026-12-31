@@ -36,6 +36,7 @@ class SequencerEditorTests(unittest.IsolatedAsyncioTestCase):
         )
         host.engine.tracks[4] = SimpleNamespace(name="BeatStep Lead", source_type="pd", generation=2)
         host.midi = MidiPorts(host.engine, host.timeline, TrackFocus(), ScreenPages(), None)
+        self.ports = host.midi
         self.addCleanup(host.midi.close)
         self.recorder = host.midi.phrase_recorder
         self.beatstep = host.midi.beatstep
@@ -144,6 +145,63 @@ class SequencerEditorTests(unittest.IsolatedAsyncioTestCase):
             self.app.screen.query_one("#seq-phrase-notes", OptionList).focus()
             await pilot.press("home", "enter")
             self.assertEqual(self.app.screen.query_one("#seq-pitches", Input).value, "C4")
+
+    async def test_set_capture_length_without_input_remembers_only_that_track(self):
+        async with self.app.run_test(size=(100, 25)) as pilot:
+            await self.settle(pilot)
+            self.assertTrue(await pilot.click("#seq-tab-phrases"))
+            slot = self.app.screen.query_one("#seq-phrase-track", Select)
+            slot.value = 2
+            await pilot.pause()
+            self.assertTrue(await pilot.click("#seq-record-midi"))
+            await self.settle(pilot)
+            self.assertTrue(self.app.screen.query_one("#seq-record-arm").disabled)
+            self.fill(record_length="8")
+            self.assertTrue(await pilot.click("#seq-record-set-length"))
+            await self.settle(pilot)
+            self.assertEqual(self.recorder.read("test-panel")["state"], "idle")
+            for track, expected in ((5, "4"), (2, "8")):
+                self.assertTrue(await pilot.click("#seq-record-back"))
+                await self.settle(pilot)
+                slot.value = track
+                await pilot.pause()
+                self.assertTrue(await pilot.click("#seq-record-midi"))
+                await self.settle(pilot)
+                self.assertEqual(self.app.screen.query_one("#seq-record-length", Input).value, expected)
+
+    @unittest.skipUnless(HAS_MIDO, "MIDI ingress requires mido")
+    async def test_hardware_capture_refreshes_choices_without_taking_over_draft(self):
+        async with self.app.run_test(size=(100, 25)) as pilot:
+            await self.settle(pilot)
+            self.assertTrue(await pilot.click("#seq-tab-phrases"))
+            self.app.screen.query_one("#seq-phrase-track", Select).value = 5
+            await pilot.pause()
+            self.fill(name="lead", note_start="0", pitches="C4", note_length="1")
+            pitches = self.app.screen.query_one("#seq-pitches", Input)
+            pitches.focus()
+            status = self.app.screen.query_one("#seq-beatstep")
+            self.ports.arm_beatstep_recording(4)
+            self.app.screen._read()
+            await self.settle(pilot)
+            self.assertIn("armed", str(status.render()))
+            self.assertFalse(self.app.screen.query_one("#seq-midi-take").display)
+            self.now = 2
+            self.beatstep.on_midi(([0x90, 62, 92], 0))
+            self.now = 4
+            self.sequencer.poll_recording()
+            self.app.screen._read()
+            await self.settle(pilot)
+            self.assertIn("saved take-01", str(status.render()))
+            self.assertTrue(pitches.has_focus)
+            self.assertEqual(pitches.value, "C4")
+            self.assertTrue(await pilot.click("#seq-apply-note"))
+            self.assertTrue(await pilot.click("#seq-save-definition"))
+            await self.settle(pilot)
+            self.assertEqual(set(self.sequencer.launcher_snapshot()["phrases"]["5"]), {"lead", "take-01"})
+            self.app.screen.query_one("#seq-record", Select).value = "take-01"
+            await pilot.pause()
+            self.assertEqual(self.app.screen.query_one("#seq-name", Input).value, "take-01")
+            self.launch.assert_not_called()
 
     @unittest.skipUnless(HAS_MIDO, "MIDI ingress requires mido")
     async def test_recorder_needs_a_route_to_the_selected_track_and_no_draft_name(self):

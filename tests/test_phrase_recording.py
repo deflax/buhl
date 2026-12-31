@@ -9,11 +9,12 @@ import unittest
 from unittest.mock import Mock, patch
 
 from _test_context import enter_context
-from vcpi.commands.sequencer_panel import SEQUENCER_PANEL_REQUEST
+from vcpi.commands.sequencer_panel import SEQUENCER_PANEL_REQUEST, sequencer_panel_request
 from vcpi.deps import HAS_MIDO, mido
+from vcpi.host import VcpiCore
 from vcpi.link import LinkSync
 from vcpi.midi_ports import MidiPorts
-from vcpi.models import NUM_TRACKS, ScreenPages, TrackFocus
+from vcpi.models import InstrumentTrack, NUM_TRACKS, ScreenPages, TrackFocus
 from vcpi.sequencer import Sequencer
 from vcpi.server import VcpiServer, _CommandRequest
 from vcpi.sessions import persistence
@@ -62,6 +63,8 @@ class PhraseRecordingTests(unittest.TestCase):
     def record(self, action, *, client="A", **fields):
         if action == "arm":
             fields.setdefault("source", "generic")
+        if action == "options":
+            fields.setdefault("track", 1)
         payload = json.dumps({"record": action, **fields})
         result, _ = self.server._run_command(SEQUENCER_PANEL_REQUEST + " " + payload, client)
         assert result is not None
@@ -325,3 +328,99 @@ class PhraseRecordingTests(unittest.TestCase):
         self.assertEqual(take["state"], "failed")
         self.assertIn("disk full", take["reason"])
         self.assertEqual(self.seq.launcher_snapshot()["phrases"], {})
+
+
+@unittest.skipUnless(HAS_MIDO, "MIDI ingress requires mido")
+class BeatStepHardwareRecordingTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(enter_context(self, TemporaryDirectory()))
+        self.host = VcpiCore(session_path=str(root / "session.json"))
+        self.addCleanup(self.host.shutdown, save=False)
+        self.host._stop_deck_clock()
+        self.now = 0.0
+        self.host.timeline._clock = lambda: self.now
+        self.host.timeline.start()
+        self.beatstep = self.host.midi.beatstep
+        enter_context(self, patch.object(type(self.beatstep), "input_port_name", "BeatStep Pro"))
+        enter_context(self, patch.object(self.host.engine, "enqueue_midi"))
+        self.host.engine.tracks[0] = InstrumentTrack("Other synth", "", None, source_type="pd", generation=11)
+        self.host.engine.tracks[4] = InstrumentTrack("Lead", "", None, source_type="pd", generation=55)
+        self.host.engine.tracks[5] = InstrumentTrack("Bass", "", None, source_type="vcv", generation=66)
+        self.recorder = self.host.midi.phrase_recorder
+
+    def step(self, track):
+        cc = self.beatstep.profile.button_numbers[track - 1]
+        self.send(0xBF, cc, 127)
+        self.send(0xBF, cc, 0)
+
+    def send(self, *raw):
+        self.beatstep.on_midi((list(raw), 0))
+
+    def rec(self, *, dispatch=True):
+        self.send(0xF0, 0x7F, 0x7F, 0x06, 0x06, 0xF7)
+        if dispatch:
+            self.host.poll_beatstep_record()
+
+    def test_hardware_arm_pins_focus_and_records_the_configured_pass_without_a_panel(self):
+        response = sequencer_panel_request(self.host, '{"record":"length","track":5,"length":7680}', "panel")
+        self.assertEqual(response["recording"]["length"], 7680)
+        self.step(5)
+        self.rec(dispatch=False)
+        self.step(6)
+        self.host.poll_beatstep_record()
+        take = self.recorder.read_beatstep()
+        self.assertEqual((take["state"], take["track"], take["bar"], take["length"]), ("armed", 5, 2, 7680))
+        self.assertEqual(self.recorder.capture_length(5), 3840)  # Track 6 stays at one bar.
+        self.assertEqual(self.recorder.read("panel"), {"state": "idle"})
+
+        self.now = 2
+        self.send(0x90, 62, 92)
+        self.send(0x91, 48, 80)
+        self.now = 2.5
+        self.send(0x80, 62, 0)
+        self.send(0x81, 48, 0)
+        self.now = 4
+        self.host.sequencer.poll_recording()
+        self.assertEqual(self.recorder.read_beatstep()["state"], "recording")
+        self.now = 6
+        self.host.sequencer.poll_recording()
+        self.assertEqual(self.recorder.read_beatstep()["state"], "saved")
+        self.assertEqual(self.host.sequencer.launcher_snapshot(), {
+            "phrases": {"5": {"take-01": {"length": 7680, "notes": [[0, 62, 960, 92]]}}},
+            "patterns": {},
+        })
+        self.assertIsNone(self.host.sequencer.launcher_view()["queued"])
+
+    def test_second_press_cancels_hardware_take_but_leaves_panel_take_armed(self):
+        self.step(5)
+        self.rec()
+        self.step(1)
+        self.rec()
+        self.assertEqual(self.recorder.read_beatstep()["state"], "cancelled")
+        self.step(5)
+        self.rec()
+        self.now = 2
+        self.send(0x90, 60, 90)
+        self.step(6)
+        self.rec()
+        self.assertEqual(self.recorder.read_beatstep()["state"], "cancelled")
+        self.now = 4
+        self.host.sequencer.poll_recording()
+        self.assertEqual(self.host.sequencer.launcher_snapshot()["phrases"], {})
+
+        self.host.midi.arm_phrase_recording("panel", 4, 3840, source="beatstep")
+        self.step(5)
+        self.rec()
+        self.assertEqual(self.recorder.read("panel")["state"], "armed")
+
+    def test_rec_ignores_outside_lanes_empty_tracks_and_retired_targets(self):
+        for track in (1, 7):
+            with self.subTest(track=track):
+                self.step(track)
+                self.rec()
+                self.assertEqual(self.recorder.read_beatstep()["state"], "idle")
+        self.step(5)
+        self.rec(dispatch=False)
+        self.host.engine.tracks[4] = InstrumentTrack("New", "", None, source_type="pd", generation=56)
+        self.host.poll_beatstep_record()
+        self.assertEqual(self.recorder.read_beatstep()["state"], "idle")

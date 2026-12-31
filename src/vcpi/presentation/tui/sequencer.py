@@ -9,6 +9,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Label, Select, Static
 
+from vcpi.patterns import TICKS_PER_BEAT, beat_text
 from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.presentation.tui import BANGFACE_YELLOW, DVAISKA_GREEN
 from vcpi.presentation.tui.launcher_editor import LauncherEditor
@@ -28,6 +29,7 @@ class SequencerPanel(PanelScreen):
     SequencerPanel #seq-launcher Button { margin-top: 1; }
     SequencerPanel Button { min-width: 10; width: auto; }
     SequencerPanel .seq-actions Button { margin-right: 1; }
+    SequencerPanel #seq-beatstep { width: 1fr; }
     """
 
     def __init__(self, request: Callable[[dict[str, object]], None]):
@@ -36,10 +38,12 @@ class SequencerPanel(PanelScreen):
         self._inflight: dict[str, object] | None = None
         self._queued: dict[str, object] | None = None
         self._launcher_view: dict[str, Any] | None = None
+        self._beatstep_view: dict[str, Any] | None = None
         self._names: list[str] = []
         self._status = Static("Reading sequencer…", classes="seq-line", markup=False)
         self._launch_status = Static("Reading pattern launcher…", classes="seq-line", markup=False)
         self._playing = Static(classes="seq-line", markup=False)
+        self._beatstep = Static("", id="seq-beatstep", markup=False)
         self._pattern: Select[str] = Select([], prompt="Pattern to queue", id="seq-pattern")
         self._launch = Button("Queue", id="seq-launch", classes="panel-action", disabled=True)
         self._cancel_launch = Button("Cancel launch", id="seq-cancel-launch", classes="panel-action", disabled=True)
@@ -50,7 +54,7 @@ class SequencerPanel(PanelScreen):
     def compose_page(self) -> ComposeResult:
         with Vertical(classes="split-page"):
             yield Label("Sequencer", classes="panel-heading")
-            yield Horizontal(self._patterns_tab, self._phrases_tab, classes="seq-actions")
+            yield Horizontal(self._patterns_tab, self._phrases_tab, self._beatstep, classes="seq-actions")
             yield Horizontal(self._pattern, self._launch, self._cancel_launch, id="seq-launcher")
             yield self._launch_status
             yield self._playing
@@ -83,10 +87,14 @@ class SequencerPanel(PanelScreen):
 
     def _read(self) -> None:
         if self._inflight is None and not self.departing:
-            self._send({"record": "read"} if self._library_editor.capture_running else {})
+            editor = self._library_editor
+            self._send({"record": "read"} if editor.capture_running else {"library_revision": editor.library_revision})
 
     def _submit(self, payload: dict[str, object]) -> bool:
-        if self._queued is not None or (self._inflight and self._inflight != {"record": "read"}):
+        if self._queued is not None:
+            return False
+        if (self._inflight is not None and "library_revision" not in self._inflight
+                and self._inflight.get("record") != "read"):
             return False
         self._status.update("Applying change…")
         if self._inflight is None:
@@ -150,6 +158,10 @@ class SequencerPanel(PanelScreen):
             self._show_launcher(data["launcher"])
             if "recording" in data:
                 self._library_editor.record_reply(data, command=False)
+            elif "editor" in data and not self._library_editor.disabled:
+                self._library_editor.refresh_library(data["editor"])
+            if "beatstep_recording" in data:
+                self._show_beatstep(data["beatstep_recording"])
         self._inflight = None
         if self._queued is not None:
             payload, self._queued = self._queued, None
@@ -162,6 +174,26 @@ class SequencerPanel(PanelScreen):
             self._pattern.set_options((name, name) for name in sorted(names))
             if current in names:
                 self._pattern.value = current
+
+    def _show_beatstep(self, view: dict[str, Any]) -> None:
+        if view == self._beatstep_view:
+            return
+        self._beatstep_view = view
+        state = view["state"]
+        if state == "idle":
+            self._beatstep.update("")
+            return
+        message = f"BeatStep · track {view['track']} · {state}"
+        if state == "armed":
+            message += f" · bar {view['bar']} · {beat_text(view['length'])} beats"
+        elif state == "recording":
+            elapsed = view["position"] / TICKS_PER_BEAT
+            message += f" · {elapsed:.1f} / {beat_text(view['length'])} beats"
+        elif state == "saved":
+            message += f" {view['name']} · not launched"
+        elif view.get("reason"):
+            message += f" · {view['reason']}"
+        self._beatstep.update(_line(message, DVAISKA_GREEN if state == "saved" else BANGFACE_YELLOW))
 
     def _show_launcher(self, view: dict[str, Any]) -> None:
         if view == self._launcher_view:

@@ -8,10 +8,10 @@ from vcpi.audio.routes import AudioRoute
 from vcpi.deck_bank import validate_loop_bpm
 from vcpi.link import validate_bpm
 from vcpi.models import MAX_DELAY_MS, NUM_TRACKS
+from vcpi.patterns import MAX_PHRASE_TICKS, LaunchLibrary
 
 from .phrase_takes import take_set_id
 from .snapshot import SESSION_VERSION
-from vcpi.patterns import LaunchLibrary
 
 _TRACK_INDICES = {str(index + 1): index for index in range(NUM_TRACKS)}
 
@@ -35,6 +35,7 @@ class RestorePlan:
     master_effects: list[dict[str, Any]]
     routing: dict[int, int]
     launcher: LaunchLibrary
+    phrase_capture_lengths: dict[int, int]
     connections: dict[str, Any]
     skip_settings: frozenset[str]
 
@@ -130,6 +131,14 @@ def parse_session(data, skip_settings=()) -> RestorePlan:
                 else LaunchLibrary())
     if "phrase_set" in data:
         launcher.take_set = take_set_id(data["phrase_set"])
+    capture_lengths = {}
+    field = "phrase_capture_lengths"
+    for track, length in _object(data.get(field, {}), field).items():
+        if track not in _TRACK_INDICES:
+            raise ValueError(f"{field}: invalid track {track!r}; expected 1 to {NUM_TRACKS}")
+        if type(length) is not int or not 1 <= length <= MAX_PHRASE_TICKS:
+            raise ValueError(f"{field}.{track} must be an integer between 1 and {MAX_PHRASE_TICKS}")
+        capture_lengths[_TRACK_INDICES[track]] = length
 
     channels = {str(n) for n in range(1, 17)}
     routing = {}
@@ -179,4 +188,5 @@ def parse_session(data, skip_settings=()) -> RestorePlan:
     return RestorePlan(focus - 1, bpm, clock_source, link_enabled, master_gain,
                        master, keep_master, direct_outputs, track_inputs,
                        cue_device, cue_armed, cue_level, cue_mix,
-                       tracks, master_effects, routing, launcher, connections, skip_settings)
+                       tracks, master_effects, routing, launcher, capture_lengths,
+                       connections, skip_settings)

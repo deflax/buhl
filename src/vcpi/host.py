@@ -8,6 +8,7 @@ import os
 import threading
 import time
 from pathlib import Path
+from queue import SimpleQueue
 from typing import Literal, Optional
 
 from vcpi import deps
@@ -47,6 +48,7 @@ class VcpiCore:
         self._note_timers: dict[threading.Timer, tuple[int, object, int]] = {}
         self._deck_clock_stop = threading.Event()
         self._deck_clock_thread: threading.Thread | None = None
+        self._beatstep_record: SimpleQueue[tuple[int, int | None]] = SimpleQueue()
         self.engine = RemoteAudioEngine(sample_rate, buffer_size)
         try:
             self.outputs = OutputRouting(self.engine, self.track_focus)
@@ -57,7 +59,7 @@ class VcpiCore:
             self.timeline.on_clock_activity = lambda: pages.activity("overview")
             self.loop_recorder = LoopRecorder(self)
             self.midi = MidiPorts(self.engine, self.timeline, self.track_focus, pages, self.outputs.cue,
-                                  on_record=self.loop_recorder.request_from_midi)
+                                  on_record=self._request_beatstep_record)
             self.engine.on_deck_jump = self.midi.xonek2.flash_jump
             self.track_focus.add_listener(self.outputs.cue.follow_focus)
             self.track_focus.add_listener(self._follow_track_focus)
@@ -402,6 +404,37 @@ class VcpiCore:
                 del self._note_timers[timer]
                 timer.cancel()
                 raise
+
+    # -- hardware recording -------------------------------------------------
+
+    def _request_beatstep_record(self) -> None:
+        # Pin the track loaded at the press, not the focus when the daemon handles it.
+        index, _ = self.track_focus.snapshot()
+        track = self.engine.tracks[index]
+        self._beatstep_record.put((index, track.generation if track is not None else None))
+
+    def poll_beatstep_record(self) -> None:
+        if self._beatstep_record.empty():
+            return
+        index, generation = self._beatstep_record.get_nowait()
+        # An audio loop keeps the same stop gesture even after focus moves.
+        if self.loop_recorder.progress is not None:
+            self.loop_recorder.toggle_from_midi(index)
+            return
+        if self.midi.phrase_recorder.cancel_beatstep():
+            return
+        track = self.engine.tracks[index]
+        if track is None or track.generation != generation:
+            return
+        if track.source_type == "loop":
+            self.loop_recorder.toggle_from_midi(index)
+        elif track.source_type in ("vcv", "pd") and index in self.midi.beatstep.sequence_routes.values():
+            try:
+                take = self.midi.arm_beatstep_recording(index)
+            except ValueError as error:
+                logger.info("[SEQ] BeatStep Rec: %s", error)
+            else:
+                logger.info("[SEQ] BeatStep Rec armed on track %d for shared bar %s", index + 1, take["bar"])
 
     # -- audio / link --------------------------------------------------------
 

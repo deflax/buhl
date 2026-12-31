@@ -500,7 +500,8 @@ class ShutdownLifecycleTests(unittest.TestCase):
             path = Path(directory) / "vcpi.sock"
             frame = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
             display = WebDisplay(lambda now: (frame, frame), address=("127.0.0.1", 0))
-            host = SimpleNamespace(shutdown=shutdown, loop_recorder=Mock(), sequencer=Mock())
+            host = SimpleNamespace(shutdown=shutdown, loop_recorder=Mock(), sequencer=Mock(),
+                                   poll_beatstep_record=Mock())
             server = VcpiServer(host, path, web_display=display)
             listen = socket.socket.listen
 

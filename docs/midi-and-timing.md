@@ -231,6 +231,21 @@ unavailable reasons. Hardware sequencers retain their fixed routing,
 independently of focus and generic `.midi_in` routes. Their notes can be
 captured by [Record MIDI](#sequencer-commands), but don't launch buhl patterns.
 
+With the BeatStep transport configured to send **MMC Record Strobe**, select
+a track with its **CONTROL step button**, then press **Rec**. On a VCV or Pd
+track in slot 5, 6, or 7, Rec arms one pass from SEQ1, SEQ2, or DRUM
+respectively. It uses buhl's focus at the press, not the BeatStep's selected
+sequencer. The pass starts on the next shared bar and saves a new phrase
+without launching it. Press Rec again to cancel the hardware-armed pass
+instead of saving it, even if you've moved focus. The button doesn't cancel
+a take armed from F6.
+
+The default is four beats per track. To change it without arming, open
+**F6 → Phrases → Record MIDI**, enter **Capture beats**, then choose
+**Set length**. The session remembers that slot's length for the next Rec.
+On a loop track, Rec still starts audio capture immediately; an ongoing loop
+recording keeps its original Rec-to-finish gesture regardless of focus.
+
 Use the BeatStep Pro's INT sync mode to supply its own clock. Received MIDI
 Clock/Start/Continue/Stop/SPP and MMC Play/Stop/Pause feed the selected timeline
 authority. Transport output depends on the existing device settings; MMC Play
@@ -412,8 +427,8 @@ one pass. It retains played timing, lengths and velocity, clipping held notes
 at the end. Each completed, nonempty pass automatically saves a new phrase
 on its destination track (`take-01`, `take-02`, …). Each slot has its own
 numbering. Recording never overwrites or overdubs a phrase, edits a pattern,
-or queues a launch. An empty pass saves nothing. Stopping transport during
-capture cancels the take.
+or queues a launch. An empty pass saves nothing. Stopping transport before
+the end of the pass cancels the take.
 
 To capture two bars from SEQ1, set the length to eight beats and align the
 BeatStep pattern's start with the shared bar. After capture, assign the new

@@ -300,6 +300,11 @@ on the destination track (`take-01`, `take-02`, …) without overwriting or
 overdubbing a phrase, changing a pattern, or launching anything. Use **F2 Clock
 & Transport** to start or stop the shared transport.
 
+For BeatStep Pro hardware capture, focus a VCV or Pd track in slot **5–7**
+with its **CONTROL step button**, then press **Rec** (MMC Record Strobe).
+Press again to cancel. **Set length** in Record MIDI configures that slot
+without arming; hardware Rec otherwise captures one bar.
+
 ### Signal Check
 
 Press **F7** to trace a track from its configured MIDI and audio inputs

@@ -8,7 +8,6 @@ import math
 import os
 from pathlib import Path
 import re
-from queue import Empty, SimpleQueue
 from threading import Event
 from time import monotonic
 from typing import TYPE_CHECKING, Any, Literal
@@ -57,16 +56,10 @@ class LoopRecorder:
         self.directory = repo_root() / "loops"
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vcpi-loop")
         self._stop = Event()
-        self._midi: SimpleQueue[int] = SimpleQueue()
         self._take: tuple[_Capture, Future[tuple[Path, float | None, int, float] | None]] | None = None
         self._progress: RecordingProgress | None = None
         self._input_boost_db: dict[int, int] = {}
         self._status = "Idle."
-
-    def request_from_midi(self):
-        # Pin focus at the button press; leave route checks and disk I/O to the daemon.
-        index, _ = self._host.track_focus.snapshot()
-        self._midi.put(index)
 
     def catalog_for_track(self, index: int, *, deck: dict | None = None,
                           launch: Path | None = None) -> str:
@@ -251,10 +244,8 @@ class LoopRecorder:
                 self._status = f"Track {target.index + 1} recording failed: {error}"
             self._progress = None
             logger.info("[Loop] %s", self._status)
-        try:
-            index = self._midi.get_nowait()
-        except Empty:
-            return
+
+    def toggle_from_midi(self, index: int) -> None:
         try:
             logger.info("[Loop] %s", self.toggle(index=index))
         except (RuntimeError, ValueError) as error:

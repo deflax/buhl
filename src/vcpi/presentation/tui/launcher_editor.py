@@ -43,6 +43,7 @@ class LauncherEditor(Vertical):
         self._report = report
         self.kind = "pattern"
         self._view: dict[str, Any] | None = None
+        self.library_revision: int | None = None
         self._selected = ""
         self._changed = False
         self._length_base = "4"
@@ -81,13 +82,14 @@ class LauncherEditor(Vertical):
         self._record = _button("Record MIDI", "seq-record-midi")
         self._record_target: Select[tuple[int, str]] = Select([], prompt="MIDI source", id="seq-record-track")
         self._arm = _button("Arm", "seq-record-arm")
+        self._set_length = _button("Set length", "seq-record-set-length")
         self._capture_length = Input("4", placeholder="Beats to record", id="seq-record-length")
         self._back = _button("Back", "seq-record-back")
         self._record_status = Label("", id="seq-record-status", markup=False)
         self._record_form = Vertical(
             self._record_status,
             Horizontal(self._record_target, Label("Capture beats"), self._capture_length, classes="library-row"),
-            Horizontal(self._arm, self._back, classes="library-actions"), id="seq-midi-take",
+            Horizontal(self._arm, self._set_length, self._back, classes="library-actions"), id="seq-midi-take",
         )
         self._record_state: dict[str, Any] | None = None
         self._phrase_form = Vertical(
@@ -133,15 +135,18 @@ class LauncherEditor(Vertical):
         if self._submit({"record": command, **fields}):
             self.disabled = True
 
-    def _arm_recording(self) -> None:
-        target = self._record_target.value
-        if not isinstance(target, tuple):
-            self._report("Choose a MIDI source and VCV or Pd track first.")
-            return
+    def _submit_length(self, *, arm: bool) -> None:
         try:
             length = beat_ticks(self._capture_length.value)
         except ValueError as error:
             self._report(str(error))
+            return
+        if not arm:
+            self._record_command("length", track=self._slot, length=length)
+            return
+        target = self._record_target.value
+        if not isinstance(target, tuple):
+            self._report("Choose a MIDI source and VCV or Pd track first.")
             return
         track, source = target
         self._record_command("arm", track=track, length=length, source=source)
@@ -152,7 +157,7 @@ class LauncherEditor(Vertical):
         if reply is None:
             return
         data = reply["recording"]
-        if data == self._record_state:
+        if not command and data == self._record_state:
             return
         self._record_state = data
         state = data["state"]
@@ -167,8 +172,11 @@ class LauncherEditor(Vertical):
         self._phrase_form.display = False
         self._arm.disabled = True
         self._record_target.disabled = self._capture_length.disabled = state != "setup"
+        self._set_length.disabled = state != "setup"
         self._back.label = "Cancel" if self.capture_running else "Back"
         if state == "setup":
+            self._capture_length.value = beat_text(data["length"])
+            selected = self._record_target.value
             choices = []
             for row in data["targets"]:
                 track, source = row["track"], row["source"]
@@ -179,12 +187,14 @@ class LauncherEditor(Vertical):
             self._record_target.set_options(choices)
             self._arm.disabled = not choices
             if choices:
-                self._record_target.value = choices[0][1]
+                self._record_target.value = next((v for _, v in choices if v == selected), choices[0][1])
                 self._record_target.focus()
                 message = "One pass. Nonempty takes save as new phrases without changing the draft."
             else:
                 message = f"No MIDI input routed to track {self._slot}. Choose a VCV or Pd track or check F5 MIDI."
                 self._back.focus()
+            if data.get("length_saved"):
+                message = f"Track {self._slot} · capture length set to {self._capture_length.value} beats."
         elif state == "armed":
             message = f"Armed · track {data['track']} · starts at shared bar {data['bar']}"
         elif state == "recording":
@@ -203,16 +213,11 @@ class LauncherEditor(Vertical):
 
     def _show_take(self, view: dict[str, Any], name: str) -> None:
         if self.dirty:
-            entries = view["library"]["phrases"][str(self._slot)]
-            # Don't rebase an edit over a concurrent change to the same phrase.
-            if self._selected and entries.get(self._selected) != self._entries()[self._selected]:
-                return
-            self._view = view
-            self._show_records(entries)
+            self.refresh_library(view)
         else:
+            self.library_revision = view["revision"]
             self._view = view
             self._populate(name)
-            self._phrase_form.display = False
 
     def open(self, kind: str) -> None:
         if self.kind != kind:
@@ -242,12 +247,36 @@ class LauncherEditor(Vertical):
     def reply(self, request: dict[str, Any], data: dict[str, Any] | None) -> None:
         self.disabled = False
         if data is not None:
+            self.library_revision = data["revision"]
             self._view = data
             self._populate(request.get("name", self._selected))
 
-    def _entries(self) -> dict[str, Any]:
-        assert self._view is not None
-        library = self._view["library"]
+    def refresh_library(self, view: dict[str, Any]) -> None:
+        """Pick up external takes without resetting the draft or its optimistic save guard."""
+        if self._view is None:
+            self.reply({}, view)
+            return
+        self.library_revision = view["revision"]
+        entries = self._entries(view)
+        previous = self._entries()
+        changed = self._selected and entries.get(self._selected) != previous[self._selected]
+        if changed and self.dirty:
+            self._report("This definition changed elsewhere. Reload before saving.")
+            return
+        self._view = view
+        if changed:
+            self._populate(self._selected)
+        else:
+            if previous.keys() != entries.keys():
+                self._show_records(entries)
+            if self.kind == "pattern":
+                self._sync_assignment()
+
+    def _entries(self, view: dict[str, Any] | None = None) -> dict[str, Any]:
+        if view is None:
+            view = self._view
+        assert view is not None
+        library = view["library"]
         return library["patterns"] if self.kind == "pattern" else library["phrases"].get(str(self._slot), {})
 
     def _show_records(self, entries: dict[str, Any]) -> None:
@@ -265,7 +294,7 @@ class LauncherEditor(Vertical):
         self._changed = False
         self._save.disabled = False
         self._pattern_form.display = self.kind == "pattern"
-        self._phrase_form.display = self.kind == "phrase"
+        self._phrase_form.display = self.kind == "phrase" and not self.capture_open
         if self.kind == "pattern":
             self._assignments = dict(entries.get(self._selected, {}))
             self._refresh_tracks(index=0)
@@ -424,9 +453,9 @@ class LauncherEditor(Vertical):
             self._load_note(None)
             self._start.focus()
         elif event.button is self._record:
-            self._record_command("options")
-        elif event.button is self._arm:
-            self._arm_recording()
+            self._record_command("options", track=self._slot)
+        elif event.button is self._arm or event.button is self._set_length:
+            self._submit_length(arm=event.button is self._arm)
         elif event.button is self._back:
             self._record_command("cancel")
         elif event.button is self._remove_note and self._note_index is not None:

@@ -144,6 +144,10 @@ class Sequencer:
         with self._lock:
             return {"revision": self._launcher_revision, "library": self._patterns.library.snapshot()}
 
+    def launcher_editor_update(self, seen_revision: int | None):
+        with self._lock:
+            return self.launcher_editor_view() if seen_revision != self._launcher_revision else None
+
     def queue_pattern(self, name):
         with self._lock:
             self._patterns.queue(name, self._host.timeline.snapshot())

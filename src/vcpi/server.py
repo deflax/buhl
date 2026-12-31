@@ -167,6 +167,7 @@ class VcpiServer:
                 self._drain_commands()
                 if self._running and self._benchmark_owner is None:
                     self.host.loop_recorder.poll()
+                    self.host.poll_beatstep_record()
 
                 # Use the same main thread as explicit saves and plugin commands.
                 if self._running and next_save is not None and time.monotonic() >= next_save:

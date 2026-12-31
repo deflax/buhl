@@ -240,6 +240,7 @@ class DeckCLITests(unittest.TestCase):
         self.host.channel_map = {0: 0}
         self.host.outputs = SimpleNamespace(master_preference=None, direct_preferences={}, input_preferences={})
         self.host.midi = SimpleNamespace(preferred_inputs=[], preferred_beatstep_input=None)
+        self.host.midi.phrase_recorder = SimpleNamespace(capture_lengths=dict)
         self.host.midi.preferred_midimix_ports = {"input": None, "output": None}
         self.host.midi.preferred_xonek2_ports = {"input": None, "output": None}
         self.host.sample_rate = 44100

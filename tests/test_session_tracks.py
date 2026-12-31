@@ -19,7 +19,7 @@ from vcpi.commands.cli import HostCLI
 from vcpi.host import VcpiCore
 from vcpi.models import InstrumentTrack, NUM_TRACKS, TrackFocus
 from vcpi.audio.plugin_host import PluginHost
-from vcpi.patterns import LaunchLibrary, Phrase
+from vcpi.patterns import MAX_PHRASE_TICKS, TICKS_PER_BEAT, LaunchLibrary, Phrase
 from vcpi.sessions.persistence import restore
 from vcpi.sessions.phrase_takes import PhraseTakeStore
 from vcpi.sessions.plan import parse_session
@@ -64,8 +64,10 @@ class TrackSessionTests(unittest.TestCase):
                 host.route(3, 1)
                 host.sequencer.set_phrase(1, "stab", 3840, [(0, 60, 960, 73), (1920, 64, 960, 73)])
                 host.sequencer.set_pattern("break", [(1, "stab")])
+                host.midi.phrase_recorder.set_capture_length(4, 8 * TICKS_PER_BEAT)
                 host.track_focus.select(8)
                 host.save_session()
+                self.assertEqual(json.loads(path.read_text())["phrase_capture_lengths"], {"5": 8 * TICKS_PER_BEAT})
             finally:
                 host.shutdown(save=False)
             restored = VcpiCore(session_path=str(path))
@@ -91,6 +93,7 @@ class TrackSessionTests(unittest.TestCase):
                 })
                 self.assertIsNone(restored.sequencer.launcher_view()["queued"])
                 self.assertEqual(restored.track_focus.snapshot()[0], 8)
+                self.assertEqual(restored.midi.phrase_recorder.capture_length(4), 8 * TICKS_PER_BEAT)
             finally:
                 restored.shutdown(save=False)
 
@@ -136,6 +139,7 @@ class TrackSessionTests(unittest.TestCase):
             host.load_deck(0, str(sample), sync_filter=False)
             host.route(0, 0)
             host.sequencer.set_phrase(1, "stab", 3840, [(0, 60, 960, 100)])
+            host.midi.phrase_recorder.set_capture_length(4, 8 * TICKS_PER_BEAT)
             path.write_text(json.dumps({"version": SESSION_VERSION, "tracks": [None], "routing": {"2": 1}}))
 
             result = host.restore_session(start_audio=False)
@@ -143,6 +147,7 @@ class TrackSessionTests(unittest.TestCase):
             self.assertIsNone(host.engine.tracks[0])
             self.assertEqual(host.channel_map, {1: 0})
             self.assertEqual(host.sequencer.launcher_snapshot()["phrases"], {})
+            self.assertEqual(host.midi.phrase_recorder.capture_length(4), 4 * TICKS_PER_BEAT)
 
     def test_loading_fits_without_outgoing_master_and_pending_replacements(self):
         host = Mock()
@@ -183,6 +188,11 @@ class TrackSessionTests(unittest.TestCase):
             for fields in ({"routing": []}, {"routing": {"17": 1}}, {"routing": {"1": True}},
                            {"master_gain": "bad"}, {"tracks": ["bad"]}, {"launcher": []},
                            {"phrase_set": "../another-set"},
+                           {"phrase_capture_lengths": []},
+                           {"phrase_capture_lengths": {"0": 960}},
+                           {"phrase_capture_lengths": {str(NUM_TRACKS + 1): 960}},
+                           *({"phrase_capture_lengths": {"5": value}}
+                             for value in (0, MAX_PHRASE_TICKS + 1, True, 960.0, "960")),
                            {"launcher": {"phrases": {}, "patterns": {"bad": {"1": "missing"}}}},
                            {"launcher": {"phrases": {"17": {}}, "patterns": {}}},
                            {"launcher": {"phrases": {"1": {"bad": {"length": 960, "notes": [[0, 60, 961, 80]]}}},
@@ -262,6 +272,7 @@ class TrackSessionTests(unittest.TestCase):
         host.outputs.input_preferences = {}
         host.link_requested = False
         host.midi.preferred_inputs = []
+        host.midi.phrase_recorder.capture_lengths.return_value = {}
         host.midi.preferred_midimix_ports = {"input": None, "output": None}
         host.midi.preferred_xonek2_ports = {"input": None, "output": None}
         host.engine.state_lock = nullcontext()
