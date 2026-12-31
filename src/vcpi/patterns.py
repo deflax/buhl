@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 import math
@@ -136,8 +136,8 @@ class LaunchLibrary:
         return library
 
 
-def _bar_after(sample: TimelineSnapshot, bar: float) -> float:
-    return (math.floor(sample.beat / bar) + 1) * bar
+def _bar_after(beat: float, bar: float) -> float:
+    return (math.floor(beat / bar) + 1) * bar
 
 
 @dataclass
@@ -147,7 +147,7 @@ class _Boundary:
 
     def reached(self, sample: TimelineSnapshot, bar: float) -> bool:
         if sample.revision > self.revision:
-            self.beat = _bar_after(sample, bar)
+            self.beat = _bar_after(sample.revision_beat, bar)
             self.revision = sample.revision
         return sample.running and sample.beat + 1e-9 >= self.beat
 
@@ -172,7 +172,7 @@ class _Voice:
 
 
 class PatternPlayer:
-    """Called under the sequencer lock, on the same tick as the step banks."""
+    """Schedule phrases and apply changes at shared bar boundaries."""
 
     def __init__(self, engine: RemoteAudioEngine, bar: float) -> None:
         self.engine = engine
@@ -184,7 +184,7 @@ class PatternPlayer:
         self.notice: str | None = None
 
     def _boundary(self, sample: TimelineSnapshot) -> _Boundary:
-        return _Boundary(_bar_after(sample, self.bar), sample.revision)
+        return _Boundary(_bar_after(sample.beat, self.bar), sample.revision)
 
     def set_phrase(self, name: str, length: int, notes: Sequence[Sequence[int]],
                    sample: TimelineSnapshot) -> None:
@@ -254,8 +254,7 @@ class PatternPlayer:
             "notice": self.notice,
         }
 
-    def tick(self, sample: TimelineSnapshot, mido: Any, audio_running: bool,
-             stopped: bool, unlink_banks: Callable[[int], None]) -> float:
+    def tick(self, sample: TimelineSnapshot, mido: Any, audio_running: bool, stopped: bool) -> float:
         if not (self.pending or self.edits or self.active):
             return math.inf
         if stopped:
@@ -273,7 +272,6 @@ class PatternPlayer:
             if changed is None:
                 for index, name, generation in pending.targets:
                     self._retire(index, mido)
-                    unlink_banks(index)
                     if name is not None:
                         self.active[index] = _Voice(name, self.library.phrases[name], generation,
                                                     pending.boundary.beat, sample.revision, sample.reset_revision)
@@ -299,6 +297,10 @@ class PatternPlayer:
                     voice.cursor = -1
                     voice.reset_revision = sample.reset_revision
                 else:
+                    if sample.beat < voice.anchor:
+                        # Keep the loop's phase even if the new clock jumps behind its original launch.
+                        period = voice.phrase.length / TICKS_PER_BEAT
+                        voice.anchor += math.floor((sample.beat - voice.anchor) / period) * period
                     voice.cursor = (sample.beat - voice.anchor) * TICKS_PER_BEAT + _EPSILON
                 voice.revision = sample.revision
             if voice.name in due and voice.phrase != (phrase := self.library.phrases[voice.name]):

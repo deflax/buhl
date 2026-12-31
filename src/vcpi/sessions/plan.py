@@ -33,7 +33,6 @@ class RestorePlan:
     tracks: list[dict[str, Any] | None]
     master_effects: list[dict[str, Any]]
     routing: dict[int, int]
-    sequences: list[Any]
     launcher: LaunchLibrary
     connections: dict[str, Any]
     skip_settings: frozenset[str]
@@ -126,7 +125,6 @@ def parse_session(data, skip_settings=()) -> RestorePlan:
                 if not entries and (deck.get("track_id") or deck.get("song_states")):
                     raise ValueError(f"track {i} empty loop cannot have a saved song")
     master_effects = _array(data.get("master_effects", []), "master_effects", entries=dict)
-    sequences = _array(data.get("sequences", []), "sequences")
     launcher = (LaunchLibrary.from_saved(data["launcher"]) if "launcher" in data
                 else LaunchLibrary())
 
@@ -178,4 +176,4 @@ def parse_session(data, skip_settings=()) -> RestorePlan:
     return RestorePlan(focus - 1, bpm, clock_source, link_enabled, master_gain,
                        master, keep_master, direct_outputs, track_inputs,
                        cue_device, cue_armed, cue_level, cue_mix,
-                       tracks, master_effects, routing, sequences, launcher, connections, skip_settings)
+                       tracks, master_effects, routing, launcher, connections, skip_settings)

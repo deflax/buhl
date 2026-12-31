@@ -49,7 +49,7 @@ def apply_session(host: VcpiCore, plan: RestorePlan, *, start_audio: bool) -> Re
     errors, warnings = [], []
     resume_on_failure = host.outputs.pause()
     try:
-        # Retire the old bank's gates before any replacement becomes visible.
+        # Release sequenced notes before any track replacement becomes visible.
         host.sequencer.stop()
         with host.midi.suspend_dispatch():
             # Retire an outgoing BeatStep clock before it can override the saved BPM.
@@ -86,7 +86,7 @@ def apply_session(host: VcpiCore, plan: RestorePlan, *, start_audio: bool) -> Re
             failed_playlists = _restore_tracks(host, plan.tracks, errors)
             _restore_master_effects(host, plan.master_effects, errors)
             _restore_routing(host, plan.routing)
-            errors.extend(host.sequencer.restore(plan.sequences, plan.launcher))
+            host.sequencer.restore(plan.launcher)
             host.track_focus.select(plan.focus)
         if start_audio and "output" not in plan.skip_settings:
             warnings.extend(host.outputs.resume())

@@ -9,7 +9,7 @@ import platform
 if platform.machine() not in EXTENSION_SUFFIXES[0]:
     __path__.insert(0, os.path.join(__path__[0], "_native", platform.machine()))
 
-__all__ = ["VcpiCore", "InstrumentTrack", "NUM_TRACKS", "Sequencer", "NUM_SEQ_BANKS"]
+__all__ = ["VcpiCore", "InstrumentTrack", "NUM_TRACKS", "Sequencer"]
 
 
 def __getattr__(name: str):
@@ -20,7 +20,7 @@ def __getattr__(name: str):
     if name in {"InstrumentTrack", "NUM_TRACKS"}:
         return getattr(import_module("vcpi.models"), name)
 
-    if name in {"Sequencer", "NUM_SEQ_BANKS"}:
+    if name == "Sequencer":
         return getattr(import_module("vcpi.sequencer"), name)
 
     raise AttributeError(f"module 'vcpi' has no attribute {name!r}")

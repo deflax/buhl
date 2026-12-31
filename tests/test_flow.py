@@ -19,7 +19,6 @@ from vcpi.audio_state import ParameterSnapshot, PluginSnapshot
 from vcpi.commands.cli import HostCLI
 from vcpi.commands.midi_setup import MIDI_SETUP_REQUEST
 from vcpi.models import NUM_TRACKS, InstrumentTrack, ScreenPages, TrackFocus
-from vcpi.sequencer import SequenceBank
 from vcpi.presentation.signal_flow import build_flow_snapshot, render_flow_snapshot
 from vcpi.presentation import flow_display
 from vcpi.presentation.show_request import parse_show
@@ -68,12 +67,13 @@ class FlowTests(unittest.TestCase):
             audio_output_name="Output", audio_output_index=0, backend_label="", sample_rate=48000,
             buffer_size=256, output_channels=2,
         )
+        self.launcher = {"active": {1: "Lead riff"}, "queued": {"name": "Chorus", "bar": 9},
+                         "notice": None, "state": "running"}
         self.host = SimpleNamespace(
             engine=self.engine, channel_map=self.engine.channel_map,
             midi=SimpleNamespace(inputs=[SimpleNamespace(port_name="Keyboard")],
                                  midimix=SimpleNamespace(input_port_name="Mixer", output_port_name=None, bank_offset=0)),
-            sequencer=SimpleNamespace(banks=[SequenceBank([60], linked_track=15)] + [None]*15,
-                                      _running=True),
+            sequencer=SimpleNamespace(launcher_view=lambda: self.launcher),
             link=LinkSync(),
             outputs=SimpleNamespace(master_route=AudioRoute("Output", "ALSA"), cue=SimpleNamespace(snapshot=CueStatus),
                                     route_is_active=lambda route, *, running: running),
@@ -149,7 +149,7 @@ class FlowTests(unittest.TestCase):
         self.assertIn("gain [####-] 0.75", text)
         self.assertIn("Routes / value: gain [####-] 0.85", text)
         plain = render_flow_snapshot(snapshot, "overview")
-        self.assertRegex(plain, r"(?m)^\s*Track 1\s*\|[^|]*\|\s*ch 1\s*\|\s*muted")
+        self.assertRegex(plain, r"(?m)^\s*Track 1\s*\|[^|]*\|\s*ch 1; phrase Lead riff\s*\|\s*muted")
         self.assertRegex(plain, r"(?m)^\s*Master\s*\|[^|]*\|\s*gain 0\.85\s*\|")
         self.assertNotIn("[########--]", plain)
 
@@ -163,7 +163,6 @@ class FlowTests(unittest.TestCase):
                 self.assertEqual(re.findall(r"Track (\d+) — General", capture.get()), [str(number)])
 
     def test_track_groups_keep_general_midi_and_source_details_separate(self):
-        self.host.sequencer.banks[0].linked_track = 0
         self.track.deck = {"tracks": [{"id": "opening", "title": "Opening"}]}
         console = Console(width=120)
         output = io.StringIO()
@@ -195,7 +194,7 @@ class FlowTests(unittest.TestCase):
                     self.assertNotIn("MIDI channels", general)
                     self.assertIn("MIDI channels", midi)
                     if source_type is not None:
-                        self.assertIn("Bank 1", midi)
+                        self.assertEqual("Lead riff" in midi, source_type != "deck")
                         self.assertIn("MIDI Mix:", midi)
                     self.assertNotIn(detail, midi)
                     if source_type == "deck":
@@ -598,16 +597,16 @@ class FlowTests(unittest.TestCase):
     def test_midi_reports_configured_and_unused_routes(self):
         rows = self.rows("midi")
         channel = next(row for row in rows if row[0] == "MIDI channel 16")
-        bank = next(row for row in rows if row[0] == "Sequencer bank 1")
+        phrase = next(row for row in rows if row[0] == "Phrase Lead riff")
         self.assertIn("Track 16", channel[1])
         self.assertIn("empty", channel[2])
-        self.assertIn("Track 16", bank[1])
-        self.assertIn("empty", bank[2])
+        self.assertEqual(phrase[1], "Track 1: Lead")
+        self.assertIn(["Queued pattern", "Chorus", "bar 9"], rows)
         self.assertEqual(sum(row[0].startswith("MIDI channel ") for row in rows), 16)
         self.assertEqual(next(row[1] for row in rows if row[0] == "Unused channels"), "14")
-        self.assertEqual(sum(row[0].startswith("Sequencer bank ") for row in rows), 16)
-        self.assertIn("C4 (60)", bank[2])
-        self.assertIn(["Bank 1", "C4 (60)", "velocity 100"], self.rows("track16midi"))
+        self.assertIn(["Active phrase", "Lead riff", "running"], self.rows("track1midi"))
+        self.assertNotIn("Lead riff", str(self.rows("track16midi")))
+        self.assertIn("phrase Lead riff", self.rows("overview")[0][2])
         beatstep_routes = [row for row in self.rows("midibeatstep") if row[0] in {"SEQ1", "SEQ2", "DRUM"}]
         self.assertEqual([row[:3] for row in beatstep_routes], [
             ["SEQ1", "ch 1", "Track 5: empty"],
@@ -696,7 +695,7 @@ class FlowTests(unittest.TestCase):
     def test_track_view_includes_metadata_and_worker_diagnostics(self):
         rows = self.rows("track1")
         labels = {row[0] for row in rows}
-        self.assertTrue({"State", "Chain", "MIDI channels", "Sequencer banks", "Mixer", "Master output"} <= labels)
+        self.assertTrue({"State", "Chain", "MIDI channels", "Active phrase", "Mixer", "Master output"} <= labels)
         self.assertTrue({"Worker", "Worker buffering"} <= labels)
         self.assertNotIn("Source path", labels)
         self.assert_plugin_metadata(rows, self.track.plugin, (4, 3, 1, 2))

@@ -368,7 +368,7 @@ class CLICommandTests(unittest.TestCase):
             "midi midimix input Controller extra", "midi midimix input stop extra",
             "midi midimix leds Controller extra", "midi midimix leds stop extra",
             "midi xonek2 input Controller extra", "midi xonek2 leds stop extra",
-            "seq link 1 1 extra", "seq cut 1 extra", "seq clear 1 extra",
+            "seq launch verse extra", "seq cut 1 extra", "seq cancel extra",
             "track 1 clear extra", "track 1 fx clear 1 extra", "track master fx clear 1 extra",
             "ableton cut extra", "ableton link 120 extra", "clock 120 extra",
             "clock tempo 120", "clock source", "clock source internal extra",

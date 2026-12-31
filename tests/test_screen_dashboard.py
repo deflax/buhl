@@ -888,7 +888,7 @@ class ScreenDashboardTests(unittest.TestCase):
                                                                        route_is_active=lambda route, *, running: running,
                                                                        cue=SimpleNamespace(snapshot=CueStatus)),
                                                channel_map={0: 1},
-                                               sequencer=SimpleNamespace(banks=[]),
+                                               sequencer=SimpleNamespace(launcher_view=lambda: {"active": {}}),
                                                midi=SimpleNamespace(inputs=[], beatstep=SimpleNamespace(input_port_name=None))))
         before = screen_state(host)
         assert isinstance(before, SignalCheckState)

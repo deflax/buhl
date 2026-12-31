@@ -111,12 +111,9 @@ class HostShutdownTests(unittest.TestCase):
             source_type="vcv",
         )
         host.send_note(0, 60, duration=60.0)
-        host.sequencer.set_bank(0, ["E4"])
-        with patch.object(host.sequencer, "start"):
-            host.sequencer.link(0, 0)
-        host.timeline.start()
-        host.sequencer._tick(host.timeline.snapshot(), deps.mido)
-        host.sequencer.start()
+        host.sequencer.set_phrase("lead", 3840, [(0, 64, 960, 100)])
+        host.sequencer.set_pattern("opening", [(1, "lead")])
+        host.sequencer.queue_pattern("opening")
         self.host_timers = list(host._note_timers)
         self.sequence_thread = host.sequencer._thread
         host.link._start_loop_thread()
@@ -201,12 +198,12 @@ class HostShutdownTests(unittest.TestCase):
             host.shutdown()
             self.assertEqual(path.read_bytes(), original)
 
-    def test_checkpoint_can_read_sequences_while_engine_failure_lock_is_available(self):
+    def test_checkpoint_can_read_phrases_while_engine_failure_lock_is_available(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "session.json"
             host = self._host(path)
             state_lock = host.engine.state_lock = threading.Lock()
-            snapshot = host.sequencer.snapshot
+            snapshot = host.sequencer.launcher_snapshot
 
             def while_audio_failure_is_reported():
                 if not state_lock.acquire(blocking=False):
@@ -214,9 +211,9 @@ class HostShutdownTests(unittest.TestCase):
                 state_lock.release()
                 return snapshot()
 
-            with patch.object(host.sequencer, "snapshot", side_effect=while_audio_failure_is_reported):
+            with patch.object(host.sequencer, "launcher_snapshot", side_effect=while_audio_failure_is_reported):
                 host.save_session()
-            self.assertEqual(json.loads(path.read_text())["sequences"][0]["notes"], ["E4"])
+            self.assertEqual(json.loads(path.read_text())["launcher"]["phrases"]["lead"]["notes"], [[0, 64, 960, 100]])
 
     def _run_session_ticks(self, host, ticks, interval):
         server = VcpiServer(host, host.session_path.with_suffix(".sock"), autosave_interval=interval)

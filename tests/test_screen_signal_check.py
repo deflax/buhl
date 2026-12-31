@@ -12,7 +12,6 @@ from vcpi.audio_state import PluginSnapshot
 from vcpi.commands.signal_panel import signal_panel_request
 from vcpi.models import InstrumentTrack, NUM_TRACKS, TrackFocus
 from vcpi.presentation.screen_signal_check import signal_check_state
-from vcpi.sequencer import SequenceBank
 
 
 class SignalCheckTests(unittest.TestCase):
@@ -26,11 +25,12 @@ class SignalCheckTests(unittest.TestCase):
                                       master_gain=1.0, _closed=False, _failure=None,
                                       _health=[1, 0] + [0.0] * (TRACK_PEAKS_OFFSET + NUM_TRACKS - 2),
                                       audio_output_name="Stage Box", audio_output_index=3)
+        self.launcher = {"active": {}, "queued": None, "notice": None, "state": "transport stopped"}
         self.host = SimpleNamespace(engine=self.engine, track_focus=TrackFocus(),
                                     outputs=SimpleNamespace(master_route=AudioRoute("Stage Box", "ALSA"),
                                                             route_is_active=lambda route, *, running: running,
                                                             cue=SimpleNamespace(snapshot=CueStatus)),
-                                    channel_map={}, sequencer=SimpleNamespace(banks=[]),
+                                    channel_map={}, sequencer=SimpleNamespace(launcher_view=lambda: self.launcher),
                                     midi=SimpleNamespace(inputs=[], beatstep=SimpleNamespace(input_port_name=None)))
         self.host.outputs.master_preference = self.host.outputs.master_route
         self.host.outputs.direct_routes = {}
@@ -60,17 +60,19 @@ class SignalCheckTests(unittest.TestCase):
         self.assertIn("Ch 4,16", midi)
         self.assertIn("no generic input open", midi)
         self.host.midi.inputs[0].port_name = "Keys"
-        self.host.sequencer.banks = [None, SequenceBank(linked_track=5)]
+        self.launcher["active"] = {5: "Lead", 6: "Bassline"}
         self.host.midi.beatstep = SimpleNamespace(input_port_name="BeatStep Pro",
                                              profile=SimpleNamespace(sequence_channels=(4, 5, 6)))
         connected = self.assert_notice("No known blocker", "neutral")
         midi = dict(connected.stages)["MIDI input"]
-        for path in ("Ch 4,16", "Keys", "seq bank 2", "BeatStep ch 6"):
+        self.assertNotIn("Lead", midi)
+        for path in ("Ch 4,16", "Keys", "phrase Bassline (transport stopped)", "BeatStep ch 6"):
             self.assertIn(path, midi)
         self.assertNotIn("open", midi)
 
     def test_deck_internal_playback_needs_neither_instrument_nor_midi(self):
         self.track.source_type = "deck"
+        self.launcher["active"] = {6: "Bassline"}
         self.track.plugin = None
         self.track.deck = {"play": True, "track_id": "first", "track_title": "first.wav",
                            "song_labels": {"first": "DJ - Opening"}}
@@ -78,6 +80,7 @@ class SignalCheckTests(unittest.TestCase):
         stages = dict(state.stages)
         self.assertIn("Internal playback", stages["MIDI input"])
         self.assertIn("MIDI optional", stages["MIDI input"])
+        self.assertNotIn("Bassline", stages["MIDI input"])
         self.assertEqual(stages["Source"], "Deck: DJ - Opening")
         self.track.deck["play"] = False
         self.assert_notice("Deck paused", "warning")

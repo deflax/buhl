@@ -25,7 +25,6 @@ from vcpi.presentation.plugin_info import plugin_metadata_rows
 from vcpi.presentation.show_request import select_flow_sections
 from vcpi.presentation.status import cue_source_label, format_audio_route, format_realtime
 from vcpi.presentation.terminal_text import terminal_literal
-from vcpi.sequencer import NUM_SEQ_BANKS, midi_to_note_name
 
 
 _BINDING_STATES = {
@@ -138,12 +137,6 @@ def track_flow(track, solo, health, master_gain, index, focus, *, detailed=False
     return TrackFlow(("no active output path", "warning"), mix_blocker, blocked_at="output")
 
 
-def _pattern(bank) -> str:
-    if bank is None or not bank.notes:
-        return "empty pattern"
-    return " ".join(f"{midi_to_note_name(note)} ({note})" for note in bank.notes)
-
-
 def _ordered_bindings(bindings):
     return sorted(bindings, key=lambda binding: binding.track if binding.track is not None else NUM_TRACKS + 1)
 
@@ -227,8 +220,9 @@ def build_flow_snapshot(host) -> dict:
     # MIDI callbacks may report an audio failure while holding these locks.
     beatstep_bindings = host.midi.beatstep.control_bindings()
     xonek2_bindings = host.midi.xonek2.control_bindings()
+    launcher = host.sequencer.launcher_view()
     with getattr(engine, "state_lock", nullcontext()):
-        return _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings)
+        return _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings, launcher)
 
 
 def build_audio_snapshot(host) -> dict:
@@ -305,7 +299,7 @@ def build_audio_diagnostics(host) -> list[dict]:
     return sections
 
 
-def _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings):
+def _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings, launcher):
     tracks = list(engine.tracks)
     channel_map = dict(host.channel_map)
     master_effects = list(engine.master_effects)
@@ -331,9 +325,9 @@ def _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings):
         "xonek2": xonek2_bindings,
     }
     ports = {"midimix": midimix_input, "beatstep": beatstep_input, "xonek2": xonek2.input_port_name}
-    banks = list(host.sequencer.banks)
+    active = launcher["active"]
     sample = host.timeline.cached_snapshot
-    sequencer_running = host.sequencer._running and sample.running
+    sequencer_state = launcher["state"]
     clock = f"{sample.active_source}; {_value(sample.bpm)} BPM; {sample.status}"
     output = format_audio_route(health.master)
     backend = engine.backend_label or "not opened"
@@ -345,9 +339,6 @@ def _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings):
     master_chain = effect_chain(master_effects)
     routes = [[channel + 1 for channel in range(16) if channel_map.get(channel) == index]
               for index in range(NUM_TRACKS)]
-    linked_banks = [[number + 1 for number, bank in enumerate(banks)
-                     if bank is not None and bank.linked_track == index]
-                    for index in range(NUM_TRACKS)]
 
     overview, overview_states = [], []
     problem_parts = []
@@ -359,8 +350,8 @@ def _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings):
         route = []
         if routes[index]:
             route.append("ch " + ",".join(map(str, routes[index])))
-        if linked_banks[index]:
-            route.append("bank " + ",".join(map(str, linked_banks[index])))
+        if track is not None and not is_deck_track(track) and (phrase := active.get(index + 1)):
+            route.append(f"phrase {phrase}")
         stage = f"Track {index + 1}"
         if track is not None:
             gain_values[stage] = _value(track.gain)
@@ -387,7 +378,7 @@ def _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings):
         ["Master", master_chain, f"gain {gain_values['Master']}", "gain zero" if master_gain == 0 else audio_state],
         ["Master output", output, f"{engine.sample_rate} Hz", master_state],
         ["Controls", ", ".join(connected) or "none connected", f"{len(open_names)} MIDI inputs", "connected" if connected else "-"],
-        ["Clock", clock, "sequencer", "running" if sequencer_running else "stopped"],
+        ["Clock", clock, "sequencer", sequencer_state],
         ["Problems", "; ".join(problem_parts) or "none cached", "", "see track/audio" if problem_parts else "-"],
     ])
     overview_states.extend(["warning" if master_gain == 0 else audio_token, master_token,
@@ -419,17 +410,14 @@ def _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings):
         midi_row(f"MIDI channel {channel + 1}", _target(tracks, target), state, token)
     unused = sum(channel_map.get(channel) is None for channel in range(16))
     midi_row("Unused channels", str(unused), "unlinked", "neutral")
-    midi_row("Sequencer", "direct bank links", "running" if sequencer_running else "stopped")
+    midi_row("Sequencer", "phrase launcher", sequencer_state)
+    if queued := launcher["queued"]:
+        midi_row("Queued pattern", queued["name"], f"bar {queued['bar']}")
     midi_row("Clock", clock, "cached; four-beat bar grid")
     midi_row("Position", "confirmed" if sample.position_confirmed else "unconfirmed", "cached clock position")
-    for index in range(NUM_SEQ_BANKS):
-        bank = banks[index] if index < len(banks) else None
-        target = bank.linked_track if bank is not None else None
-        state, token = statuses[target] if target is not None else ("unlinked", "neutral")
-        state += "; " + _pattern(bank)
-        if bank is not None:
-            state += f"; velocity {bank.velocity}"
-        midi_row(f"Sequencer bank {index + 1}", _target(tracks, target), state, token)
+    for index, track in enumerate(tracks):
+        if track is not None and not is_deck_track(track) and (phrase := active.get(index + 1)):
+            midi_row(f"Phrase {phrase}", _target(tracks, index), *statuses[index])
     for note, action in DECK_NOTE_BINDINGS.items():
         midi_row(f"Deck note {note}", action,
                  "routed generic MIDI; note release ends nudge" if note in (63, 64)
@@ -579,9 +567,8 @@ def _build_flow_snapshot(host, engine, beatstep_bindings, xonek2_bindings):
 
         rows, states = [], []
         track_row("MIDI channels", ", ".join(map(str, routes[index])) or "none", "; ".join(open_names) or "no generic input")
-        track_row("Sequencer banks", ", ".join(map(str, linked_banks[index])) or "none", "running" if sequencer_running else "stopped")
-        for number in linked_banks[index]:
-            track_row(f"Bank {number}", _pattern(banks[number - 1]), f"velocity {banks[number - 1].velocity}")
+        if track is not None and not is_deck_track(track):
+            track_row("Active phrase", active.get(index + 1, "none"), sequencer_state)
         if index in beatstep_routes:
             (control, message, _, _, state), token = beatstep_routes[index]
             track_row(f"BeatStep Pro: {control}", message, state, token)

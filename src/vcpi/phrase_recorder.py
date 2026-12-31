@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 import math
 from threading import Lock
@@ -11,6 +12,8 @@ from vcpi.patterns import MAX_PHRASE_TICKS, TICKS_PER_BEAT
 
 if TYPE_CHECKING:
     from vcpi.audio.client import RemoteAudioEngine
+    from vcpi.controllers.beatstep_pro import BeatStepProController
+    from vcpi.controllers.midi_input import MidiInputController
     from vcpi.timeline import MusicalTimeline
 
 # A complete take must fit back through the command socket as one phrase edit.
@@ -24,6 +27,8 @@ class _Take:
     owner: str
     track: int
     generation: int
+    source: str
+    inputs: tuple[BeatStepProController | MidiInputController, ...]
     channels: frozenset[int]
     length: int
     start: float
@@ -44,33 +49,30 @@ class PhraseRecorder:
         self._lock = Lock()
         self._take: _Take | None = None
 
-    def _channels(self, index: int) -> frozenset[int]:
-        return frozenset(ch for ch, target in self._engine.channel_map.items() if target == index)
-
-    def targets(self) -> list[dict[str, object]]:
-        routes = set(self._engine.channel_map.values())
-        return [{"track": index + 1, "name": track.name}
-                for index, track in enumerate(self._engine.tracks)
-                if index in routes and track is not None and track.source_type in ("vcv", "pd")]
+    @staticmethod
+    def _channels(routes: Mapping[int, int], index: int) -> frozenset[int]:
+        return frozenset(ch for ch, target in routes.items() if target == index)
 
     def _next_bar(self, beat: float) -> float:
         bar = self._timeline.BAR
         return (math.floor(beat / bar) + 1) * bar
 
-    def arm(self, owner: str, index: int, length: int) -> dict[str, object]:
+    def arm(self, owner: str, index: int, length: int, *, source: str,
+            inputs: tuple[BeatStepProController | MidiInputController, ...],
+            routes: Mapping[int, int]) -> dict[str, object]:
         if type(length) is not int or not 1 <= length <= MAX_PHRASE_TICKS:
             raise ValueError(f"Phrase length must be positive and no longer than {MAX_PHRASE_TICKS // TICKS_PER_BEAT} beats.")
         with self._lock:
             if self._take is not None:
                 raise ValueError("A MIDI take is already open. Finish or discard it before arming another.")
             tracks = self._engine.tracks
-            track = tracks[index] if 0 <= index < len(tracks) else None
-            channels = self._channels(index)
+            track = tracks[index] if type(index) is int and 0 <= index < len(tracks) else None
+            channels = self._channels(routes, index)
             if track is None or track.source_type not in ("vcv", "pd") or not channels:
-                raise ValueError("Choose a VCV or Pd track with a generic MIDI channel assigned.")
+                raise ValueError("Choose a VCV or Pd track routed from the selected MIDI source.")
             sample = self._timeline.snapshot()
-            self._take = take = _Take(owner, index, track.generation, channels, length, self._next_bar(sample.beat),
-                                      sample.revision, sample.stop_revision)
+            self._take = take = _Take(owner, index, track.generation, source, inputs, channels, length,
+                                      self._next_bar(sample.beat), sample.revision, sample.stop_revision)
             return self._view(take)
 
     def cancel(self, owner: str | None = None) -> None:
@@ -81,8 +83,21 @@ class PhraseRecorder:
     def routes_changed(self) -> None:
         with self._lock:
             take = self._take
-            if take is not None and take.state in ("armed", "recording") and self._channels(take.track) != take.channels:
-                self._abort(take, "MIDI routing changed.")
+            if (take is not None and take.source == "generic"
+                    and self._channels(self._engine.channel_map, take.track) != take.channels):
+                self._interrupt(take, "MIDI routing changed.")
+
+    def inputs_changed(self, source: str) -> None:
+        with self._lock:
+            take = self._take
+            if take is not None and take.source == source:
+                self._interrupt(take, "MIDI input changed.")
+
+    def _interrupt(self, take: _Take, reason: str) -> None:
+        # A pass may already have ended since the editor last polled it.
+        self._advance(take)
+        if take.state in ("armed", "recording"):
+            self._abort(take, reason)
 
     @staticmethod
     def _abort(take: _Take, reason: str) -> None:
@@ -99,6 +114,9 @@ class PhraseRecorder:
 
     def _advance(self, take: _Take) -> None:
         if take.state not in ("armed", "recording"):
+            return
+        if any(not ctrl.port_name for ctrl in take.inputs):
+            self._abort(take, "MIDI input changed.")
             return
         track = self._engine.tracks[take.track]
         if track is None or track.source_type not in ("vcv", "pd") or track.generation != take.generation:
@@ -128,7 +146,8 @@ class PhraseRecorder:
     def note(self, source: object, index: int, generation: int, channel: int, pitch: int, velocity: int) -> None:
         # Idle input does not sample the timeline or contend with editor reads.
         take = self._take
-        if take is None or index != take.track or generation != take.generation or channel not in take.channels:
+        if (take is None or index != take.track or generation != take.generation
+                or channel not in take.channels or source not in take.inputs):
             return
         with self._lock:
             if self._take is not take:

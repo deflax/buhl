@@ -72,7 +72,7 @@ class LauncherEditor(Vertical):
         self._new_note = _button("New note", "seq-new-note")
         self._remove_note = _button("Remove note", "seq-remove-note")
         self._record = _button("Record MIDI", "seq-record-midi")
-        self._record_target: Select[int] = Select([], prompt="MIDI track", id="seq-record-track")
+        self._record_target: Select[tuple[int, str]] = Select([], prompt="MIDI source", id="seq-record-track")
         self._arm = _button("Arm", "seq-record-arm")
         self._discard = _button("Discard / Back", "seq-record-discard")
         self._use = _button("Use take", "seq-record-use")
@@ -128,15 +128,16 @@ class LauncherEditor(Vertical):
 
     def _arm_recording(self) -> None:
         target = self._record_target.value
-        if not isinstance(target, int):
-            self._report("Choose a routed VCV or Pd track first.")
+        if not isinstance(target, tuple):
+            self._report("Choose a MIDI source and VCV or Pd track first.")
             return
         try:
             length = beat_ticks(self._length.value)
         except ValueError as error:
             self._report(str(error))
             return
-        self._record_command("arm", track=target, length=length)
+        track, source = target
+        self._record_command("arm", track=track, length=length, source=source)
 
     def record_reply(self, data: dict[str, Any] | None, *, command: bool = True) -> None:
         if command:
@@ -165,19 +166,19 @@ class LauncherEditor(Vertical):
         self._record_target.disabled = state != "setup"
         self._use.disabled = state != "ready" or data["count"] == 0
         if state == "setup":
-            choices = [(f"{row['track']:02} · {terminal_literal(row['name'])}", row["track"])
-                       for row in data["targets"]]
+            choices = []
+            for row in data["targets"]:
+                track, source = row["track"], row["source"]
+                label = "BeatStep" if source == "beatstep" else "Generic MIDI"
+                choices.append((f"{label} · {track:02} · {terminal_literal(row['name'])}", (track, source)))
             self._record_target.set_options(choices)
-            self._arm.disabled = not (choices and data["connected"])
+            self._arm.disabled = not choices
             if choices:
                 self._record_target.value = choices[0][1]
                 self._record_target.focus()
-            if not data["connected"]:
-                message = "Connect a generic MIDI input in F5 MIDI first."
-            elif not choices:
-                message = "Assign a generic MIDI channel to a VCV or Pd track first."
-            else:
                 message = f"Record one pass ({self._length.value or 'unspecified'} beats). Use take replaces the draft notes."
+            else:
+                message = "Connect a MIDI input with a route to VCV or Pd. See F5 MIDI."
         elif state == "armed":
             message = f"Armed · track {data['track']} · starts at shared bar {data['bar']}"
         elif state == "recording":

@@ -25,7 +25,7 @@ class SignalCheckState(NamedTuple):
     stages: tuple[tuple[str, str], ...]
 
 
-def midi_path(host: VcpiCore, index: int, is_deck: bool) -> str:
+def midi_path(host: VcpiCore, index: int, is_deck: bool, launcher: dict) -> str:
     channel_map = host.channel_map
     channels = ",".join(str(ch + 1) for ch in range(16) if channel_map.get(ch) == index)
     ports = ", ".join(name for ctrl in host.midi.inputs if (name := ctrl.port_name))
@@ -33,10 +33,9 @@ def midi_path(host: VcpiCore, index: int, is_deck: bool) -> str:
     port_status = ports or "no generic input open"
     if is_deck:
         return f"Internal playback; MIDI optional. {route}; {port_status}"
-    banks = ",".join(str(num) for num, bank in enumerate(host.sequencer.banks, 1)
-                     if bank is not None and bank.linked_track == index)
-    if banks:
-        route += f"; seq bank {banks}"
+    if host.engine.tracks[index] is not None:
+        if phrase := launcher["active"].get(index + 1):
+            route += f"; phrase {phrase} ({launcher['state']})"
     if index in SEQUENCE_TRACKS and host.midi.beatstep.input_port_name:
         channel = host.midi.beatstep.profile.sequence_channels[SEQUENCE_TRACKS.index(index)]
         route += f"; BeatStep ch {channel + 1}"
@@ -62,6 +61,7 @@ def signal_check_state(host: VcpiCore) -> SignalCheckState:
     """Describe the focused path, not whether audio or MIDI is passing through it."""
     index, _ = host.track_focus.snapshot()
     engine = host.engine
+    launcher = host.sequencer.launcher_view()
     with getattr(engine, "state_lock", nullcontext()):
         tracks = engine.tracks
         track = tracks[index]
@@ -74,7 +74,7 @@ def signal_check_state(host: VcpiCore) -> SignalCheckState:
         audio = "Failed" if failure else "Running" if running else "Stopped"
         device = format_audio_route(direct or health.master)
         stages = (
-            ("MIDI input", midi_path(host, index, is_deck_track(track))),
+            ("MIDI input", midi_path(host, index, is_deck_track(track), launcher)),
             ("Source", source_text(track)),
             ("Track FX", f"{effect_chain(track.effects)}; gain {track.gain:g}" if track else "No track"),
             ("Master", f"{effect_chain(engine.master_effects)}; gain {engine.master_gain:g}"),

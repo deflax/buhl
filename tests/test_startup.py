@@ -837,32 +837,31 @@ class StartupTests(unittest.TestCase):
         host = self.boot("--no-restore")
         host.outputs.start_master("Built-in")
         host.engine.tracks[0] = InstrumentTrack("Outgoing", "", None, source_type="pd", generation=8)
-        host.sequencer.set_bank(0, ["C4"])
+        host.sequencer.set_phrase("lead", 3840, [(0, 60, 960, 100)])
+        host.sequencer.set_pattern("opening", [(1, "lead")])
         deliveries = []
 
         def remove_track(index):
             deliveries.append(("retired", host.engine.tracks[index].generation))
             host.engine.tracks[index] = None
 
-        with (patch.object(host.sequencer, "_run", host.sequencer._stop_event.wait),
+        with (patch.object(host.sequencer, "start"),
               patch.object(host.engine, "enqueue_midi",
                            side_effect=lambda _, message, generation: deliveries.append((message.type, generation))),
               patch.object(host, "remove_instrument", side_effect=remove_track)):
-            host.sequencer.link(0, 0)
+            host.sequencer.queue_pattern("opening")
             host.sequencer._tick(replace(host.timeline.snapshot(), beat=4), mido)
             self.session(tracks=[None])
             host.restore_session()
 
         self.assertEqual(deliveries, [("note_on", 8), ("note_off", 8), ("retired", 8)])
 
-    def test_unrestorable_sequence_bank_preserves_checkpoint_and_valid_banks(self):
-        self.session(sequences=[{"notes": ["C4"]}, {"notes": ["not a note"]}])
+    def test_unrestorable_launcher_library_preserves_checkpoint(self):
+        self.session(launcher={"phrases": {}, "patterns": {"broken": {"1": "missing"}}})
         original = self.path.read_bytes()
         host = self.boot("--no-restore")
-        result = host.restore_session()
-        self.assertIn("sequence bank 2", "; ".join(result.errors))
-        self.assertEqual(host.sequencer.banks[0].notes, [60])
-        self.assertIsNone(host.sequencer.banks[1])
+        with self.assertRaisesRegex(ValueError, "Unknown phrase"):
+            host.restore_session()
         host.shutdown()
         self.assertEqual(self.path.read_bytes(), original)
 

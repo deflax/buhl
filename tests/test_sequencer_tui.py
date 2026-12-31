@@ -10,11 +10,10 @@ from rich.text import Text
 from textual.widgets import Input, OptionList, Select
 
 from vcpi.commands.sequencer_panel import SEQUENCER_PANEL_REQUEST, sequencer_panel_request
-from vcpi.controllers.midi_input import MidiInputController
 from vcpi.deps import HAS_MIDO
 from vcpi.link import LinkSync
-from vcpi.models import NUM_TRACKS
-from vcpi.phrase_recorder import PhraseRecorder
+from vcpi.midi_ports import MidiPorts
+from vcpi.models import NUM_TRACKS, ScreenPages, TrackFocus
 from vcpi.presentation.tui.panels import _PanelApp
 from vcpi.presentation.tui.sequencer import SequencerPanel
 from vcpi.sequencer import Sequencer
@@ -32,9 +31,13 @@ class SequencerEditorTests(unittest.IsolatedAsyncioTestCase):
                 *([None] * (NUM_TRACKS - 2)),
             ]),
         )
-        self.recorder = PhraseRecorder(host.engine, host.timeline)
-        host.midi = SimpleNamespace(phrase_recorder=self.recorder, input_names=["Keys"])
-        self.keyboard = MidiInputController(host.engine, on_phrase_note=self.recorder.note)
+        host.engine.tracks[4] = SimpleNamespace(name="BeatStep Lead", source_type="pd", generation=2)
+        host.midi = MidiPorts(host.engine, host.timeline, TrackFocus(), ScreenPages(), None)
+        self.addCleanup(host.midi.close)
+        self.recorder = host.midi.phrase_recorder
+        self.beatstep = host.midi.beatstep
+        self.beatstep._port._name = "BeatStep Pro"
+        self.beatstep._port._port = Mock()
         self.sequencer = host.sequencer = Sequencer(host)
         self.addCleanup(self.sequencer.stop)
         self.launch = self.enterContext(patch.object(self.sequencer, "start"))
@@ -61,6 +64,7 @@ class SequencerEditorTests(unittest.IsolatedAsyncioTestCase):
     async def test_create_chord_and_pattern_then_edit_without_launching(self):
         async with self.app.run_test(size=(100, 25)) as pilot:
             await self.settle(pilot)
+            self.assertTrue(self.app.screen.query_one("#seq-pattern-draft").display)
             self.assertTrue(await pilot.click("#seq-tab-phrases"))
             await self.settle(pilot)
             self.fill(name="stab", length="8", note_start="0", pitches="C4+E4", note_length="1/2",
@@ -112,26 +116,29 @@ class SequencerEditorTests(unittest.IsolatedAsyncioTestCase):
 
     @unittest.skipUnless(HAS_MIDO, "MIDI ingress requires mido")
     async def test_record_use_and_save_are_separate_and_departure_discards_an_armed_take(self):
+        self.sequencer.set_phrase("take", 3840, [(0, 60, 480, 80)])
         async with self.app.run_test(size=(100, 25)) as pilot:
             await self.settle(pilot)
             self.assertTrue(await pilot.click("#seq-tab-phrases"))
             await self.settle(pilot)
-            self.fill(name="take", length="4")
+            self.app.screen.query_one("#seq-record", Select).value = "take"
+            await pilot.pause()
             self.assertTrue(await pilot.click("#seq-record-midi"))
             await self.settle(pilot)
+            self.assertEqual(self.app.screen.query_one("#seq-record-track", Select).value, (5, "beatstep"))
             self.assertTrue(await pilot.click("#seq-record-arm"))
             await self.settle(pilot)
             self.assertEqual(self.recorder.read("test-panel")["state"], "armed")
             self.now = 2
-            self.keyboard.on_midi(([0x90, 62, 92], 0))
+            self.beatstep.on_midi(([0x90, 62, 92], 0))
             self.now = 2.5
-            self.keyboard.on_midi(([0x80, 62, 0], 0))
+            self.beatstep.on_midi(([0x80, 62, 0], 0))
             self.now = 4
             self.app.screen._read()
             await self.settle(pilot)
             self.assertTrue(await pilot.click("#seq-record-use"))
             await self.settle(pilot)
-            self.assertNotIn("take", self.sequencer.launcher_snapshot()["phrases"])
+            self.assertEqual(self.sequencer.launcher_snapshot()["phrases"]["take"]["notes"], [[0, 60, 480, 80]])
             self.assertTrue(await pilot.click("#seq-save-definition"))
             await self.settle(pilot)
             self.assertEqual(self.sequencer.launcher_snapshot()["phrases"]["take"],

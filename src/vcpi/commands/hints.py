@@ -139,7 +139,7 @@ _HINTS: dict[tuple[str, ...], str] = {
     ("save",): "Enter a session name or path; quote spaces",
     ("load",): "Enter a session name or path · Tab lists saved sessions",
     ("note",): f"Choose a target: {_TRACK}",
-    ("seq",): "Choose a sequence bank or action · Tab lists choices",
+    ("seq",): "Edit phrases, launch patterns, or check playback · Tab lists choices",
     ("help",): "Enter a command or topic · Tab lists choices",
     ("debug",): "Set debug logging: on or off",
     ("screen",): "Choose a dashboard page or mode · Tab lists choices",

@@ -215,7 +215,7 @@ Restoring an older session can bring back its embedded, pre-automation patch.
 Both monophonic patches accept note-on/note-off on all MIDI channels and replace
 the current note when a newer note arrives. Releasing a stolen older note does
 not stop the newer one. Use `set <track> .midi_in <channel>` for external MIDI routing,
-or `seq link <bank> <track>` for buhl's internal sequencer. Reload a patch after
+or assign a phrase in [F6 Sequencer](midi-and-timing.md#sequencer-commands). Reload a patch after
 updating its file; previously saved sessions retain their embedded old version.
 
 ## Plugin Commands

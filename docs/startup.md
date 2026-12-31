@@ -285,16 +285,15 @@ Deck play/pause remains independent in **Tracks**.
 
 ### Sequencer
 
-Press **F6** to browse the 16 sequence banks. The selected bank shows its
-one-bar pattern, the current step, and whether it is queued for the next bar,
-playing, or waiting for transport or audio.
+Press **F6** to open **Patterns**. Choose a pattern in the launcher and
+**Queue** it for the next shared bar. The panel shows active phrases and the
+queued launch. Saving an edit doesn't launch it.
 
-Enter space-separated note names such as `C4 Eb4 G4` and apply the pattern.
-Choose a destination track and **Link** to route the bank. **Unlink** detaches
-only that bank; other banks on the same track keep playing. **Clear Bank**
-asks before removing the pattern and link. **Ctrl+R** reloads the bank and
-discards its draft. Use **F2 Clock & Transport** to start or stop the shared
-transport.
+Open **Phrases** to edit notes or record one pass from a generic MIDI input
+or a dedicated BeatStep lane routed to VCV or Pd. **Use take** replaces the
+draft notes; **Save** publishes them. **Ctrl+R** reloads saved definitions
+and discards an editor draft. Use **F2 Clock & Transport** to start or stop
+the shared transport.
 
 ### Signal Check
 

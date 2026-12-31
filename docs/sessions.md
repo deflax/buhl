@@ -52,13 +52,13 @@ Saved/restored session state includes:
 - Native master-effect state and master gain
 - MIDI channel routing
 - BPM, timing-source selection and Ableton Link enabled state (not live position/transport)
-- Sequencer banks and links
+- Sequencer phrase and pattern definitions (not playing or queued launches)
 - Per-track hardware inputs for compatible VCV or Pd source plugins
 - Master, headphone and per-track direct outputs with their local channel pairs and output delays
 - MIDI connections, including the BeatStep Pro target or explicit disabled state
   and Xone:K2 control and LED ports
 
-Sessions use only format **8**: each Cardinal/VCV or plugdata/Pd instrument, track
+Sessions use only format **9**: each Cardinal/VCV or plugdata/Pd instrument, track
 insert, and master effect stores a base64-encoded native state chunk. This preserves plugin-owned
 settings, including settings not exposed as parameters, without replaying MIDI
 helpers or action controls.
@@ -102,11 +102,11 @@ Audio routes store an endpoint name, host API and ordered left/right channels.
 numbers (`"1"` through `"16"`) to preferred routes, even for empty tracks or
 disconnected devices. Unassigned tracks are omitted from each map. An input
 assignment stays saved even if the current source cannot accept it.
-Mixer instruments are under `tracks` and step-bank destinations under
-`sequences[].linked_track`. Named phrases and patterns are saved under
-`launcher`; live and queued launches are not restored. Older, unknown,
-missing, or non-integer session versions are rejected before changing live state. Session formats have no
-backward-compatibility guarantee: future changes may require recreating sessions.
+Mixer instruments are under `tracks`. Named phrases and patterns are saved
+under `launcher`; live takes and launches are not restored. Format 8 and
+older sessions are rejected before changing live state. Keep a copy and use
+the earlier buhl version to read any bank material you want to recreate as
+phrases.
 
 Saving waits for prior controls and captures each track between render jobs.
 While audio is running, it also waits for each track to process previously

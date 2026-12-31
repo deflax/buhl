@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import ExitStack, contextmanager
+from functools import partial
 import logging
 import threading
 
@@ -42,9 +43,37 @@ class MidiPorts:
         self._startup_inputs = {}
         self._lock = threading.RLock()
         self.beatstep = BeatStepProController(engine, timeline, focus, pages, nudges=self._nudges,
-                                             on_record=on_record)
+                                             on_record=on_record, on_phrase_note=self.phrase_recorder.note,
+                                             on_disconnect=partial(self.phrase_recorder.inputs_changed, "beatstep"))
         self.midimix = MidiMixController(engine, focus, on_bank_change=lambda: pages.activity("mixer"))
         self.xonek2 = XoneK2Controller(engine, timeline, focus, pages, cue)
+
+    def _phrase_inputs(self, source: str):
+        if source == "generic":
+            return tuple(ctrl for ctrl in self.inputs if ctrl.port_name), self.engine.channel_map
+        if source == "beatstep":
+            return ((self.beatstep,) if self.beatstep.input_port_name else ()), self.beatstep.sequence_routes
+        raise ValueError("Choose generic or beatstep as the MIDI recording source.")
+
+    def phrase_recording_targets(self) -> list[dict]:
+        with self._lock:
+            targets = []
+            for source in ("generic", "beatstep"):
+                inputs, routes = self._phrase_inputs(source)
+                if inputs:
+                    targets.extend({"track": index + 1, "name": track.name, "source": source}
+                                   for index, track in enumerate(self.engine.tracks)
+                                   if track is not None and track.source_type in ("vcv", "pd")
+                                   and index in routes.values())
+            return targets
+
+    def arm_phrase_recording(self, owner, track_index, length, *, source: str) -> dict:
+        with self._lock:
+            inputs, routes = self._phrase_inputs(source)
+            if not inputs:
+                label = "a generic MIDI input" if source == "generic" else "BeatStep Pro"
+                raise ValueError(f"Connect {label} in F5 MIDI first.")
+            return self.phrase_recorder.arm(owner, track_index, length, source=source, inputs=inputs, routes=routes)
 
     def start_monitor(self):
         self._monitor = threading.Thread(target=self._monitor_ports, name="vcpi-midi-discovery", daemon=True)
@@ -360,6 +389,7 @@ class MidiPorts:
             ctrl = MidiInputController(self.engine, nudges=self._nudges, monitor=self.monitor,
                                       on_phrase_note=self.phrase_recorder.note)
             ctrl.open(name)
+            self.phrase_recorder.inputs_changed("generic")
             if not restoring:
                 self._reassign_input(None, name, names)
             self._remember_input(port, name, names)
@@ -401,6 +431,7 @@ class MidiPorts:
             index = resolve_midi_index(self.preferred_inputs, name, "input")
             for ctrl in self.inputs:
                 if ctrl.port_name == name:
+                    self.phrase_recorder.inputs_changed("generic")
                     self.inputs.remove(ctrl)
                     ctrl.close()
                     break
@@ -427,6 +458,7 @@ class MidiPorts:
                 name = ctrl.port_name
                 disconnected = available is not None and name is not None and name not in available
                 if ctrl._port.reader_failed or disconnected:
+                    self.phrase_recorder.inputs_changed("generic")
                     stack.callback(self.inputs.pop(index).close)
 
     def open_mixer(self, direction, port: str, *, restoring=False, protect=False):

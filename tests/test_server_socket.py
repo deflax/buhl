@@ -686,64 +686,9 @@ class SequencerPanelSocketTests(unittest.TestCase):
         output, _ = self.server._run_command(SEQUENCER_PANEL_REQUEST + " " + json.dumps(payload), "sequencer")
         return json.loads(output)
 
-    def write(self, bank, action, **payload):
-        revision = self.request(bank=bank)["revision"]
-        return self.request(bank=bank, revision=revision, action=action, **payload)
-
     def tick(self, now):
         self.now = now
         self.seq._tick(self.timeline.snapshot(), deps.mido)
-
-    def test_scheduled_step_is_hidden_until_launch_and_while_transport_is_stopped(self):
-        self.write(1, "notes", value="C4 E4 G4 C5")
-        self.tick(0.25)
-        linked = self.write(1, "link", value=1)
-        self.assertEqual((linked["state"], linked["step"]), ("queued", None))
-        self.tick(1.99)
-        self.assertEqual(self.request()["state"], "queued")
-        self.engine.enqueue_midi.assert_not_called()
-
-        self.tick(2)
-        playing = self.request()
-        self.assertEqual((playing["state"], playing["step"]), ("playing", 1))
-        self.assertEqual(self.engine.enqueue_midi.call_args.args[1].note, 60)
-        self.tick(2.5)
-        self.assertEqual(self.request()["step"], 2)
-
-        self.timeline.stop()
-        stopped = self.request()
-        self.assertEqual((stopped["state"], stopped["step"]), ("transport_stopped", None))
-        self.tick(3)
-        self.assertEqual(self.engine.enqueue_midi.call_args.args[1].type, "note_off")
-        edited = self.write(1, "notes", value="A4 Bb4")
-        self.assertEqual((edited["track"], edited["state"], edited["step"]), (1, "transport_stopped", None))
-        self.timeline.resume()
-        self.assertEqual(self.request()["state"], "queued")
-
-    def test_unlink_and_clear_leave_other_banks_on_the_same_track(self):
-        for bank in (1, 16):
-            self.write(bank, "notes", value="D4")
-            self.write(bank, "link", value=1)
-        unlinked = self.write(1, "unlink")
-        self.assertEqual((unlinked["notes"], unlinked["track"], unlinked["state"]), (["D4"], None, "unlinked"))
-        self.assertEqual(unlinked["banks"][15]["track"], 1)
-        cleared = self.write(1, "clear")
-        self.assertEqual((cleared["notes"], cleared["state"]), ([], "empty"))
-        self.assertEqual(self.request(bank=16)["track"], 1)
-
-    def test_invalid_or_stale_edits_do_not_replace_recent_notes(self):
-        self.seq.set_bank(0, ["A4"], velocity=67)
-        edited = self.write(1, "notes", value="Cb4  Bb4 F#3")
-        self.assertEqual(edited["notes"], ["B3", "A#4", "F#3"])
-        self.assertEqual(self.seq.snapshot()[0]["velocity"], 67)
-        for text in ("", "H4"):
-            with self.subTest(text=text), self.assertRaises(ValueError):
-                self.write(1, "notes", value=text)
-        self.assertEqual(self.request()["notes"], edited["notes"])
-        self.seq.set_bank(0, ["G5"])
-        with self.assertRaises(ValueError):
-            self.request(bank=1, revision=edited["revision"], action="clear")
-        self.assertEqual(self.request()["notes"], ["G5"])
 
     def test_phrase_commands_and_panel_share_the_launch_queue(self):
         def command(line):
@@ -757,8 +702,8 @@ class SequencerPanelSocketTests(unittest.TestCase):
         self.assertIn("Error:", command("seq pattern verse 1=harmony 1=off"))
         self.assertIn("next bar", command("seq launch verse"))
         self.assertEqual(self.request()["launcher"]["queued"], {"name": "verse", "bar": 2})
-        self.assertIsNone(self.write(1, "cancel")["launcher"]["queued"])
-        self.assertEqual(self.write(1, "launch", value="verse")["launcher"]["queued"]["name"], "verse")
+        self.assertIsNone(self.request(action="cancel")["launcher"]["queued"])
+        self.assertEqual(self.request(action="launch", value="verse")["launcher"]["queued"]["name"], "verse")
         self.tick(2)
         self.assertEqual(self.request()["launcher"]["active"], {"1": "harmony"})
         self.assertIn("track 1: harmony", command("seq playing"))
@@ -768,7 +713,7 @@ class SequencerPanelSocketTests(unittest.TestCase):
     def test_library_edits_guard_revision_and_do_not_change_a_queued_pattern(self):
         self.seq.set_phrase("stab", 3840, [(0, 60, 960, 100)])
         self.seq.set_pattern("break", [(1, "stab")])
-        self.write(1, "launch", value="break")
+        self.request(action="launch", value="break")
         before = self.request(editor="read")
         revision = before["revision"]
         saved = self.request(editor="pattern", name="break", revision=revision, value={"1": None})
@@ -779,9 +724,19 @@ class SequencerPanelSocketTests(unittest.TestCase):
         self.assertEqual(self.request(editor="read"), saved)
         self.tick(2)
         self.assertEqual(self.engine.enqueue_midi.call_args.args[1].note, 60)
-        self.write(1, "launch", value="break")
+        self.request(action="launch", value="break")
         self.tick(4)
         self.assertEqual(self.request()["launcher"]["active"], {})
+
+    def test_live_view_shows_stopped_transport_without_advancing_the_launch(self):
+        self.seq.set_phrase("stab", 3840, [(0, 60, 960, 100)])
+        self.seq.set_pattern("break", [(1, "stab")])
+        self.timeline.stop()
+        self.request(action="launch", value="break")
+        self.tick(2)
+        self.assertEqual(self.request()["launcher"]["state"], "transport stopped")
+        self.assertEqual(self.request()["launcher"]["queued"], {"name": "break", "bar": 2})
+        self.engine.enqueue_midi.assert_not_called()
 
 
 class PrivateSocketTests(unittest.TestCase):

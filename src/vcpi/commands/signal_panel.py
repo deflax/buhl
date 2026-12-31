@@ -73,6 +73,7 @@ def signal_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
         raise ValueError("invalid track number")
     index = number - 1
     engine = host.engine
+    launcher = host.sequencer.launcher_view()
     with engine.state_lock:
         tracks = engine.tracks
         track = tracks[index]
@@ -92,7 +93,7 @@ def signal_panel_request(host: "VcpiCore", payload: str) -> dict[str, object]:
             mixer = (f"{'enabled' if track.enabled else 'disabled'}; gain {track.gain:g}; "
                      f"mute {'on' if track.muted else 'off'}; solo {'on' if track.solo else 'off'}")
         stages = [
-            _stage("MIDI input", midi_path(host, index, deck), "midi"),
+            _stage("MIDI input", midi_path(host, index, deck, launcher), "midi"),
             _stage("Audio input", capture, "audio"),
             _stage("Source", source, "tracks"),
             _stage("Inserts", effect_chain(track.effects) if track else "No track", "tracks"),

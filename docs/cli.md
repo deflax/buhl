@@ -81,7 +81,7 @@ parameters.
 | `set <track> .in` | `off`, cached input selectors, then device-local left and right channels (repeat a channel for mono) |
 | `set <target> .out` | `off`, cached output selectors, then distinct device-local left and right channels |
 | `midi` | Directions, controllers, `input` and `leds` branches, directional port names, and open generic inputs for `stop` |
-| `seq` | Actions, sequence banks, and target tracks |
+| `seq` | Performance actions, phrase names, pattern names, and tracks to cut |
 | `ableton` / `debug` | Link actions and debug on/off |
 | `clock` / `clock source` | Transport actions and timing sources |
 | `note` | Track targets and note option flags |
@@ -309,7 +309,7 @@ Inspection is read-only; parameters belong to `get`, not another parameter dump.
 | Command | View |
 |---|---|
 | `show` | Compact whole-system overview |
-| `show midi` | Separate controller groups, then general MIDI inputs, channel and sequencer-bank routes, clock, and deck MIDI bindings |
+| `show midi` | Separate controller groups, then general MIDI inputs, channel routes, active phrases, the queued pattern, clock, and deck MIDI bindings |
 | `show midi midimix` | MIDI Mix input, LED output, and mappings, including ranges, feedback and inactive slots |
 | `show midi beatstep` | BeatStep Pro input, fixed note routes, focus selectors, focused rotaries, performance pads and inactive slots |
 | `show midi xonek2` | Xone:K2 red-layer controls, focused deck and staged song, and LED output |
@@ -327,7 +327,7 @@ selects an effect. Quoted arguments use the same shell parsing in interactive
 and plain clients.
 
 The MIDI group in `show <track>` is the track-specific view of the same routes,
-sequencer banks and controller mappings. Use `show midi` to compare across tracks
+active phrases and controller mappings. Use `show midi` to compare across tracks
 and inspect controller connections, clock and global bindings.
 The same controller maps are available in [F5 → Hardware Controllers](startup.md#hardware-controllers).
 
@@ -347,7 +347,7 @@ wrapping. Health colours come from explicit state: green for healthy/mapped,
 yellow for warnings/unavailable conditions, red for errors and dim for neutral
 entries.
 
-Generic MIDI inputs share the channel map; sequencer banks target tracks directly.
+Generic MIDI inputs share the channel map; pattern launches target VCV and Pd tracks directly.
 On every loaded strip (VCV, Pd or deck), the MIDI Mix knobs control high, mid
 and low track EQ from top to bottom. Each band spans −24 to +6 dB, with MIDI
 values 63 and 64 at 0 dB. EQ settings are saved with the session. Use

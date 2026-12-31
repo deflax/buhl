@@ -171,7 +171,7 @@ class HostCLI(cmd.Cmd):
         return devices.note(CommandContext(self.host, self._print), arg)
 
     def do_seq(self, arg):
-        """Edit and route sequence banks."""
+        """Edit phrases and launch live patterns."""
         return sequencing.seq(CommandContext(self.host, self._print), arg)
 
     def do_ableton(self, arg):

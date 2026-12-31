@@ -26,7 +26,7 @@ from vcpi.sessions.snapshot import SESSION_VERSION, snapshot
 
 
 class TrackSessionTests(unittest.TestCase):
-    def test_current_session_roundtrip_preserves_tracks_routing_and_sequences(self):
+    def test_current_session_roundtrip_preserves_tracks_routing_and_patterns(self):
         with tempfile.TemporaryDirectory(prefix="vcpi-track-session-") as directory:
             root = Path(directory)
             sample = root / "sample.wav"
@@ -60,8 +60,8 @@ class TrackSessionTests(unittest.TestCase):
                 host.outputs.input_preferences = {1: microphone}
                 host.outputs.cue.restore_settings(level=0.8, mix=0.5, route=cue, armed=True)
                 host.route(3, 1)
-                host.sequencer.set_bank(0, ["C4", "E4"], velocity=73)
-                host.sequencer.link(0, 1)
+                host.sequencer.set_phrase("stab", 3840, [(0, 60, 960, 73), (1920, 64, 960, 73)])
+                host.sequencer.set_pattern("break", [(1, "stab")])
                 host.track_focus.select(8)
                 host.save_session()
             finally:
@@ -69,7 +69,6 @@ class TrackSessionTests(unittest.TestCase):
             restored = VcpiCore(session_path=str(path))
             try:
                 restored.restore_session(start_audio=False)
-                restored.sequencer.stop()
                 track = restored.engine.tracks[1]
                 self.assertEqual(track.name, "Bass")
                 self.assertEqual(track.source_type, "deck")
@@ -84,13 +83,16 @@ class TrackSessionTests(unittest.TestCase):
                 self.assertTrue(track.muted)
                 self.assertTrue(track.solo)
                 self.assertEqual(restored.channel_map, {3: 1})
-                self.assertEqual(restored.sequencer.banks[0].linked_track, 1)
-                self.assertEqual(restored.sequencer.banks[0].velocity, 73)
+                self.assertEqual(restored.sequencer.launcher_snapshot(), {
+                    "phrases": {"stab": {"length": 3840, "notes": [[0, 60, 960, 73], [1920, 64, 960, 73]]}},
+                    "patterns": {"break": {"1": "stab"}},
+                })
+                self.assertIsNone(restored.sequencer.launcher_view()["queued"])
                 self.assertEqual(restored.track_focus.snapshot()[0], 8)
             finally:
                 restored.shutdown(save=False)
 
-    def test_loading_a_smaller_session_clears_old_sources_routes_and_sequences(self):
+    def test_loading_a_smaller_session_clears_old_sources_routes_and_phrases(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             sample = root / "deck.wav"
@@ -102,21 +104,20 @@ class TrackSessionTests(unittest.TestCase):
             self.addCleanup(host.shutdown, save=False)
             host.load_deck(0, str(sample), sync_filter=False)
             host.route(0, 0)
-            host.sequencer.set_bank(0, ["C4"])
+            host.sequencer.set_phrase("stab", 3840, [(0, 60, 960, 100)])
             path.write_text(json.dumps({"version": SESSION_VERSION, "tracks": [None], "routing": {"2": 1}}))
 
             result = host.restore_session(start_audio=False)
             self.assertEqual(result.errors, ())
             self.assertIsNone(host.engine.tracks[0])
             self.assertEqual(host.channel_map, {1: 0})
-            self.assertIsNone(host.sequencer.banks[0])
+            self.assertEqual(host.sequencer.launcher_snapshot()["phrases"], {})
 
     def test_loading_fits_without_outgoing_master_and_pending_replacements(self):
         host = Mock()
         host.channel_map = {}
         host.midi.suspend_dispatch.return_value = nullcontext()
         host.midi.retire_for_restore.return_value = []
-        host.sequencer.restore.return_value = []
         host.outputs.resume.return_value = []
         old = InstrumentTrack("a" * 6000, "old.vst3", None, source_type="pd")
         tracks = host.engine.tracks = [None, old]
@@ -149,7 +150,7 @@ class TrackSessionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "session.json"
             for fields in ({"routing": []}, {"routing": {"17": 1}}, {"routing": {"1": True}},
-                           {"master_gain": "bad"}, {"tracks": ["bad"]}, {"sequences": {}},
+                           {"master_gain": "bad"}, {"tracks": ["bad"]}, {"launcher": []},
                            {"launcher": {"phrases": {}, "patterns": {"bad": {"1": "missing"}}}},
                            {"launcher": {"phrases": {"bad": {"length": 960, "notes": [[0, 60, 961, 80]]}},
                                          "patterns": {}}},
@@ -232,7 +233,7 @@ class TrackSessionTests(unittest.TestCase):
         host.midi.preferred_xonek2_ports = {"input": None, "output": None}
         host.engine.state_lock = nullcontext()
         host.engine.master_effects = []
-        host.sequencer.session_snapshot.return_value = ([], {"phrases": {}, "patterns": {}})
+        host.sequencer.launcher_snapshot.return_value = {"phrases": {}, "patterns": {}}
         host.track_focus = TrackFocus()
         host.outputs.cue = HeadphoneCue(host.engine, host.track_focus)
         for kind in ("vcv", "pd"):

@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 from vcpi import midi
 from vcpi.audio.routes import resolve_endpoint
 from vcpi.models import NUM_TRACKS, SCREEN_MODES, is_deck_track
-from vcpi.sequencer import NUM_SEQ_BANKS
 from vcpi.presentation.show_request import SHOW_CONTROLLERS, SHOW_TARGETS
 from vcpi.deck_bank import selectable_indexes
 
@@ -35,7 +34,6 @@ if TYPE_CHECKING:
 
 _TRACKS = tuple(str(i) for i in range(1, NUM_TRACKS + 1))
 _CHANNELS = tuple(str(i) for i in range(1, 17))
-_BANKS = tuple(str(i) for i in range(1, NUM_SEQ_BANKS + 1))
 
 
 def _cached_track(host, target):
@@ -238,12 +236,8 @@ def _complete_sequencing(ctx):
         return choices(("link", "cut")) if not args else empty
     if command == "seq":
         if not args:
-            return choices(("link", "cut", "clear", "phrase", "pattern", "launch", "cancel", "playing",
-                            *_BANKS), sort_key=_numbered_choice_sort_key)
-        if len(args) == 1 and args[0] in ("link", "clear", "cut"):
-            return choices(_TRACKS if args[0] == "cut" else _BANKS,
-                           sort_key=_numbered_choice_sort_key)
-        if len(args) == 2 and args[0] == "link" and args[1] in _BANKS:
+            return choices(("cut", "phrase", "pattern", "launch", "cancel", "playing"))
+        if args == ["cut"]:
             return choices(_TRACKS, sort_key=_numbered_choice_sort_key)
         if len(args) == 1 and args[0] in ("phrase", "pattern", "launch"):
             kind = "phrases" if args[0] == "phrase" else "patterns"

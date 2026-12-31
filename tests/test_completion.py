@@ -16,7 +16,6 @@ from vcpi.commands.completion import complete_line
 from vcpi.commands.context import parse_named_source
 from vcpi.commands.parameters import parameter_target
 from vcpi.models import NUM_TRACKS
-from vcpi.sequencer import NUM_SEQ_BANKS
 
 
 class CompletionTests(unittest.TestCase):
@@ -129,18 +128,14 @@ class CompletionTests(unittest.TestCase):
         for before, names in (("show ", ["all", "audio", "master", "midi"]),
                               ("track ", ["master"]), ("focus ", []), ("note ", []),
                               ("get ", ["cue", "master"]), ("set ", ["cue", "master"]),
-                              ("seq cut ", []), ("seq link 16 ", [])):
+                              ("seq cut ", [])):
             with self.subTest(before=before):
                 self.assertEqual(self.matches(before), [*names, *tracks])
                 self.assertEqual(self.matches(before + "1"),
                                  [track for track in tracks if track.startswith("1")])
 
-    def test_sequencer_banks_are_ordered_numerically(self):
-        banks = [str(i) for i in range(1, NUM_SEQ_BANKS + 1)]
-        self.assertEqual(self.matches("seq "),
-                         ["cancel", "clear", "cut", "launch", "link", "pattern", "phrase", "playing", *banks])
-        for before in ("seq link ", "seq clear "):
-            self.assertEqual(self.matches(before), banks, before)
+    def test_completion_offers_only_live_sequencer_actions(self):
+        self.assertEqual(self.matches("seq "), ["cancel", "cut", "launch", "pattern", "phrase", "playing"])
 
     def test_finite_command_branches(self):
         for before, expected in (
@@ -166,8 +161,8 @@ class CompletionTests(unittest.TestCase):
                 ("track 16 ", {"deck", "loop", "vcv", "pd", "fx", "clear"}),
                 ("rec ", {"status"})):
             self.assertEqual(set(self.matches(before)), expected)
-        for before in ("midi link ", "midi cut ", "midi output generic ", "seq link 0 ",
-                       "seq link 17 ", "track 17 ", "track master clear ",
+        for before in ("midi link ", "midi cut ", "midi output generic ", "seq 1 ",
+                       "track 17 ", "track master clear ",
                        "track 1 clear ", "get 0 ", "set 17 ", "show 1 nonsense "):
             self.assertEqual(self.matches(before), [], before)
 
@@ -600,7 +595,7 @@ class CompletionTests(unittest.TestCase):
                            "set 1 .in ", "set 1 .out ", "set master .out ", "set cue .out ", "get cue ",
                            "midi input generic close ", "midi output midimix ", "track 1 fx ",
                            "track 1 fx clear ", "get 1 ", "set 1 mode ",
-                           "set master 1 enabled ", "seq link ", "debug ",
+                           "set master 1 enabled ", "seq cut ", "debug ",
                            "show ", "show 1 ", "show 1 fx ", "show master fx ",
                            "show master fx 1 "):
                 self.matches(before)

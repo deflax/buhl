@@ -14,6 +14,7 @@ from itertools import islice
 import logging
 import math
 from threading import RLock
+from types import MappingProxyType
 
 from vcpi._branding import DISPLAY_NAME
 from vcpi.deps import HAS_MIDO, mido
@@ -110,14 +111,17 @@ def _effect_binding(track, ordinal):
 
 class BeatStepProController:
     def __init__(self, engine, timeline, track_focus, screen_pages: ScreenPages, *,
-                 profile: BeatStepProProfile = DEFAULT_PROFILE, nudges=None, on_record=None):
+                 profile: BeatStepProProfile = DEFAULT_PROFILE, nudges=None, on_record=None,
+                 on_phrase_note=None, on_disconnect=None):
         self._engine = engine
         self._timeline = timeline
         self._on_record = on_record
+        self._on_phrase_note = on_phrase_note
+        self._on_disconnect = on_disconnect
         self.profile = profile
         self._port = MidiInPort(receive_clock=True, receive_sysex=True)
         self._lock = RLock()
-        self._routes = dict(zip(profile.sequence_channels, SEQUENCE_TRACKS))
+        self.sequence_routes = MappingProxyType(dict(zip(profile.sequence_channels, SEQUENCE_TRACKS)))
         self._buttons = {number: index for index, number in enumerate(profile.button_numbers)}
         self._rotaries = {number: index for index, number in enumerate(profile.rotary_ccs)}
         self._pads = {number: index for index, number in enumerate(profile.pad_numbers)}
@@ -307,6 +311,8 @@ class BeatStepProController:
         return self._port.open_input_port(port_name, self.on_midi)
 
     def close(self):
+        if self._on_disconnect is not None:
+            self._on_disconnect()
         try:
             self._port.close()
         finally:
@@ -399,10 +405,15 @@ class BeatStepProController:
                 self._sequence(message)
 
     def _sequence(self, message):
-        index = self._routes.get(message.channel)
+        index = self.sequence_routes.get(message.channel)
         if index is None:
             return
-        self._instruments.dispatch(message, index, self._engine.tracks[index])
+        track = self._engine.tracks[index]
+        if (self._instruments.dispatch(message, index, track) and self._on_phrase_note is not None
+                and track is not None and track.source_type in ("vcv", "pd")
+                and message.type in ("note_on", "note_off")):
+            self._on_phrase_note(self, index, track.generation, message.channel, message.note,
+                                 message.velocity if message.type == "note_on" else 0)
 
     @staticmethod
     def _gate(message, kind):

@@ -228,8 +228,8 @@ connection, expected profile and mappings. `show midi beatstep` shows only the
 BeatStep Pro group, including fixed note routes and mappings for the current focus:
 unassigned, unsupported, empty and disconnected slots, ranges, modes and
 unavailable reasons. Hardware sequencers retain their fixed routing,
-independently of focus and generic `.midi_in` routes, and do not control buhl
-sequence banks.
+independently of focus and generic `.midi_in` routes. Their notes can be
+captured by [Record MIDI](#sequencer-commands), but don't launch buhl patterns.
 
 Use the BeatStep Pro's INT sync mode to supply its own clock. Received MIDI
 Clock/Start/Continue/Stop/SPP and MMC Play/Stop/Pause feed the selected timeline
@@ -397,72 +397,41 @@ Set its loop length in beats, then enter a start, pitch (or chord such as
 `C4+E4`), note length and velocity. **Add note** stages the notes; select a
 note to update or remove it. **Save** publishes the phrase.
 
-To play a phrase in instead, connect a generic MIDI input and route its
-channel to a VCV or Pd track. Set **Loop beats**, choose **Record MIDI**,
-pick the track, then **Arm**. Capture starts on the next shared bar while the
-transport is running and stops after one pass. Notes keep their played timing,
-length and velocity; notes held at the end are cut at the loop boundary.
-**Use take** replaces the draft's notes; **Discard / Back** leaves them alone.
-Neither saves or launches the phrase. Stopping transport during capture
-cancels the take. Deck and loop tracks aren't recording targets.
+To play a phrase in, set **Loop beats**, choose **Record MIDI**, pick an
+input and track, then **Arm**. You can use a generic input routed to a VCV or
+Pd track, or the dedicated BeatStep Pro lanes SEQ1, SEQ2 and DRUM when their
+fixed destinations (tracks 5–7) are VCV or Pd. Choosing a source keeps the
+other input out of the take, even if both play the same track.
 
-In **F6 Sequencer → Patterns**, pick a saved pattern or **New pattern**, then
-choose **Keep playing**, **Play** a named phrase, or **Stop sequencing** for a
-track. **Save** changes the definition without launching it; use **Queue**
-when ready. **Reload** discards the editor draft and reads the saved library.
+Capture starts on the next shared bar while the transport runs, and stops after
+one pass. It retains played timing, lengths and velocity, clipping held notes
+at the end. **Use take** replaces the draft's notes; **Discard / Back** leaves
+them alone. Neither saves nor launches. Stopping transport during capture
+cancels the take.
+
+To capture two bars from SEQ1, set the length to eight beats and align the
+BeatStep pattern's start with the shared bar. After capturing and saving,
+mute the BeatStep's note lane before queuing the buhl pattern, so two sources
+don't play the same part. Leave the BeatStep transport running if it supplies
+the clock. CONTROL gestures and clock messages are never recorded as notes.
+
+**F6 Sequencer** opens on **Patterns**. Pick a saved pattern or **New pattern**,
+then choose **Keep playing**, **Play** a named phrase, or **Stop sequencing**
+for each track you want to change. **Save** edits the definition without
+launching it. Use the pattern picker and **Queue** when ready. **Reload**
+discards the editor draft and reads the saved library.
 
 `seq launch` queues a switch for the next shared bar and replaces any previous
 queue. Use `seq cancel` or the **F6 Sequencer** launcher to cancel it without
-affecting the playing phrases. A switch updates its assigned tracks together,
-replacing any step-bank links on those tracks. Editing a sounding phrase
-restarts only that phrase at the next bar. `seq cut <track>` stops sequencing
-on that track immediately. Pattern and phrase definitions are saved with the
-session; launch them again after opening it.
+affecting the playing phrases. A switch updates its assigned tracks together.
+Editing a sounding phrase restarts only that phrase at the next bar.
+`seq cut <track>` stops sequencing that track immediately. Sessions save
+definitions, not active or queued launches.
 
-### One-bar step banks
-
-buhl has a built-in step sequencer with up to 16 sequence banks. Notes in
-a bank loop over one bar at the current tempo. Notes are evenly spaced:
-1 note plays once per bar, 4 notes play as quarter notes, etc.
-Playback follows the shared musical timeline and transport, with or without
-Link. Mixed pattern lengths share the same bar grid. Late wake-ups skip expired
-positions instead of retriggering notes or emitting a catch-up burst.
-
-In the terminal, **F6 Sequencer** shows all banks, their links, and the
-current step. Use it to edit notes and link or unlink a bank without issuing
-commands. Starting and stopping the shared transport stays in **F2 Clock &
-Transport**.
-
-| Command | Description |
-|---|---|
-| `seq` | Show all sequence banks |
-| `seq <bank>` | Show a single bank |
-| `seq <bank> <note> [note ...]` | Set notes in a bank (e.g. `seq 1 d c b a`) |
-| `seq clear <bank>` | Clear a bank |
-| `seq link <bank> <track>` | Attach a bank; first step launches on the next shared bar while transport runs |
-| `seq cut <track>` | Remove all sequence links from a track |
-
-Note names are case-insensitive. Sharps (`C#`), flats (`Bb`), and octave
-suffixes (`C5`, `F#3`) are supported. Default octave is 4 (middle C).
-
-Examples:
-
-```text
-buhl> seq 1 d c b a        # bank 1: D4 C4 B4 A4, plays as 4 quarter notes
-buhl> seq 2 c              # bank 2: just C4, plays once per bar
-buhl> seq 3 C#5 Bb4 G4     # bank 3: 3 notes per bar
-buhl> seq link 1 5          # play bank 1 through track 5
-buhl> seq link 2 3          # play bank 2 through track 5
-buhl> seq cut 5             # stop sequence on track 5
-buhl> seq clear 1           # remove bank 1
-```
-
-Linking a bank does not start a stopped transport. All banks obey `clock`
-transport actions: `clock stop` releases held notes, `clock continue` resumes
-without replaying a played step, and `clock start` resets to beat one and
-launches linked banks from their first step. Source handover does not turn
-pending launches into mid-bar starts. There is no separate sequencer freewheel
-clock.
+`seq` shows active phrases and the queue. Note names are case-insensitive
+and default to octave 4. **F2 Clock & Transport** controls the shared
+transport; Stop releases sequenced notes and Continue doesn't replay
+notes that already sounded.
 
 ## Ableton Link Commands
 
