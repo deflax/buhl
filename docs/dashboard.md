@@ -66,7 +66,7 @@ per second instead of four. The browser refresh rate is unchanged.
 Eight track strips show peaks, EQ, fader gain, mute, and solo. The master meter
 is on the right, and the focused track number is highlighted.
 Track and master meters use the same −60 to 0 dBFS scale as the terminal.
-Fader markers also move in equal decibel steps, with silence at the far left.
+Fader markers and their readouts show linear gain from 0 to 1.
 
 ![Mixer showing tracks 1–8, track 2 highlighted, track 6 muted, and a master meter on the right](images/dashboard/mixer.png)
 

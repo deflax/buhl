@@ -44,8 +44,8 @@ class ScreenSvgTests(unittest.TestCase):
         overview = DashboardState("127.3", "Internal", "RUNNING", 5, 0,
                                   OutputRow("Studio Audio", "ON"), OutputRow("Headphones", "ON"),
                                   20, 10)
-        controls = MixerControls(-6, (0, 0, 0), False, False)
-        mixer = MixerState(0, MasterStrip(0, -6), True,
+        controls = MixerControls(0.5, (0, 0, 0), False, False)
+        mixer = MixerState(0, MasterStrip(1, -6), True,
                            (MixerStrip(1, True, controls, 0),
                             *(MixerStrip(n, False) for n in range(2, 9))))
         cases = (
@@ -53,7 +53,7 @@ class ScreenSvgTests(unittest.TestCase):
             (DecksState(FeaturedDeck(2, "Current Song", True, "ACTIVE", "OFF", 16),
                         (30, 180), (0.25, 0.1), None, 85, bytes((50, 180, 0, 230, 0, 240, 92, 0, 0))),
              {"2/7  DECKS", "Current Song", "-2:30", "NUDGE +0.10", "LOOP OFF / 16 BARS"}),
-            (mixer, {"3/7  MIXER", "MASTER", "OVER"}),
+            (mixer, {"3/7  MIXER", "MASTER", "OVER", "0.50", "1.00", "-6.0", "PEAK dBFS  /  EQ dB  /  F GAIN"}),
             (PlaylistState(2, 4, (PlaylistRow(4, "Loaded Song", 124, "LOADED"),)),
              {"4/7  PLAYLIST", "Loaded Song", "124.0 BPM"}),
             (TrackState(1, 'Bass & <script>', "PURE DATA", "2", "Filter", "880 Hz"),

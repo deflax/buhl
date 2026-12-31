@@ -969,8 +969,8 @@ class ScreenDashboardTests(unittest.TestCase):
         second = screen_state(host)
         assert isinstance(second, MixerState)
         self.assertEqual((second.bank, second.master, second.strips[1]),
-                         (8, MasterStrip(-2.9, -6.0),
-                          MixerStrip(10, True, MixerControls(-6.7, (-12, 2.5, 0), False, True), -12.0)))
+                         (8, MasterStrip(0.72, -6.0),
+                          MixerStrip(10, True, MixerControls(0.46, (-12, 2.5, 0), False, True), -12.0)))
         controller.input_port_name = None
         controller.bank_offset = 0
         self.assertEqual(screen_state(host), second)
@@ -999,7 +999,7 @@ class ScreenDashboardTests(unittest.TestCase):
         focus.select(15)
         last = mixer_state(host)
         self.assertEqual((first.bank, last.bank, last.strips[-1].number, last.strips[-1].focused), (0, 8, 16, True))
-        self.assertEqual(first.master, MasterStrip(-6.0, -12.0))
+        self.assertEqual(first.master, MasterStrip(0.5, -12.0))
         self.assertEqual(last.master, first.master)
         (_, _, image), = dashboard.updates(first)
         for x, y, patch in dashboard.updates(last, first):
@@ -1045,8 +1045,8 @@ class ScreenDashboardTests(unittest.TestCase):
         dashboard = Dashboard((480, 320))
         overview = DashboardState("120.0", "Internal", "STOPPED", 1, 0, _STOPPED_MASTER, _CLOSED_CUE, 10, 0)
         decks = DecksState(None, None, None, None, 0, None)
-        controls = MixerControls(-6.0, (0, 0, 0), False, False)
-        mixer = MixerState(0, MasterStrip(-1.9, None), True, tuple(MixerStrip(i, i == 1, controls) for i in range(1, 9)))
+        controls = MixerControls(0.5, (0, 0, 0), False, False)
+        mixer = MixerState(0, MasterStrip(0.8, None), True, tuple(MixerStrip(i, i == 1, controls) for i in range(1, 9)))
         for state, previous in ((decks, overview), (mixer, decks), (overview, mixer)):
             (x, y, image), = dashboard.updates(state, previous)
             self.assertEqual((x, y, image.size), (0, 0, (480, 320)))
@@ -1062,7 +1062,7 @@ class ScreenDashboardTests(unittest.TestCase):
                     for pixel in colours),
                 "expected green in the middle of the logo gradient",
             )
-        edited = mixer._replace(strips=(mixer.strips[0]._replace(controls=controls._replace(fader_db=-2.9)),
+        edited = mixer._replace(strips=(mixer.strips[0]._replace(controls=controls._replace(gain=0.72)),
                                        *mixer.strips[1:]))
         (x, y, patch), = dashboard.updates(edited, mixer)
         self.assertEqual((x % 32, patch.width % 32), (0, 0))
@@ -1073,7 +1073,7 @@ class ScreenDashboardTests(unittest.TestCase):
 
     def test_track_peak_patch_adds_and_clears_overload_without_redrawing_controls(self):
         dashboard = Dashboard((480, 320))
-        controls = MixerControls(-6.0, (-24.0, 0, 6.0), False, False)
+        controls = MixerControls(0.5, (-24.0, 0, 6.0), False, False)
         strips = (MixerStrip(1, True, controls, -18.4), *(MixerStrip(i, False) for i in range(2, 9)))
         quiet = MixerState(0, MasterStrip(0, None), True, strips)
         hot = quiet._replace(strips=(strips[0]._replace(peak_db=0), *strips[1:]))
@@ -1095,21 +1095,21 @@ class ScreenDashboardTests(unittest.TestCase):
             (_, _, expected), = dashboard.updates(state)
             self.assertEqual(image.tobytes(), expected.tobytes())
 
-    def test_track_and_master_meters_and_faders_share_the_sixty_db_scale(self):
+    def test_track_and_master_faders_are_linear_while_peak_meters_use_db(self):
         dashboard = Dashboard((480, 320))
-        controls = MixerControls(None, (0, 0, 0), False, False)
+        controls = MixerControls(0, (0, 0, 0), False, False)
         strips = (MixerStrip(1, True, controls), *(MixerStrip(i, False) for i in range(2, 9)))
-        silent = MixerState(0, MasterStrip(None, None), True, strips)
+        silent = MixerState(0, MasterStrip(0, None), True, strips)
         (_, _, baseline), = dashboard.updates(silent)
         knob = ImageColor.getrgb("#ffffff")
 
-        for db, pixels, track_knob, master_knob in (
-            (None, 0, 5, 435), (-70, 0, 5, 435), (-60, 0, 5, 435),
-            (-45, 34, 15, 444), (-30, 69, 25, 453), (0, 138, 45, 471),
+        for gain, db, pixels, track_knob, master_knob in (
+            (0, None, 0, 5, 435), (0, -70, 0, 5, 435), (0, -60, 0, 5, 435),
+            (0.25, -45, 34, 15, 444), (0.5, -30, 69, 25, 453), (1, 0, 138, 45, 471),
         ):
-            with self.subTest(db=db):
-                strip = strips[0]._replace(controls=controls._replace(fader_db=db), peak_db=db)
-                state = silent._replace(strips=(strip, *strips[1:]), master=MasterStrip(db, db))
+            with self.subTest(gain=gain, peak_db=db):
+                strip = strips[0]._replace(controls=controls._replace(gain=gain), peak_db=db)
+                state = silent._replace(strips=(strip, *strips[1:]), master=MasterStrip(gain, db))
                 (_, _, image), = dashboard.updates(state)
                 for x in (26, 454):
                     filled = [y for y in range(86, 224) if image.getpixel((x, y)) != baseline.getpixel((x, y))]

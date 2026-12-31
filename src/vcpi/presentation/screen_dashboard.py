@@ -858,7 +858,7 @@ class _Dashboard(Generic[_Tile]):
             yield self._master_x, _MIXER_PEAK_TOP, self._mixer_scale()
             legend = self._image((self._content_width, 14), _BACKGROUND)
             draw = self._draw(legend)
-            draw.text((0, 7), "PEAK dBFS  /  EQ & F (FADER) dB", _MUTED, font=self._fonts[11], anchor="lm")
+            draw.text((0, 7), "PEAK dBFS  /  EQ dB  /  F GAIN", _MUTED, font=self._fonts[11], anchor="lm")
             draw.text((self._content_width - 1, 7), "M  MUTE    S  SOLO", _MUTED, font=self._fonts[11], anchor="rm")
             yield 32, 306, legend
 
@@ -881,8 +881,8 @@ class _Dashboard(Generic[_Tile]):
                 yield meter
 
         old_master = previous.master if previous is not None else None
-        if old_master is None or old_master.gain_db != state.master.gain_db:
-            yield self._master_x, _MIXER_CONTROLS_TOP, self._mixer_master_gain(state.master.gain_db)
+        if old_master is None or old_master.gain != state.master.gain:
+            yield self._master_x, _MIXER_CONTROLS_TOP, self._mixer_master_gain(state.master.gain)
         if old_master is None or running_changed or old_master.peak_db != state.master.peak_db:
             tile = self._image((_MIXER_MASTER_WIDTH, 18), _BACKGROUND)
             self._draw_mixer_readout(self._draw(tile), _MIXER_MASTER_CENTER - 24, 48,
@@ -930,24 +930,23 @@ class _Dashboard(Generic[_Tile]):
                 colour = PIMPERNEL_ORANGE if band > 0 else _AMBER if band < 0 else _TEXT
                 draw.text((x + 5, y), label, _MUTED, font=small, anchor="lm")
                 draw.text((x + width - 7, y), _db_label(band), colour, font=small, anchor="rm")
-            self._draw_mixer_fader(draw, x + 5, x + width - 7, controls.fader_db)
+            self._draw_mixer_fader(draw, x + 5, x + width - 7, controls.gain)
         return tile
 
-    def _draw_mixer_fader(self, draw: _Draw, left: int, right: int, db: float | None) -> None:
+    def _draw_mixer_fader(self, draw: _Draw, left: int, right: int, gain: float) -> None:
         font = self._fonts[11]
-        width = right - left - 8  # Leave room for the F label and a gap.
         draw.line((left, 50, right, 50), _LINE)
-        position = left + round((right - left) * db_position(db))
+        position = left + round((right - left) * gain)
         draw.line((position, 49, position, 51), _TEXT)
         draw.text((left, 57), "F", _MUTED, font=font, anchor="lm")
-        draw.text((right, 57), _clip(_db_label(db), width, font), _TEXT, font=font, anchor="rm")
+        draw.text((right, 57), f"{gain:.2f}", _TEXT, font=font, anchor="rm")
 
-    def _mixer_master_gain(self, db: float | None) -> _Tile:
+    def _mixer_master_gain(self, gain: float) -> _Tile:
         tile = self._image((_MIXER_MASTER_WIDTH, 64), _BACKGROUND)
         draw = self._draw(tile)
         center = _MIXER_MASTER_CENTER
         draw.rounded_rectangle((center - 22, 0, center + 21, 63), 4, fill=_SURFACE, outline=_ACCENT)
-        self._draw_mixer_fader(draw, center - 19, center + 17, db)
+        self._draw_mixer_fader(draw, center - 19, center + 17, gain)
         return tile
 
     def _mixer_readouts(self, state: MixerState) -> _Tile:

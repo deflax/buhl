@@ -309,11 +309,10 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             midpoint = span // 2
             await pilot.click(fader, offset=(midpoint, 0))
             await self.settle(pilot)
-            half_gain = 10 ** ((midpoint / span - 1) * 3)
-            self.assertAlmostEqual(self.track.gain, half_gain)
+            self.assertAlmostEqual(self.track.gain, midpoint / span)
             await pilot.press("right")
             await self.settle(pilot)
-            self.assertAlmostEqual(self.track.gain / half_gain, 10 ** (3 / span))
+            self.assertAlmostEqual(self.track.gain, (midpoint + 1) / span)
 
             self.host.engine.track_peak = lambda index: 1.0 if index == 0 else 0.1
             await pilot.pause(TrackWorkspace.refresh_interval)
@@ -422,7 +421,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIs(self.app.focused, master)
             await pilot.press("left")
             await self.settle(pilot)
-            self.assertAlmostEqual(self.host.engine.master_gain, 10 ** (-3 / (master.size.width - 1)))
+            self.assertAlmostEqual(self.host.engine.master_gain, 1 - 1 / (master.size.width - 1))
             self.assertEqual(self.track.gain, deck_gain)
             self.assertFalse(screen.query_one("#mix-strip").display)
             self.assertEqual(len(screen.query("#track-parameters .parameter-row")), 0)
@@ -442,7 +441,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             span = cue_level.size.width - 1
             await pilot.click(cue_level, offset=(span // 2, 0))
             await self.settle(pilot)
-            self.assertAlmostEqual(self.cue_state.level, 10 ** ((span // 2 / span - 1) * 3))
+            self.assertAlmostEqual(self.cue_state.level, (span // 2) / span)
 
     async def test_clearing_then_loading_a_patch_restores_inserts_on_the_same_track(self):
         self.host.engine.tracks.append(None)

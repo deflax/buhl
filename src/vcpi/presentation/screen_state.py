@@ -92,7 +92,7 @@ class DecksState(NamedTuple):
 
 
 class MixerControls(NamedTuple):
-    fader_db: float | None
+    gain: float
     eq: tuple[float, float, float]
     mute: bool
     solo: bool
@@ -106,7 +106,7 @@ class MixerStrip(NamedTuple):
 
 
 class MasterStrip(NamedTuple):
-    gain_db: float | None
+    gain: float
     peak_db: float | None
 
 
@@ -361,11 +361,6 @@ def _track_state(host: VcpiCore, index: int, control: SourceControl | None) -> T
     return TrackState(index + 1, name, source, midi)
 
 
-def _gain_db(amplitude: float) -> float | None:
-    level = amplitude_db(amplitude)
-    return round(level, 1) if level is not None else None
-
-
 def _peak_db(amplitude: float) -> float | None:
     level = amplitude_db(amplitude)
     if level is None:
@@ -387,13 +382,13 @@ def mixer_state(host: VcpiCore) -> MixerState:
     strips = []
     for index, track in enumerate(islice(engine.tracks, offset, offset + STRIPS_PER_BANK), offset):
         controls = None if track is None else MixerControls(
-            _gain_db(track.gain),
+            track.gain,
             (round(track.eq_low, 1), round(track.eq_mid, 1), round(track.eq_high, 1)),
             track.muted, track.solo,
         )
         peak = _peak_db(stream.track_peak(index)) if running and track is not None else None
         strips.append(MixerStrip(index + 1, index == focus, controls, peak))
-    master = MasterStrip(_gain_db(engine.master_gain), _peak_db(stream.master_peak) if running else None)
+    master = MasterStrip(engine.master_gain, _peak_db(stream.master_peak) if running else None)
     return MixerState(offset, master, running, tuple(strips))
 
 

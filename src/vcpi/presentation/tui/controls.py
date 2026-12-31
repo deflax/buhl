@@ -17,7 +17,7 @@ from textual.widgets import Button, Input, Label, OptionList, Static, Switch
 from textual.widgets.input import Selection
 
 from vcpi.commands.track_setup import TRACK_SETUP_REQUEST
-from vcpi.presentation.levels import amplitude_db, db_position, fader_gain
+from vcpi.presentation.levels import amplitude_db, db_position
 from vcpi.presentation.terminal_text import terminal_literal
 from vcpi.presentation.tui.decks import DeckControls
 from vcpi.presentation.tui.loop_recorder import LoopRecorderControls
@@ -190,11 +190,9 @@ class _ParameterRow(Vertical):
             self.row = row
             self.value = value
 
-    def __init__(self, slot: int | None, token: int | None, parameter: dict[str, Any], *,
-                 compact: bool, logarithmic: bool):
+    def __init__(self, slot: int | None, token: int | None, parameter: dict[str, Any], *, compact: bool):
         super().__init__(classes="parameter-row")
         self._compact = compact
-        self._logarithmic = logarithmic
         self.key = slot, parameter["name"]
         self.token = token
         self.parameter = parameter
@@ -342,27 +340,17 @@ class _ParameterRow(Vertical):
             return
         low, high = self.parameter["bounds"]
         value = self._number()
-        if self._logarithmic:
-            position = db_position(amplitude_db(value)) if value is not None else 0
-        else:
-            position = 0 if value is None else min(1, max(0, (value - low) / (high - low)))
+        position = 0 if value is None else min(1, max(0, (value - low) / (high - low)))
         self._slider.set_position(position)
 
     def _adjust(self, direction: int) -> None:
         assert self._slider is not None
         low, high = self.parameter["bounds"]
         value = self._number()
-        if self._logarithmic:
-            position = db_position(amplitude_db(value)) if value is not None else 0
-            self._seek(position + direction / self._slider.span)
-            return
         step = 1 if self.parameter["kind"] == "int" else (high - low) / self._slider.span
         self._submit_number((low if value is None else value) + step * direction)
 
     def _seek(self, position: float) -> None:
-        if self._logarithmic:
-            self._submit_number(fader_gain(position))
-            return
         low, high = self.parameter["bounds"]
         self._submit_number(low + position * (high - low))
 
@@ -415,7 +403,6 @@ def _same_layout(old, new) -> bool:
 
 _SIDEBAR_METER_WIDTH = 6
 _SIDEBAR_SOURCE_NAMES = {"Cardinal": "vcv", "plugdata": "pd"}
-_LEVEL_CONTROLS = {".gain", ".level"}
 _QUICK_CONTROLS = {".gain", ".mute", ".solo"}
 
 
@@ -878,7 +865,6 @@ class TrackWorkspace(PanelScreen):
             if self._rows.get(row.key) is row:
                 del self._rows[row.key]
         await container.remove_children()
-        mixer = container is self._quick or container is self._mix_details
         widgets = []
         for group in groups:
             if not group["parameters"]:
@@ -886,8 +872,7 @@ class TrackWorkspace(PanelScreen):
             if group.get("label"):
                 widgets.append(Label(terminal_literal(group["label"]), classes="panel-heading", markup=False))
             for parameter in group["parameters"]:
-                row = _ParameterRow(group.get("fx"), group.get("token"), parameter, compact=compact,
-                                    logarithmic=mixer and parameter["name"] in _LEVEL_CONTROLS)
+                row = _ParameterRow(group.get("fx"), group.get("token"), parameter, compact=compact)
                 if compact and parameter["kind"] == "bool":
                     row.add_class("-switch")
                 self._rows[row.key] = row
