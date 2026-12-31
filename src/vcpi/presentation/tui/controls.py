@@ -553,7 +553,8 @@ class TrackWorkspace(PanelScreen):
         target = self._selected()
         self._release.display = (
             not self._tracks.disabled and isinstance(target, int) and self._state is not None
-            and self._state["track"] == target and self._options[target].name is not None
+            and self._state["track"] == target
+            and (self._options[target].name is not None or self._state.get("failed_playlist") is not None)
         )
         self._playlist_button.display = self._release.display and self._deck_controls.can_open_playlist
         self._playlist_button.disabled = self._controls.disabled
@@ -802,7 +803,9 @@ class TrackWorkspace(PanelScreen):
             return
         option = self._options[target]
         self._show_setup_for(target, loaded=option.name is not None)
-        name = terminal_literal(option.name if option.name is not None else "Empty track")
+        failed = state.get("failed_playlist")
+        name = terminal_literal(option.name if option.name is not None else
+                                f"{failed} (playlist unavailable)" if failed is not None else "Empty track")
         channel = f"Track {target:02} · {name}" if isinstance(target, int) else name
         if channel != self._channel:
             self._channel = channel

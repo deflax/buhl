@@ -45,6 +45,7 @@ class LoopPanelTests(unittest.TestCase):
         self.outputs = OutputRouting(engine, focus)
         self.host = SimpleNamespace(engine=engine, track_focus=focus, outputs=self.outputs,
                                     buffer_size=256, sample_rate=44100)
+        self.host.failed_playlists = {}
         self.route = AudioRoute("Stage Box", "ALSA", (3, 4))
         self.outputs._primary = (self.route.endpoint, None, None, {}, [])
         self.outputs.input_preferences.update({0: self.route, 1: self.route})

@@ -124,6 +124,9 @@ a separate table, marking the current entry and any different requested
 selection. Use `show 1 playlist` for full source paths.
 To change the songs, replace the whole playlist with `track 1 deck <path>`.
 Use `track 1 clear` to remove the whole deck.
+If a saved playlist fails to load, `track 1 clear` (or **Clear Track** in the
+track workspace) can still discard it. Automatic saves resume once all failed
+playlists are cleared or replaced, provided no other restore errors remain.
 
 To renumber the slots themselves, wait for playlist analysis and any selection
 or seek to finish, then run `track 1 deck sort bpm`. Slot 1 becomes the slowest

@@ -63,6 +63,7 @@ def _snapshot(host: "VcpiCore", target: int | str) -> dict[str, object]:
     with engine.state_lock:
         tracks = engine.tracks
         track = tracks[index] if index is not None else None
+        failed = host.failed_playlists.get(index) if index is not None and track is None else None
         strips, mix = mixer_panel_state(engine, tracks, target, track, cue)
         generation = track.generation if track is not None else None
         deck = track.deck if is_deck_track(track) else None
@@ -78,6 +79,7 @@ def _snapshot(host: "VcpiCore", target: int | str) -> dict[str, object]:
                     })
     loop_controls = loop_controls_snapshot(host, index, track) if index is not None else None
     return {"track": target, "strips": strips, "mix": mix, "generation": generation, "groups": groups,
+            "failed_playlist": failed.name if failed is not None else None,
             "deck": deck_snapshot(index + 1, *deck_state) if deck_state is not None else None,
             "loop": loop_controls, "recording": active_take_status(host)}
 

@@ -21,7 +21,7 @@ from vcpi.timeline import MusicalTimeline
 from vcpi.audio_state import TrackSnapshot
 from vcpi.models import NUM_TRACKS, ScreenPages, TrackFocus, is_deck_track
 from vcpi.resources import configured_patches_root
-from vcpi.sessions.restore import RestoreApplyError
+from vcpi.sessions.restore import FailedPlaylist, RestoreApplyError
 
 
 logger = logging.getLogger(__name__)
@@ -35,6 +35,7 @@ class VcpiCore:
         session_module = importlib.import_module("vcpi.sessions.persistence")
         self.session_path = Path(session_path) if session_path else session_module.DEFAULT_SESSION_PATH
         self._checkpoint_blocked = False
+        self.failed_playlists: dict[int, FailedPlaylist] = {}
         self.loaded_session_name: Optional[str] = None
         self.loaded_session_path: Optional[Path] = None
         self.patches_dir = configured_patches_root()
@@ -142,6 +143,7 @@ class VcpiCore:
             # already hold controls on the new playlist of the same worker.
             bank_id = previous.deck["bank_id"] if operation == "update_deck_catalog" else None
             self.midi.clear_track_holds(track_index, generation=previous.generation, bank_id=bank_id)
+        self.failed_playlists.pop(track_index, None)
         return result
 
     def restore_patch(self, track_index: int, path: str, source_type: Literal["vcv", "pd"],
@@ -260,12 +262,15 @@ class VcpiCore:
         self._replace_track("load_deck", track_index, catalog=catalog, name=name, **arguments)
         return self._loaded_track(track_index)
 
-    def remove_instrument(self, track_index: int) -> TrackSnapshot:
-        """Remove an instrument, retaining the previous snapshot for callers."""
+    def remove_instrument(self, track_index: int) -> TrackSnapshot | FailedPlaylist:
+        """Remove a live source or discard a playlist that failed to restore."""
         if not 0 <= track_index < NUM_TRACKS:
             raise ValueError(f"track must be 1-{NUM_TRACKS}")
         track = self.engine.tracks[track_index]
         if track is None:
+            failed = self.failed_playlists.pop(track_index, None)
+            if failed is not None:
+                return failed
             raise ValueError(f"Track {track_index + 1} is already empty")
         self.midi.clear_track_holds(track_index, generation=track.generation)
         self.engine.request("remove_instrument", track_index=track_index)
@@ -422,7 +427,7 @@ class VcpiCore:
         session_module = importlib.import_module("vcpi.sessions.persistence")
         p = Path(path) if path else self.session_path
         with self.outputs.transaction:
-            if path is None and self._checkpoint_blocked:
+            if path is None and (self._checkpoint_blocked or self.failed_playlists):
                 return
             session_module.save(self, p, expected_revision=expected_revision)
 
@@ -440,10 +445,13 @@ class VcpiCore:
                     self._block_checkpoint()
                 raise
             if result is not None:
-                if result.errors:
+                self.failed_playlists = {entry.index: entry for entry in result.failed_playlists}
+                if len(result.errors) > len(self.failed_playlists):
                     self._block_checkpoint()
                 else:
                     self._checkpoint_blocked = False
+                    if self.failed_playlists:
+                        logger.warning("[Session] Automatic saves paused until failed playlists are cleared or replaced")
             return result
 
     def _block_checkpoint(self):

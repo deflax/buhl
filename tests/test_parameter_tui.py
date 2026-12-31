@@ -20,6 +20,7 @@ from vcpi.models import TrackFocus
 from vcpi.presentation.tui.controls import TrackWorkspace
 from vcpi.presentation.tui.panels import _PanelApp
 from vcpi.server import VcpiServer
+from vcpi.sessions.restore import FailedPlaylist
 
 
 class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
@@ -47,6 +48,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
                                     loop_recorder=SimpleNamespace(progress=None),
                                     midi=SimpleNamespace(midimix=SimpleNamespace(refresh_leds=lambda _: None)),
                                     screen_pages=SimpleNamespace(activity=lambda _: None))
+        self.host.failed_playlists = {}
         self.host.load_pd_patch = self.load_patch
         self.host.remove_effect = self.remove_effect
         self.host.remove_instrument = self.remove_instrument
@@ -96,6 +98,7 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
     def remove_instrument(self, index):
         self.setup_edits.append(("clear", index))
         self.host.engine.tracks[index] = None
+        self.host.failed_playlists.pop(index, None)
 
     def request(self, protocol, data):
         if protocol == TRACK_SETUP_REQUEST:
@@ -546,6 +549,30 @@ class ParameterMouseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tracks.highlighted, 1)
             self.assertEqual([o.id for o in screen.query_one("#track-actions", OptionList).options],
                              ["pd", "vcv", "deck", "loop"])
+            self.assertFalse(release.display)
+
+    async def test_unavailable_playlist_can_be_cleared_without_a_live_track(self):
+        self.host.engine.tracks[0] = None
+        self.host.failed_playlists[0] = FailedPlaylist(0, "Opening set", "No cached beat grid", "restore-1")
+        async with self.app.run_test(size=(80, 24)) as pilot:
+            await self.settle(pilot)
+            screen = self.app.screen
+            release = screen.query_one("#workspace-release")
+            title = screen.query_one("#selected-channel")
+            self.assertIn("Opening set (playlist unavailable)", title.render().plain)
+            self.assertTrue(await pilot.click(release))
+            await self.settle(pilot)
+            review = screen.query_one("#track-review")
+            self.assertIn("No cached beat grid", review.query_one("VerticalScroll > Static").render().plain)
+            self.assertTrue(await pilot.click("#track-cancel"))
+            await self.settle(pilot)
+            self.assertEqual(self.setup_edits, [])
+            self.assertTrue(await pilot.click(release))
+            await self.settle(pilot)
+            self.assertTrue(await pilot.click("#track-confirm"))
+            await self.settle(pilot)
+            self.assertEqual(self.setup_edits, [("clear", 0)])
+            self.assertIn("Empty track", title.render().plain)
             self.assertFalse(release.display)
 
     async def test_escape_cancels_an_inflight_setup_preview(self):

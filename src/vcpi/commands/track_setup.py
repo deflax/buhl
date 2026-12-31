@@ -38,18 +38,22 @@ def _index(target) -> int | None:
     return target - 1
 
 
-def _selection(engine, index, expected=...):
+def _selection(host, index, expected=...):
     """Read under state_lock. A deck can change catalog without a new worker."""
+    engine = host.engine
     track = None if index is None else engine.tracks[index]
+    failed = host.failed_playlists.get(index) if track is None and index is not None else None
     effects = engine.master_effects if index is None else track.effects if track is not None else ()
     source = None if track is None else [
         track.generation, track.source_type, track.name, track.deck.get("bank_id"),
         track.worker_failure is not None,
     ]
+    if failed is not None:
+        source = ["failed-playlist", failed.revision]
     identity = [index, source, [plugin.token for plugin in effects]]
     if expected is not ... and expected != identity:
         raise ValueError("The source or insert chain changed. Reload Track Setup and review the edit again.")
-    return track, effects, identity
+    return track, failed, effects, identity
 
 
 def _detail(track) -> str:
@@ -63,15 +67,16 @@ def _detail(track) -> str:
     return track.pd_patch_path or track.vcv_patch_path or track.path
 
 
-def _view(engine, target) -> dict[str, object]:
+def _view(host, target) -> dict[str, object]:
     index = _index(target)
-    with engine.state_lock:
-        track, effects, identity = _selection(engine, index)
+    with host.engine.state_lock:
+        track, failed, effects, identity = _selection(host, index)
         return {
             "target": target, "identity": identity,
             "source": None if track is None else {
                 "name": track.name, "kind": track.source_type, "detail": _detail(track),
             },
+            "failed_playlist": failed.name if failed is not None else None,
             "effects": [{"name": plugin.display_label or plugin.name} for plugin in effects],
         }
 
@@ -140,7 +145,7 @@ def _preview(host, request):
     target, edit = request["target"], request["edit"]
     index = _index(target)
     with host.engine.state_lock:
-        track, effects, identity = _selection(host.engine, index, request["identity"])
+        track, failed_playlist, effects, identity = _selection(host, index, request["identity"])
         names = [plugin.display_label or plugin.name for plugin in effects]
         current = track.name if track is not None else None
         previous = track.source_type if track is not None else None
@@ -172,10 +177,13 @@ def _preview(host, request):
     elif index is None:
         raise ValueError("Master supports insert effects only.")
     elif edit == "clear":
-        if current is None:
+        if failed_playlist is not None:
+            text = f"{label}: Discard unavailable playlist {failed_playlist.name!r}?\n{failed_playlist.error}"
+        elif current is not None:
+            text = f"{label}: Clear the source and remove all inserts: {chain}."
+        else:
             raise ValueError(f"{label} is already empty.")
         operation = partial(_clear, host, index)
-        text = f"{label}: Clear the source and remove all inserts: {chain}."
     else:
         summary = None
         if kind == "deck":
@@ -202,6 +210,8 @@ def _preview(host, request):
                 text += f" Preserve inserts: {chain}."
         elif current is not None:
             text += f"\nRemove all inserts: {chain}."
+        elif failed_playlist is not None:
+            text += f"\nReplace unavailable playlist {failed_playlist.name!r}."
         if summary:
             text += f"\n{summary}"
     return TrackSetupConfirmation(secrets.token_urlsafe(), target, identity, operation), text
@@ -214,7 +224,7 @@ def track_setup_request(host: "VcpiCore", payload: str, pending: dict[str, Track
         raise ValueError("Expected a Track Setup request.")
     if request.keys() == {"target"}:
         pending.pop(client_id, None)
-        return _view(host.engine, request["target"])
+        return _view(host, request["target"])
     action = request.get("action")
     if action == "browse":
         return _browse(host, request)
@@ -233,8 +243,8 @@ def track_setup_request(host: "VcpiCore", payload: str, pending: dict[str, Track
     if action == "cancel":
         return {"cancelled": True}
     with host.engine.state_lock:
-        _selection(host.engine, _index(confirmation.target), confirmation.identity)
+        _selection(host, _index(confirmation.target), confirmation.identity)
     confirmation.apply()
-    result = _view(host.engine, confirmation.target)
+    result = _view(host, confirmation.target)
     result["message"] = "Track setup updated."
     return result

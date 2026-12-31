@@ -300,7 +300,7 @@ class TrackSetup(Vertical):
             self._show_view(data)
             if self._cancel_requested:
                 action = "cancel"
-            elif data["source"] is not None:
+            elif data["source"] is not None or data.get("failed_playlist") is not None:
                 self._send_preview("clear")
                 return False
         if action == "preview" and data is not None:

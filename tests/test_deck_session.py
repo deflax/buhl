@@ -256,6 +256,42 @@ class DeckSessionTests(unittest.TestCase):
         self.assertEqual((current.worker_pid, current.generation),
                          (previous.worker_pid, previous.generation))
 
+    def test_failed_playlists_can_be_cleared_or_replaced_to_resume_checkpoints(self):
+        host = self.host()
+        song = self.entries[0]["path"]
+        for index in range(3):
+            host.load_deck(index, song, sync_filter=False)
+        host.save_session()
+        data = json.loads(self.session.read_text())
+        for entry in data["tracks"][:3]:
+            entry["deck"]["sync_filter"] = True
+        original = json.dumps(data)
+        self.session.write_text(original)
+
+        restored = self.host()
+        result = restored.restore_session(start_audio=False)
+        self.assertEqual(len(result.errors), 3)
+        for issue in result.errors:
+            self.assertIn("No sync-ready playlist entries in the beat-grid cache", issue)
+        self.assertEqual(restored.engine.tracks[:3], [None, None, None])
+
+        output = io.StringIO()
+        cli = HostCLI(restored, stdout=output, owns_host=False)
+        cli.onecmd("track 4 clear")
+        self.assertIn("Track 4 is already empty", output.getvalue())
+        for number in (1, 2):
+            cli.onecmd(f"track {number} clear")
+            self.assertIn(f"track {number} cleared (Deck {number})", output.getvalue())
+            restored.save_session()
+            self.assertEqual(self.session.read_text(), original)
+        cli.onecmd(f'track 3 deck "{song}" --no-sync-filter')
+        restored.save_session()
+
+        reloaded = self.host()
+        self.assertEqual(reloaded.restore_session(start_audio=False).errors, ())
+        self.assertEqual(reloaded.engine.tracks[:2], [None, None])
+        self.assertEqual(reloaded.engine.tracks[2].deck["tracks"][0]["path"], song)
+
     def test_inline_playlist_restores_live_position_and_play_without_manifest(self):
         host = self.host()
         host.load_deck(0, str(self.root), "A", sync_filter=False)

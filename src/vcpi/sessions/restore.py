@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from vcpi.midi_ports import StartupInputOverride
 from vcpi.models import NUM_TRACKS
@@ -20,10 +21,19 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True, slots=True)
+class FailedPlaylist:
+    index: int
+    name: str
+    error: str
+    revision: str
+
+
 @dataclass(frozen=True)
 class RestoreResult:
     errors: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
+    failed_playlists: tuple[FailedPlaylist, ...] = ()
 
 
 class RestoreApplyError(RuntimeError):
@@ -73,7 +83,7 @@ def apply_session(host: VcpiCore, plan: RestorePlan, *, start_audio: bool) -> Re
                     host.remove_instrument(index)
             for effect_index in reversed(range(len(host.engine.master_effects))):
                 host.remove_effect(None, effect_index)
-            _restore_tracks(host, plan.tracks, errors)
+            failed_playlists = _restore_tracks(host, plan.tracks, errors)
             _restore_master_effects(host, plan.master_effects, errors)
             _restore_routing(host, plan.routing)
             errors.extend(host.sequencer.restore(plan.sequences, plan.launcher))
@@ -102,10 +112,11 @@ def apply_session(host: VcpiCore, plan: RestorePlan, *, start_audio: bool) -> Re
         _restore_connections(host, plan, pending_inputs, warnings)
     except Exception as exc:
         raise RestoreApplyError(str(exc)) from exc
-    return RestoreResult(tuple(errors), tuple(warnings))
+    return RestoreResult(tuple(errors), tuple(warnings), failed_playlists)
 
 
-def _restore_tracks(host: VcpiCore, tracks, errors: list[str]):
+def _restore_tracks(host: VcpiCore, tracks, errors: list[str]) -> tuple[FailedPlaylist, ...]:
+    failed_playlists: list[FailedPlaylist] = []
     for idx, track_data in enumerate(tracks):
         if track_data is None:
             continue
@@ -174,6 +185,11 @@ def _restore_tracks(host: VcpiCore, tracks, errors: list[str]):
             # Discard a source if restoring its mixer or plugin state failed.
             if host.engine.tracks[idx] is not None:
                 host.remove_instrument(idx)
+            elif track_kind == "deck" or (track_kind == "loop" and track_data["deck"]["tracks"]):
+                failed_playlists.append(FailedPlaylist(
+                    idx, track_data.get("name") or f"{track_kind.title()} {idx + 1}", str(e), uuid4().hex,
+                ))
+    return tuple(failed_playlists)
 
 
 def _restore_master_effects(host: VcpiCore, effects, errors: list[str]):

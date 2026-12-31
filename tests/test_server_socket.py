@@ -191,6 +191,7 @@ class DeckSocketTests(unittest.TestCase):
         )
         cue = SimpleNamespace(snapshot=lambda: SimpleNamespace(armed=False, route=None))
         host = SimpleNamespace(engine=self.engine, track_focus=SimpleNamespace(snapshot=lambda: (1, None)),
+                               failed_playlists={},
                                loop_recorder=SimpleNamespace(progress=None), outputs=SimpleNamespace(cue=cue))
         self.server = VcpiServer(host, Path("unused.sock"))
 
@@ -372,6 +373,7 @@ class TrackSetupSocketTests(unittest.TestCase):
         )
         self.host = SimpleNamespace(
             engine=self.engine, patches_dir=root,
+            failed_playlists={},
             midi=SimpleNamespace(midimix=SimpleNamespace(refresh_leds=Mock())),
             load_pd_patch=Mock(), remove_instrument=Mock(), remove_effect=Mock(), load_effect=Mock(),
             prepare_deck_load=VcpiCore.prepare_deck_load, load_deck_catalog=Mock(),
@@ -473,6 +475,7 @@ class SessionsPanelSocketTests(unittest.TestCase):
             midi=SimpleNamespace(midimix=SimpleNamespace(refresh_leds=Mock())),
             loaded_session_name=None, loaded_session_path=None, session_path=root / "automatic.json",
             _checkpoint_blocked=False,
+            failed_playlists={},
         )
         self.host.save_session = partial(VcpiCore.save_session, self.host)
         self.host.restore_session = partial(VcpiCore.restore_session, self.host)
