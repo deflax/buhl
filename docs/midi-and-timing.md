@@ -370,47 +370,54 @@ resets both shifts. Preview off silences both headphone sources.
 
 ### Launchable patterns for VCV and Pd
 
-A **phrase** is a reusable note loop with its own length. A **pattern** assigns
-phrases to some tracks and leaves omitted tracks playing from their existing
+A **phrase** is a note loop saved on one track slot (1–16). Replacing the
+instrument doesn't move the phrase. Two tracks can each have their own `bass`.
+A **pattern** belongs to the whole set. It assigns each included track one of
+its own phrases and leaves omitted tracks playing from their existing
 positions. Use `off` to stop sequencing a track, not to mute its audio. This
 launcher targets only loaded VCV and Pd tracks; decks and loops keep their own
 transport and controls.
 
 ```text
-seq phrase drums 4 0:C2:1/8:110 1:D2:1/8 2:C2:1/8 3:D2:1/8
-seq phrase bass 12 0:C3:2:90 4:E3:1 8:G3:2
-seq phrase stab 4 1:C4+E4+G4:1/2:85
+seq phrase 1 drums 4 0:C2:1/8:110 1:D2:1/8 2:C2:1/8 3:D2:1/8
+seq phrase 2 bass 12 0:C3:2:90 4:E3:1 8:G3:2
+seq phrase 3 stab 4 1:C4+E4+G4:1/2:85
 seq pattern groove 1=drums 2=bass
 seq pattern break 1=off 3=stab
 seq launch groove
 seq playing
 ```
 
-In a phrase, the first number is the loop length in beats (four beats per
-bar). Each note is `start:note:length[:velocity]`, with positions starting at
+After the track number and phrase name, enter the loop length in beats (four beats
+per bar). Each note is `start:note:length[:velocity]`, with positions starting at
 zero and velocity defaulting to 100. Use `+` for chords and leave gaps for
-rests. Use `seq phrase` or `seq pattern` to list definitions, or add a name
-to inspect one.
+rests. `seq phrase` lists names by track, `seq phrase 2` lists track 2's
+names and `seq phrase 2 bass` shows its notes. Use `seq pattern` to list
+patterns or `seq pattern groove` to inspect one.
 
-In **F6 Sequencer → Phrases**, pick a saved phrase or **New phrase**.
+In **F6 Sequencer → Phrases**, choose a track, then a saved phrase or **New phrase**.
 Set its loop length in beats, then enter a start, pitch (or chord such as
 `C4+E4`), note length and velocity. **Add note** stages the notes; select a
 note to update or remove it. **Save** publishes the phrase.
 
-To play a phrase in, set **Loop beats**, choose **Record MIDI**, pick an
-input and track, then **Arm**. You can use a generic input routed to a VCV or
-Pd track, or the dedicated BeatStep Pro lanes SEQ1, SEQ2 and DRUM when their
+To play a phrase in, choose **Record MIDI**, select the input and destination,
+set the recording length in beats separately from the editor's loop length,
+then **Arm**. Use a generic input routed to a VCV or Pd track, or the dedicated
+BeatStep Pro lanes SEQ1, SEQ2 and DRUM when their
 fixed destinations (tracks 5–7) are VCV or Pd. Choosing a source keeps the
 other input out of the take, even if both play the same track.
 
 Capture starts on the next shared bar while the transport runs, and stops after
 one pass. It retains played timing, lengths and velocity, clipping held notes
-at the end. **Use take** replaces the draft's notes; **Discard / Back** leaves
-them alone. Neither saves nor launches. Stopping transport during capture
-cancels the take.
+at the end. Each completed, nonempty pass automatically saves a new phrase
+on its destination track (`take-01`, `take-02`, …). Each slot has its own
+numbering. Recording never overwrites or overdubs a phrase, edits a pattern,
+or queues a launch. An empty pass saves nothing. Stopping transport during
+capture cancels the take.
 
 To capture two bars from SEQ1, set the length to eight beats and align the
-BeatStep pattern's start with the shared bar. After capturing and saving,
+BeatStep pattern's start with the shared bar. After capture, assign the new
+take to track 5 in a pattern. Then
 mute the BeatStep's note lane before queuing the buhl pattern, so two sources
 don't play the same part. Leave the BeatStep transport running if it supplies
 the clock. CONTROL gestures and clock messages are never recorded as notes.

@@ -73,7 +73,7 @@ class SequencerPanel(PanelScreen):
 
     def action_reload(self) -> None:
         if self._library_editor.capture_open:
-            self._status.update("Use or discard the MIDI take before reloading.")
+            self._status.update("Close the MIDI recorder before reloading.")
         else:
             self._library_editor.reload()
 
@@ -100,7 +100,7 @@ class SequencerPanel(PanelScreen):
         if editor.kind == kind or editor.disabled:
             return
         if editor.capture_open:
-            self._status.update("Use or discard the MIDI take before switching editors.")
+            self._status.update("Close the MIDI recorder before switching editors.")
             return
         if editor.dirty:
             self._status.update("Save or reload the draft before switching editors.")
@@ -132,7 +132,7 @@ class SequencerPanel(PanelScreen):
         if "record" in request and request["record"] != "read":
             if data is not None:
                 self._status.update("")
-            self._library_editor.record_reply(data["recording"] if data is not None else None)
+            self._library_editor.record_reply(data)
         elif "editor" in request:
             self._library_editor.reply(request, data)
             if data is not None:
@@ -149,7 +149,7 @@ class SequencerPanel(PanelScreen):
             self._show_names(data["patterns"])
             self._show_launcher(data["launcher"])
             if "recording" in data:
-                self._library_editor.record_reply(data["recording"], command=False)
+                self._library_editor.record_reply(data, command=False)
         self._inflight = None
         if self._queued is not None:
             payload, self._queued = self._queued, None

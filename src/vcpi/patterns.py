@@ -8,6 +8,7 @@ from fractions import Fraction
 import math
 import re
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from vcpi.models import NUM_TRACKS
 
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
 TICKS_PER_BEAT = 960
 MAX_PHRASE_TICKS = 256 * TICKS_PER_BEAT
 _NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}")
+_TRACK_NUMBERS = {str(n): n for n in range(1, NUM_TRACKS + 1)}
 _EPSILON = 1e-6  # Round-off tolerance in ticks, not a scheduling window.
 
 
@@ -84,15 +86,23 @@ class Phrase:
             ends[note.pitch] = note.start + note.length
         return cls(length, tuple(events))
 
+    def saved(self) -> dict:
+        return {"length": self.length, "notes": [
+            [n.start, n.pitch, n.length, n.velocity] for n in self.notes
+        ]}
+
 
 @dataclass
 class LaunchLibrary:
-    phrases: dict[str, Phrase] = field(default_factory=dict)
+    phrases: dict[int, dict[str, Phrase]] = field(default_factory=dict)
     patterns: dict[str, tuple[tuple[int, str | None], ...]] = field(default_factory=dict)
+    take_set: str = field(default_factory=lambda: uuid4().hex)
 
-    def set_phrase(self, name: str, length: int, notes: Sequence[Sequence[int]]) -> Phrase:
+    def set_phrase(self, track: int, name: str, length: int, notes: Sequence[Sequence[int]]) -> Phrase:
+        track = _int(track, 1, NUM_TRACKS, "Track")
+        name = _name(name)
         phrase = Phrase.build(length, notes)
-        self.phrases[_name(name)] = phrase
+        self.phrases.setdefault(track, {})[name] = phrase
         return phrase
 
     def set_pattern(self, name: str, assignments: Iterable[tuple[int, str | None]]) -> None:
@@ -102,8 +112,8 @@ class LaunchLibrary:
             track = _int(track, 1, NUM_TRACKS, "Track")
             if track in tracks:
                 raise ValueError(f"Track {track} is assigned twice.")
-            if phrase is not None and _name(phrase) not in self.phrases:
-                raise ValueError(f"Unknown phrase: {phrase}.")
+            if phrase is not None and _name(phrase) not in self.phrases.get(track, ()):
+                raise ValueError(f"Unknown phrase: {phrase} on track {track}.")
             tracks[track] = phrase
         if not tracks:
             raise ValueError("A pattern needs at least one track assignment.")
@@ -111,9 +121,8 @@ class LaunchLibrary:
 
     def snapshot(self):
         return {
-            "phrases": {name: {"length": phrase.length, "notes": [
-                [n.start, n.pitch, n.length, n.velocity] for n in phrase.notes
-            ]} for name, phrase in self.phrases.items()},
+            "phrases": {str(track): {name: phrase.saved() for name, phrase in phrases.items()}
+                        for track, phrases in self.phrases.items()},
             "patterns": {name: {str(t): p for t, p in tracks}
                          for name, tracks in self.patterns.items()},
         }
@@ -124,15 +133,17 @@ class LaunchLibrary:
                 or not all(isinstance(value, dict) for value in data.values())):
             raise ValueError("Expected launcher phrases and patterns.")
         library = cls()
-        for name, phrase in data["phrases"].items():
-            if not isinstance(phrase, dict) or phrase.keys() != {"length", "notes"}:
-                raise ValueError(f"Invalid phrase: {name}.")
-            library.set_phrase(name, phrase["length"], phrase["notes"])
-        track_numbers = {str(n): n for n in range(1, NUM_TRACKS + 1)}
+        for track, phrases in data["phrases"].items():
+            if track not in _TRACK_NUMBERS or not isinstance(phrases, dict):
+                raise ValueError("Invalid phrase tracks.")
+            for name, phrase in phrases.items():
+                if not isinstance(phrase, dict) or phrase.keys() != {"length", "notes"}:
+                    raise ValueError(f"Invalid phrase: {name}.")
+                library.set_phrase(_TRACK_NUMBERS[track], name, phrase["length"], phrase["notes"])
         for name, tracks in data["patterns"].items():
-            if not isinstance(tracks, dict) or not tracks.keys() <= track_numbers.keys():
+            if not isinstance(tracks, dict) or not tracks.keys() <= _TRACK_NUMBERS.keys():
                 raise ValueError(f"Invalid pattern tracks: {name}.")
-            library.set_pattern(name, ((track_numbers[t], p) for t, p in tracks.items()))
+            library.set_pattern(name, ((_TRACK_NUMBERS[t], p) for t, p in tracks.items()))
         return library
 
 
@@ -179,19 +190,20 @@ class PatternPlayer:
         self.bar = bar
         self.library = LaunchLibrary()
         self.active: dict[int, _Voice] = {}
-        self.edits: dict[str, _Boundary] = {}
+        self.edits: dict[int, _Boundary] = {}
         self.pending: _Launch | None = None
         self.notice: str | None = None
 
     def _boundary(self, sample: TimelineSnapshot) -> _Boundary:
         return _Boundary(_bar_after(sample.beat, self.bar), sample.revision)
 
-    def set_phrase(self, name: str, length: int, notes: Sequence[Sequence[int]],
+    def set_phrase(self, track: int, name: str, length: int, notes: Sequence[Sequence[int]],
                    sample: TimelineSnapshot) -> None:
-        old = self.library.phrases.get(name)
-        phrase = self.library.set_phrase(name, length, notes)
-        if old != phrase and any(voice.name == name for voice in self.active.values()):
-            self.edits[name] = self._boundary(sample)
+        old = self.library.phrases.get(track, {}).get(name)
+        phrase = self.library.set_phrase(track, name, length, notes)
+        index = track - 1
+        if old != phrase and (voice := self.active.get(index)) is not None and voice.name == name:
+            self.edits[index] = self._boundary(sample)
 
     def _generation(self, index: int) -> int | None:
         track = self.engine.tracks[index] if index < len(self.engine.tracks) else None
@@ -226,6 +238,7 @@ class PatternPlayer:
 
     def _retire(self, index: int, mido: Any) -> None:
         voice = self.active.pop(index, None)
+        self.edits.pop(index, None)
         if voice is not None:
             self._release(index, voice, mido)
 
@@ -273,14 +286,14 @@ class PatternPlayer:
                 for index, name, generation in pending.targets:
                     self._retire(index, mido)
                     if name is not None:
-                        self.active[index] = _Voice(name, self.library.phrases[name], generation,
+                        self.active[index] = _Voice(name, self.library.phrases[index + 1][name], generation,
                                                     pending.boundary.beat, sample.revision, sample.reset_revision)
                 self.notice = f"Launched {pending.name}."
             else:
                 self.notice = f"Launch {pending.name} cancelled: track {changed + 1} changed."
-        due = {name: edit.beat for name, edit in self.edits.items() if edit.reached(sample, self.bar)}
-        for name in due:
-            del self.edits[name]
+        due = {index: edit.beat for index, edit in self.edits.items() if edit.reached(sample, self.bar)}
+        for index in due:
+            del self.edits[index]
         if not sample.running:
             return math.inf
         next_beat = min((edit.beat for edit in self.edits.values()), default=math.inf)
@@ -303,10 +316,10 @@ class PatternPlayer:
                         voice.anchor += math.floor((sample.beat - voice.anchor) / period) * period
                     voice.cursor = (sample.beat - voice.anchor) * TICKS_PER_BEAT + _EPSILON
                 voice.revision = sample.revision
-            if voice.name in due and voice.phrase != (phrase := self.library.phrases[voice.name]):
+            if index in due and voice.phrase != (phrase := self.library.phrases[index + 1][voice.name]):
                 self._release(index, voice, mido)
                 voice.phrase = phrase
-                voice.anchor = due[voice.name]
+                voice.anchor = due[index]
                 voice.cursor = -1
             next_beat = min(next_beat, self._tick_voice(index, voice, sample.beat, mido, audio_running))
         return next_beat

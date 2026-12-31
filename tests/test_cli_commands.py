@@ -17,6 +17,7 @@ from vcpi.commands.context import parse_named_source, source_args
 from vcpi.link import LinkSync
 from vcpi.models import NUM_TRACKS, InstrumentTrack, ScreenPages, TrackFocus
 from vcpi.presentation.banner import DAEMON_STARTUP_BANNER, _build_startup_info
+from vcpi.sequencer import Sequencer
 from vcpi.sessions import persistence
 from vcpi.sessions.restore import RestoreResult
 from vcpi.timeline import MusicalTimeline
@@ -80,6 +81,22 @@ class CLICommandTests(unittest.TestCase):
         _, text = self.execute(command)
         self.assertIn("Error:", text)
         self.assertIn("Usage:", text)
+
+    def test_phrases_are_listed_edited_and_assigned_by_track(self):
+        self.host.sequencer = Sequencer(self.host)
+        self.addCleanup(self.host.sequencer.stop)
+        self.execute("seq phrase 2 riff 4 0:C4:1")
+        self.execute("seq phrase 1 riff 8 0:D4:2")
+        self.execute("seq phrase 1 riff 4 1:E4:1:85")
+        self.assertEqual(self.execute("seq phrase")[1].splitlines(), ["Track 1: riff", "Track 2: riff"])
+        self.assertEqual(self.execute("seq phrase 2")[1].strip(), "Track 2: riff")
+        self.assertIn("1 riff 4 1:E4:1:85", self.execute("seq phrase 1 riff")[1])
+        self.assertIn("2 riff 4 0:C4:1:100", self.execute("seq phrase 2 riff")[1])
+        self.assertIn("Error:", self.execute("seq phrase 3 riff")[1])
+        self.assertIn("Error:", self.execute("seq phrase riff 4 0:C4:1")[1])
+        self.assertIn("Error:", self.execute("seq pattern verse 3=riff")[1])
+        self.execute("seq pattern verse 1=riff 2=riff")
+        self.assertIn("verse 1=riff 2=riff", self.execute("seq pattern verse")[1])
 
     def test_screen_reads_and_changes_the_shared_page(self):
         pages = self.host.screen_pages = ScreenPages()

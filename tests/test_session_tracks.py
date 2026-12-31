@@ -19,7 +19,9 @@ from vcpi.commands.cli import HostCLI
 from vcpi.host import VcpiCore
 from vcpi.models import InstrumentTrack, NUM_TRACKS, TrackFocus
 from vcpi.audio.plugin_host import PluginHost
+from vcpi.patterns import LaunchLibrary, Phrase
 from vcpi.sessions.persistence import restore
+from vcpi.sessions.phrase_takes import PhraseTakeStore
 from vcpi.sessions.plan import parse_session
 from vcpi.sessions.restore import _restore_master_effects, _restore_tracks, apply_session
 from vcpi.sessions.snapshot import SESSION_VERSION, snapshot
@@ -60,7 +62,7 @@ class TrackSessionTests(unittest.TestCase):
                 host.outputs.input_preferences = {1: microphone}
                 host.outputs.cue.restore_settings(level=0.8, mix=0.5, route=cue, armed=True)
                 host.route(3, 1)
-                host.sequencer.set_phrase("stab", 3840, [(0, 60, 960, 73), (1920, 64, 960, 73)])
+                host.sequencer.set_phrase(1, "stab", 3840, [(0, 60, 960, 73), (1920, 64, 960, 73)])
                 host.sequencer.set_pattern("break", [(1, "stab")])
                 host.track_focus.select(8)
                 host.save_session()
@@ -84,13 +86,42 @@ class TrackSessionTests(unittest.TestCase):
                 self.assertTrue(track.solo)
                 self.assertEqual(restored.channel_map, {3: 1})
                 self.assertEqual(restored.sequencer.launcher_snapshot(), {
-                    "phrases": {"stab": {"length": 3840, "notes": [[0, 60, 960, 73], [1920, 64, 960, 73]]}},
+                    "phrases": {"1": {"stab": {"length": 3840, "notes": [[0, 60, 960, 73], [1920, 64, 960, 73]]}}},
                     "patterns": {"break": {"1": "stab"}},
                 })
                 self.assertIsNone(restored.sequencer.launcher_view()["queued"])
                 self.assertEqual(restored.track_focus.snapshot()[0], 8)
             finally:
                 restored.shutdown(save=False)
+
+    def test_working_checkpoint_recovers_raw_takes_without_changing_named_snapshots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "session.json"
+            named = path.with_name("set.json")
+            host = VcpiCore(session_path=str(path))
+            try:
+                host.save_session()
+                host.save_session(str(named))
+                checkpoint = path.read_bytes()
+                library = LaunchLibrary(take_set=json.loads(checkpoint)["phrase_set"])
+                raw = Phrase.build(3840, [(0, 60, 480, 90)])
+                self.assertEqual(PhraseTakeStore(path).save(library, 5, raw), "take-01")
+                self.assertEqual(path.read_bytes(), checkpoint)
+
+                host.restore_session(start_audio=False)
+                self.assertEqual(host.sequencer.launcher_snapshot()["phrases"], {"5": {"take-01": raw.saved()}})
+                self.assertIsNone(host.engine.tracks[4])
+                host.restore_session(str(named), start_audio=False)
+                self.assertEqual(host.sequencer.launcher_snapshot()["phrases"], {})
+
+                host.restore_session(start_audio=False)
+                edited = [[0, 62, 960, 82]]
+                host.sequencer.set_phrase(5, "take-01", 3840, edited)
+                host.save_session()
+                host.restore_session(start_audio=False)
+                self.assertEqual(host.sequencer.launcher_snapshot()["phrases"]["5"]["take-01"]["notes"], edited)
+            finally:
+                host.shutdown(save=False)
 
     def test_loading_a_smaller_session_clears_old_sources_routes_and_phrases(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -104,7 +135,7 @@ class TrackSessionTests(unittest.TestCase):
             self.addCleanup(host.shutdown, save=False)
             host.load_deck(0, str(sample), sync_filter=False)
             host.route(0, 0)
-            host.sequencer.set_phrase("stab", 3840, [(0, 60, 960, 100)])
+            host.sequencer.set_phrase(1, "stab", 3840, [(0, 60, 960, 100)])
             path.write_text(json.dumps({"version": SESSION_VERSION, "tracks": [None], "routing": {"2": 1}}))
 
             result = host.restore_session(start_audio=False)
@@ -151,8 +182,10 @@ class TrackSessionTests(unittest.TestCase):
             path = Path(directory) / "session.json"
             for fields in ({"routing": []}, {"routing": {"17": 1}}, {"routing": {"1": True}},
                            {"master_gain": "bad"}, {"tracks": ["bad"]}, {"launcher": []},
+                           {"phrase_set": "../another-set"},
                            {"launcher": {"phrases": {}, "patterns": {"bad": {"1": "missing"}}}},
-                           {"launcher": {"phrases": {"bad": {"length": 960, "notes": [[0, 60, 961, 80]]}},
+                           {"launcher": {"phrases": {"17": {}}, "patterns": {}}},
+                           {"launcher": {"phrases": {"1": {"bad": {"length": 960, "notes": [[0, 60, 961, 80]]}}},
                                          "patterns": {}}},
                            *({"tracks": [{"name": value}]} for value in (0, True, [], {})),
                            *({"tracks": [{"delay_ms": value}]} for value in ("8", True, -1001, 1001)),
@@ -233,7 +266,7 @@ class TrackSessionTests(unittest.TestCase):
         host.midi.preferred_xonek2_ports = {"input": None, "output": None}
         host.engine.state_lock = nullcontext()
         host.engine.master_effects = []
-        host.sequencer.launcher_snapshot.return_value = {"phrases": {}, "patterns": {}}
+        host.sequencer.checkpoint_launcher.return_value = ("0" * 32, {"phrases": {}, "patterns": {}})
         host.track_focus = TrackFocus()
         host.outputs.cue = HeadphoneCue(host.engine, host.track_focus)
         for kind in ("vcv", "pd"):

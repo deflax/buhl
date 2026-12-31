@@ -6,7 +6,8 @@ import re
 import threading
 from typing import TYPE_CHECKING
 
-from vcpi.patterns import LaunchLibrary, PatternPlayer
+from vcpi.patterns import LaunchLibrary, PatternPlayer, Phrase
+from vcpi.sessions.phrase_takes import PhraseTakeStore
 
 if TYPE_CHECKING:
     from vcpi.host import VcpiCore
@@ -50,6 +51,7 @@ class Sequencer:
         self._clock_revision = 0
         self._launcher_revision = 0
         self._patterns = PatternPlayer(host.engine, host.timeline.BAR)
+        self._take_store: PhraseTakeStore | None = None
 
     def detach_track(self, track_index):
         from vcpi import deps
@@ -106,11 +108,27 @@ class Sequencer:
                 self._running = False
                 self._patterns.silence(deps.mido)
 
-    def set_phrase(self, name, length, notes, *, revision=None):
+    def set_phrase(self, track, name, length, notes, *, revision=None):
         with self._lock:
             self._check_launcher_revision(revision)
-            self._patterns.set_phrase(name, length, notes, self._host.timeline.snapshot())
+            self._patterns.set_phrase(track, name, length, notes, self._host.timeline.snapshot())
             self._launcher_revision += 1
+
+    def poll_recording(self) -> None:
+        self._host.midi.phrase_recorder.poll(self._save_take)
+
+    def _save_take(self, track: int, length: int, notes: list[tuple[int, int, int, int]]) -> str:
+        # All definition writes are serialized on the daemon thread. Leave the
+        # playback lock free while writing the raw take to disk.
+        if self._take_store is None:
+            self._take_store = PhraseTakeStore(self._host.session_path)
+        library = self._patterns.library
+        phrase = Phrase.build(length, notes)
+        name = self._take_store.save(library, track, phrase)
+        with self._lock:
+            library.phrases.setdefault(track, {})[name] = phrase
+            self._launcher_revision += 1
+        return name
 
     def set_pattern(self, name, assignments, *, revision=None):
         with self._lock:
@@ -146,6 +164,23 @@ class Sequencer:
     def launcher_snapshot(self):
         with self._lock:
             return self._patterns.library.snapshot()
+
+    def phrase_definitions(self, track: int) -> dict[str, Phrase]:
+        with self._lock:
+            return self._patterns.library.phrases.get(track, {}).copy()
+
+    def listed_phrases(self) -> dict[int, tuple[str, ...]]:
+        with self._lock:
+            return {track: tuple(phrases) for track, phrases in self._patterns.library.phrases.items()}
+
+    def pattern_definitions(self) -> dict[str, tuple[tuple[int, str | None], ...]]:
+        with self._lock:
+            return self._patterns.library.patterns.copy()
+
+    def checkpoint_launcher(self):
+        with self._lock:
+            library = self._patterns.library
+            return library.take_set, library.snapshot()
 
     def playback_view(self):
         with self._lock:

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
@@ -15,6 +16,7 @@ from vcpi.midi_ports import MidiPorts
 from vcpi.models import NUM_TRACKS, ScreenPages, TrackFocus
 from vcpi.sequencer import Sequencer
 from vcpi.server import VcpiServer, _CommandRequest
+from vcpi.sessions import persistence
 from vcpi.timeline import MusicalTimeline
 
 
@@ -33,7 +35,9 @@ class PhraseRecordingTests(unittest.TestCase):
         self.focus = TrackFocus()
         self.ports = MidiPorts(self.engine, self.timeline, self.focus, ScreenPages(), None)
         self.addCleanup(self.ports.close)
-        self.host = SimpleNamespace(engine=self.engine, timeline=self.timeline, midi=self.ports)
+        root = Path(enter_context(self, TemporaryDirectory()))
+        self.host = SimpleNamespace(engine=self.engine, timeline=self.timeline, midi=self.ports,
+                                    session_path=root / "session.json")
         self.seq = self.host.sequencer = Sequencer(self.host)
         self.addCleanup(self.seq.stop)
         self.server = VcpiServer(self.host, Path("unused.sock"))
@@ -63,6 +67,11 @@ class PhraseRecordingTests(unittest.TestCase):
         assert result is not None
         return json.loads(result)["recording"]
 
+    def saved_take(self, track, name="take-01"):
+        take = self.record("read")
+        self.assertEqual((take["state"], take["track"], take["name"]), ("saved", track, name))
+        return self.seq.launcher_snapshot()["phrases"][str(track)][name]
+
     def test_records_only_routed_notes_in_window_and_clips_held_notes(self):
         self.assertEqual(self.record("options")["targets"], [
             {"track": 1, "name": "Lead", "source": "generic"},
@@ -82,13 +91,14 @@ class PhraseRecordingTests(unittest.TestCase):
         self.send(2.5, 0x80, 64, 30)
         self.send(3.75, 0x90, 67, 70)
         self.send(4, 0x90, 69, 90)  # End is exclusive.
-        self.assertEqual(self.record("read")["state"], "ready")
-        self.assertEqual(self.record("use")["notes"], [[0, 60, 480, 83], [0, 64, 960, 103], [3360, 67, 480, 70]])
+        self.assertEqual(self.seq.launcher_snapshot()["phrases"], {})  # No publication on the MIDI thread.
+        self.assertEqual(self.saved_take(1)["notes"],
+                         [[0, 60, 480, 83], [0, 64, 960, 103], [3360, 67, 480, 70]])
         sent = [(call.args[0], call.args[1].type) for call in self.engine.enqueue_midi.call_args_list]
         self.assertEqual(sent, [(0, "note_on"), (0, "note_on"), (0, "note_on"), (0, "note_off"),
                                 (1, "note_on"), (0, "note_off"), (0, "control_change"), (0, "note_off"),
                                 (0, "note_on"), (0, "note_on")])
-        self.assertEqual(self.seq.launcher_snapshot(), {"phrases": {}, "patterns": {}})
+        self.assertEqual(self.seq.launcher_snapshot()["patterns"], {})
         self.assertIsNone(self.seq.launcher_view()["queued"])
 
     def test_two_bar_pd_take_hands_off_to_launcher_while_beatstep_keeps_clocking(self):
@@ -132,11 +142,8 @@ class PhraseRecordingTests(unittest.TestCase):
             if pulse in events:
                 self.beatstep(*events[pulse])
         self.assertEqual(self.focus.snapshot()[0], 1)
-        self.assertEqual(self.record("read")["state"], "ready")
-        take = self.record("use")
-        self.assertEqual(take["notes"], [[0, 60, 480, 85], [3840, 67, 480, 93], [7440, 64, 240, 77]])
-        self.seq.set_phrase("pluck", take["length"], take["notes"])
-        self.seq.set_pattern("live", [(5, "pluck")])
+        self.assertEqual(self.saved_take(5)["notes"], [[0, 60, 480, 85], [3840, 67, 480, 93], [7440, 64, 240, 77]])
+        self.seq.set_pattern("live", [(5, "take-01")])
         with patch.object(self.seq, "start"):  # Drive the actual scheduler from the test clock.
             self.seq.queue_pattern("live")
         # Mute the hardware note lane only; the same endpoint remains clock master.
@@ -166,8 +173,7 @@ class PhraseRecordingTests(unittest.TestCase):
         self.now = 2.5
         self.beatstep(0x80, 60, 0)
         self.now = 4
-        self.record("read")
-        self.assertEqual(self.record("use")["notes"], [[0, 60, 960, 77]])
+        self.assertEqual(self.saved_take(5)["notes"], [[0, 60, 960, 77]])
         with self.ports.route_change(1):
             self.engine.channel_map = {0: 4}
         self.record("arm", track=5, length=3840)
@@ -175,8 +181,7 @@ class PhraseRecordingTests(unittest.TestCase):
         self.beatstep(0x90, 60, 77)
         self.send(6.5, 0x80, 62, 0)
         self.now = 8
-        self.record("read")
-        self.assertEqual(self.record("use")["notes"], [[0, 62, 960, 90]])
+        self.assertEqual(self.saved_take(5, "take-02")["notes"], [[0, 62, 960, 90]])
 
     def test_only_selected_inlet_can_interrupt_a_take(self):
         with self.assertRaisesRegex(ValueError, "Connect BeatStep"):
@@ -219,8 +224,7 @@ class PhraseRecordingTests(unittest.TestCase):
         self.now = 4
         self.ports.close_beatstep()
         self.engine.tracks[6] = None
-        self.assertEqual(self.record("read")["state"], "ready")
-        self.assertEqual(self.record("use")["notes"], [[0, 36, 3840, 94]])
+        self.assertEqual(self.saved_take(7)["notes"], [[0, 36, 3840, 94]])
 
     def test_arm_waits_for_transport_and_stop_continue_cancels_the_take(self):
         self.timeline.stop()
@@ -233,8 +237,14 @@ class PhraseRecordingTests(unittest.TestCase):
         self.timeline.stop()
         self.timeline.resume()
         self.assertEqual(self.record("read")["reason"], "Transport stopped.")
-        with self.assertRaisesRegex(ValueError, "no recorded take"):
-            self.record("use")
+        self.assertEqual(self.seq.launcher_snapshot()["phrases"], {})
+
+    def test_stop_on_the_end_bar_keeps_the_whole_take(self):
+        self.record("arm", track=1, length=3840)
+        self.send(2, 0x90, 60, 90)
+        self.now = 4
+        self.timeline.stop()
+        self.assertEqual(self.saved_take(1)["notes"], [[0, 60, 3840, 90]])
 
     def test_route_change_and_disconnect_do_not_leave_an_armed_take(self):
         self.record("arm", track=1, length=3840)
@@ -265,7 +275,53 @@ class PhraseRecordingTests(unittest.TestCase):
         self.send(2.25, 0x90, 60, 97)
         self.send(2.5, 0x80, 60, 0)
         self.now = 4
-        self.record("read")
-        notes = self.record("use")["notes"]
-        self.assertEqual(notes, [[0, 60, 480, 90], [480, 60, 480, 97]])
-        self.seq.set_phrase("played", 3840, notes)
+        self.assertEqual(self.saved_take(1)["notes"], [[0, 60, 480, 90], [480, 60, 480, 97]])
+
+    def test_completed_take_saves_without_editor_and_leaves_playing_and_queued_patterns_alone(self):
+        self.seq.set_phrase(1, "take-01", 3840, [(0, 55, 960, 99)])
+        self.seq.set_pattern("verse", [(1, "take-01")])
+        with patch.object(self.seq, "start"):
+            self.seq.queue_pattern("verse")
+        self.now = 2
+        self.seq._tick(self.timeline.snapshot(), mido)
+        self.seq.set_pattern("change", [(2, None)])
+        with patch.object(self.seq, "start"):
+            self.seq.queue_pattern("change")
+
+        self.record("arm", track=1, length=3840)
+        self.send(4, 0x90, 60, 80)
+        self.send(4.5, 0x80, 60, 0)
+        self.now = 6
+        self.server._cmd_queue.put(_CommandRequest("", "A", Event(), [None, False], disconnected=True))
+        self.server._drain_commands()  # No editor read; completion still wins over disconnect.
+        self.assertEqual(self.record("read")["state"], "idle")
+        self.assertEqual(self.seq.launcher_view()["active"], {1: "take-01"})
+        self.assertEqual(self.seq.launcher_view()["queued"]["name"], "change")
+        library = self.seq.launcher_snapshot()
+        self.assertEqual(library["patterns"], {"verse": {"1": "take-01"}, "change": {"2": None}})
+        self.assertEqual(library["phrases"]["1"]["take-01"]["notes"], [[0, 55, 960, 99]])
+        self.assertEqual(library["phrases"]["1"]["take-02"]["notes"], [[0, 60, 960, 80]])
+        self.assertFalse(self.host.session_path.exists())
+        restarted = SimpleNamespace(engine=self.engine, timeline=self.timeline)
+        restarted.sequencer = Sequencer(restarted)
+        self.addCleanup(restarted.sequencer.stop)
+        persistence.restore(restarted, self.host.session_path, recover_takes=True)
+        self.assertEqual(restarted.sequencer.launcher_snapshot(), {
+            "phrases": {"1": {"take-02": library["phrases"]["1"]["take-02"]}},
+            "patterns": {},
+        })
+
+    def test_empty_pass_and_save_error_do_not_publish_a_phrase(self):
+        self.record("arm", track=1, length=3840)
+        self.now = 4
+        self.assertEqual(self.record("read")["state"], "empty")
+        self.assertEqual(self.seq.launcher_snapshot()["phrases"], {})
+
+        self.record("arm", track=1, length=3840)
+        self.send(6, 0x90, 60, 80)
+        self.now = 8
+        with patch("vcpi.sessions.phrase_takes.write_json", side_effect=OSError("disk full")):
+            take = self.record("read")
+        self.assertEqual(take["state"], "failed")
+        self.assertIn("disk full", take["reason"])
+        self.assertEqual(self.seq.launcher_snapshot()["phrases"], {})

@@ -111,7 +111,7 @@ class HostShutdownTests(unittest.TestCase):
             source_type="vcv",
         )
         host.send_note(0, 60, duration=60.0)
-        host.sequencer.set_phrase("lead", 3840, [(0, 64, 960, 100)])
+        host.sequencer.set_phrase(1, "lead", 3840, [(0, 64, 960, 100)])
         host.sequencer.set_pattern("opening", [(1, "lead")])
         host.sequencer.queue_pattern("opening")
         self.host_timers = list(host._note_timers)
@@ -203,7 +203,7 @@ class HostShutdownTests(unittest.TestCase):
             path = Path(directory) / "session.json"
             host = self._host(path)
             state_lock = host.engine.state_lock = threading.Lock()
-            snapshot = host.sequencer.launcher_snapshot
+            snapshot = host.sequencer.checkpoint_launcher
 
             def while_audio_failure_is_reported():
                 if not state_lock.acquire(blocking=False):
@@ -211,9 +211,10 @@ class HostShutdownTests(unittest.TestCase):
                 state_lock.release()
                 return snapshot()
 
-            with patch.object(host.sequencer, "launcher_snapshot", side_effect=while_audio_failure_is_reported):
+            with patch.object(host.sequencer, "checkpoint_launcher", side_effect=while_audio_failure_is_reported):
                 host.save_session()
-            self.assertEqual(json.loads(path.read_text())["launcher"]["phrases"]["lead"]["notes"], [[0, 64, 960, 100]])
+            self.assertEqual(json.loads(path.read_text())["launcher"]["phrases"]["1"]["lead"]["notes"],
+                             [[0, 64, 960, 100]])
 
     def _run_session_ticks(self, host, ticks, interval):
         server = VcpiServer(host, host.session_path.with_suffix(".sock"), autosave_interval=interval)
@@ -499,7 +500,7 @@ class ShutdownLifecycleTests(unittest.TestCase):
             path = Path(directory) / "vcpi.sock"
             frame = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
             display = WebDisplay(lambda now: (frame, frame), address=("127.0.0.1", 0))
-            host = SimpleNamespace(shutdown=shutdown, loop_recorder=Mock())
+            host = SimpleNamespace(shutdown=shutdown, loop_recorder=Mock(), sequencer=Mock())
             server = VcpiServer(host, path, web_display=display)
             listen = socket.socket.listen
 

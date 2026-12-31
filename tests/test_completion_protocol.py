@@ -177,6 +177,10 @@ class CommandHintTests(unittest.TestCase):
             "set master 2 ": "Choose a parameter",
             "set cue .mix ": "mix (0 to 1)",
             "track 3 deck seek 2": "position in seconds",
+            "seq phrase ": "track 1–16",
+            "seq phrase 3 ": "phrase name",
+            "seq phrase 3 bass ": "length in beats",
+            "seq pattern intro 3=": "track=phrase",
             'track 3 deck "song.wav" --bpm-hint ': "60–200 BPM",
         }
         for before, fragment in examples.items():

@@ -237,11 +237,17 @@ def _complete_sequencing(ctx):
     if command == "seq":
         if not args:
             return choices(("cut", "phrase", "pattern", "launch", "cancel", "playing"))
-        if args == ["cut"]:
+        if args in (["cut"], ["phrase"]):
             return choices(_TRACKS, sort_key=_numbered_choice_sort_key)
-        if len(args) == 1 and args[0] in ("phrase", "pattern", "launch"):
-            kind = "phrases" if args[0] == "phrase" else "patterns"
-            return choices(ctx.host.sequencer.launcher_snapshot()[kind])
+        if len(args) == 2 and args[0] == "phrase" and args[1] in _TRACKS:
+            return choices(ctx.host.sequencer.phrase_definitions(int(args[1])))
+        if len(args) == 1 and args[0] in ("pattern", "launch"):
+            return choices(ctx.host.sequencer.pattern_definitions())
+        if args[0] == "pattern":
+            track, sep, _ = ctx.prefix.partition("=")
+            if sep and track in _TRACKS and not any(arg.startswith(track + "=") for arg in args[2:]):
+                names = ctx.host.sequencer.phrase_definitions(int(track))
+                return choices(f"{track}={name}" for name in ("off", *names))
         return empty
     return empty
 

@@ -33,6 +33,7 @@ class LauncherEditor(Vertical):
     LauncherEditor .library-row Button { margin-top: 1; }
     LauncherEditor #seq-pattern-draft, LauncherEditor #seq-phrase-draft { height: 1fr; }
     LauncherEditor OptionList { height: 1fr; min-height: 2; }
+    LauncherEditor #seq-phrase-notes { min-height: 3; }
     LauncherEditor #seq-pitches { width: 2fr; }
     """
 
@@ -61,8 +62,14 @@ class LauncherEditor(Vertical):
         self._pattern_form = Vertical(Label("Pick a track, then choose its action. Only VCV and Pd can launch."),
                                       self._tracks, self._choice, id="seq-pattern-draft")
 
+        self._slot = 1
+        self._phrase_track: Select[int] = Select(
+            [(f"Track {slot:02}", slot) for slot in range(1, NUM_TRACKS + 1)],
+            value=self._slot, allow_blank=False, id="seq-phrase-track",
+        )
         self._length = Input("4", placeholder="Loop length in beats", id="seq-length")
         self._events = OptionList(id="seq-phrase-notes")
+        self._events.border_title = "Notes · Start / Pitch / Length / Velocity"
         self._start = Input(placeholder="Start (beats)", id="seq-note-start")
         self._pitches = Input(placeholder="Pitches (C4+E4)", id="seq-pitches")
         self._duration = Input(placeholder="Length (beats)", id="seq-note-length")
@@ -74,17 +81,17 @@ class LauncherEditor(Vertical):
         self._record = _button("Record MIDI", "seq-record-midi")
         self._record_target: Select[tuple[int, str]] = Select([], prompt="MIDI source", id="seq-record-track")
         self._arm = _button("Arm", "seq-record-arm")
-        self._discard = _button("Discard / Back", "seq-record-discard")
-        self._use = _button("Use take", "seq-record-use")
+        self._capture_length = Input("4", placeholder="Beats to record", id="seq-record-length")
+        self._back = _button("Back", "seq-record-back")
         self._record_status = Label("", id="seq-record-status", markup=False)
         self._record_form = Vertical(
-            self._record_status, Horizontal(self._record_target, self._arm, classes="library-row"),
-            Horizontal(self._use, self._discard, classes="library-actions"), id="seq-midi-take",
+            self._record_status,
+            Horizontal(self._record_target, Label("Capture beats"), self._capture_length, classes="library-row"),
+            Horizontal(self._arm, self._back, classes="library-actions"), id="seq-midi-take",
         )
         self._record_state: dict[str, Any] | None = None
         self._phrase_form = Vertical(
-            Horizontal(Label("Loop beats"), self._length, classes="library-row"),
-            Label("Start · Pitch · Length · Velocity (Enter on a note to edit)"),
+            Horizontal(self._phrase_track, Label("Loop beats"), self._length, classes="library-row"),
             self._events,
             Horizontal(*self._note_fields, classes="library-row"),
             Horizontal(self._apply_note, self._new_note, self._remove_note, self._record, classes="library-actions"),
@@ -132,43 +139,41 @@ class LauncherEditor(Vertical):
             self._report("Choose a MIDI source and VCV or Pd track first.")
             return
         try:
-            length = beat_ticks(self._length.value)
+            length = beat_ticks(self._capture_length.value)
         except ValueError as error:
             self._report(str(error))
             return
         track, source = target
         self._record_command("arm", track=track, length=length, source=source)
 
-    def record_reply(self, data: dict[str, Any] | None, *, command: bool = True) -> None:
+    def record_reply(self, reply: dict[str, Any] | None, *, command: bool = True) -> None:
         if command:
             self.disabled = False
-        if data is None or data == self._record_state:
+        if reply is None:
+            return
+        data = reply["recording"]
+        if data == self._record_state:
             return
         self._record_state = data
         state = data["state"]
-        if state in ("idle", "used"):
+        if state == "idle":
             self._record_form.display = False
             self._definition_controls.display = True
             self._phrase_form.display = True
-            if state == "used":
-                self._notes = [tuple(note) for note in data["notes"]]
-                self._length.value = beat_text(data["length"])
-                self._changed = True
-                self._refresh_notes()
-                self._load_note(None)
-                self._report("Take in draft. Edit or Save to publish the phrase.")
             self._record.focus()
             return
         self._record_form.display = True
         self._definition_controls.display = False
         self._phrase_form.display = False
         self._arm.disabled = True
-        self._record_target.disabled = state != "setup"
-        self._use.disabled = state != "ready" or data["count"] == 0
+        self._record_target.disabled = self._capture_length.disabled = state != "setup"
+        self._back.label = "Cancel" if self.capture_running else "Back"
         if state == "setup":
             choices = []
             for row in data["targets"]:
                 track, source = row["track"], row["source"]
+                if track != self._slot:
+                    continue
                 label = "BeatStep" if source == "beatstep" else "Generic MIDI"
                 choices.append((f"{label} · {track:02} · {terminal_literal(row['name'])}", (track, source)))
             self._record_target.set_options(choices)
@@ -176,22 +181,38 @@ class LauncherEditor(Vertical):
             if choices:
                 self._record_target.value = choices[0][1]
                 self._record_target.focus()
-                message = f"Record one pass ({self._length.value or 'unspecified'} beats). Use take replaces the draft notes."
+                message = "One pass. Nonempty takes save as new phrases without changing the draft."
             else:
-                message = "Connect a MIDI input with a route to VCV or Pd. See F5 MIDI."
+                message = f"No MIDI input routed to track {self._slot}. Choose a VCV or Pd track or check F5 MIDI."
+                self._back.focus()
         elif state == "armed":
             message = f"Armed · track {data['track']} · starts at shared bar {data['bar']}"
         elif state == "recording":
             elapsed = data["position"] / TICKS_PER_BEAT
             message = f"Recording track {data['track']} · {elapsed:.1f} / {beat_text(data['length'])} beats"
-        elif state == "ready":
-            message = (f"Take ready · {data['count']} notes · Use take or discard."
-                       if data["count"] else "No notes recorded. Discard to return to the draft.")
-            target = self._discard if self._use.disabled else self._use
-            target.focus()
+        elif state == "saved":
+            self._show_take(reply["editor"], data["name"])
+            message = f"Saved {data['name']} on track {data['track']}. Nothing launched."
+        elif state == "empty":
+            message = "No notes recorded. No phrase saved."
         else:
-            message = f"Recording cancelled · {data['reason']}"
+            message = f"Recording {state} · {terminal_literal(data['reason'])}"
+        if state != "setup" and state != "recording":
+            self._back.focus()
         self._record_status.update(message)
+
+    def _show_take(self, view: dict[str, Any], name: str) -> None:
+        if self.dirty:
+            entries = view["library"]["phrases"][str(self._slot)]
+            # Don't rebase an edit over a concurrent change to the same phrase.
+            if self._selected and entries.get(self._selected) != self._entries()[self._selected]:
+                return
+            self._view = view
+            self._show_records(entries)
+        else:
+            self._view = view
+            self._populate(name)
+            self._phrase_form.display = False
 
     def open(self, kind: str) -> None:
         if self.kind != kind:
@@ -209,6 +230,12 @@ class LauncherEditor(Vertical):
     def show_tracks(self, names: list[str | None]) -> None:
         if names != self._track_names:
             self._track_names = names
+            with self.prevent(Select.Changed):
+                self._phrase_track.set_options(
+                    (f"Track {slot:02}" + (f" · {terminal_literal(name)}" if name else ""), slot)
+                    for slot, name in enumerate(names, 1)
+                )
+                self._phrase_track.value = self._slot
             if self.display and self.kind == "pattern" and self._view is not None:
                 self._refresh_tracks()
 
@@ -218,14 +245,20 @@ class LauncherEditor(Vertical):
             self._view = data
             self._populate(request.get("name", self._selected))
 
-    def _populate(self, selected: str) -> None:
+    def _entries(self) -> dict[str, Any]:
         assert self._view is not None
         library = self._view["library"]
-        entries = library[self.kind + "s"]
-        self._selected = selected if selected in entries else ""
+        return library["patterns"] if self.kind == "pattern" else library["phrases"].get(str(self._slot), {})
+
+    def _show_records(self, entries: dict[str, Any]) -> None:
         with self.prevent(Select.Changed):
             self._records.set_options([(f"New {self.kind}", ""), *((name, name) for name in sorted(entries))])
             self._records.value = self._selected
+
+    def _populate(self, selected: str) -> None:
+        entries = self._entries()
+        self._selected = selected if selected in entries else ""
+        self._show_records(entries)
         self._name_input.placeholder = f"New {self.kind} name"
         self._name_input.value = self._selected
         self._name_input.disabled = bool(self._selected)
@@ -235,9 +268,6 @@ class LauncherEditor(Vertical):
         self._phrase_form.display = self.kind == "phrase"
         if self.kind == "pattern":
             self._assignments = dict(entries.get(self._selected, {}))
-            with self.prevent(Select.Changed):
-                self._choice.set_options([("Keep playing", _KEEP), ("Stop sequencing", _OFF),
-                                          *((f"Play {name}", name) for name in sorted(library["phrases"]))])
             self._refresh_tracks(index=0)
         else:
             entry = entries.get(self._selected)
@@ -265,9 +295,13 @@ class LauncherEditor(Vertical):
 
     def _sync_assignment(self) -> None:
         index = self._tracks.highlighted
-        if index is not None:
-            value = self._assignments.get(str(index + 1), _KEEP)
+        if index is not None and self._view is not None:
+            track = str(index + 1)
+            phrases = self._view["library"]["phrases"].get(track, {})
+            value = self._assignments.get(track, _KEEP)
             with self.prevent(Select.Changed):
+                self._choice.set_options([("Keep playing", _KEEP), ("Stop sequencing", _OFF),
+                                          *((f"Play {name}", name) for name in sorted(phrases))])
                 self._choice.value = value if value is not None else _OFF
 
     def _refresh_notes(self) -> None:
@@ -314,7 +348,7 @@ class LauncherEditor(Vertical):
         if self._view is None:
             return
         name = self._name_input.value.strip()
-        if not name or (not self._selected and name in self._view["library"][self.kind + "s"]):
+        if not name or (not self._selected and name in self._entries()):
             self._report("Enter a new name, or select the existing definition to edit it.")
             return
         if self.kind == "phrase":
@@ -328,11 +362,22 @@ class LauncherEditor(Vertical):
                 return
         else:
             value = self._assignments.copy()
-        if self._submit({"editor": self.kind, "name": name, "value": value, "revision": self._view["revision"]}):
+        request = {"editor": self.kind, "name": name, "value": value, "revision": self._view["revision"]}
+        if self.kind == "phrase":
+            request["track"] = self._slot
+        if self._submit(request):
             self.disabled = True
 
     def on_select_changed(self, event: Select.Changed) -> None:
-        if event.select is self._records and isinstance(event.value, str) and event.value != self._selected:
+        if event.select is self._phrase_track and isinstance(event.value, int) and event.value != self._slot:
+            if self.dirty:
+                with self.prevent(Select.Changed):
+                    self._phrase_track.value = self._slot
+                self._report("Save or reload the draft before selecting another track.")
+            else:
+                self._slot = event.value
+                self._populate("")
+        elif event.select is self._records and isinstance(event.value, str) and event.value != self._selected:
             if self.dirty:
                 with self.prevent(Select.Changed):
                     self._records.value = self._selected
@@ -379,16 +424,11 @@ class LauncherEditor(Vertical):
             self._load_note(None)
             self._start.focus()
         elif event.button is self._record:
-            if self._note_dirty():
-                self._report("Apply the current note fields or choose New note first.")
-            else:
-                self._record_command("options")
+            self._record_command("options")
         elif event.button is self._arm:
             self._arm_recording()
-        elif event.button is self._discard:
+        elif event.button is self._back:
             self._record_command("cancel")
-        elif event.button is self._use:
-            self._record_command("use")
         elif event.button is self._remove_note and self._note_index is not None:
             del self._notes[self._note_index]
             self._changed = True

@@ -18,8 +18,11 @@ def _edit_library(sequencer: "Sequencer", request):
     if not isinstance(name, str) or type(revision) is not int or not isinstance(value, dict):
         raise ValueError("Expected an editor name, revision and definition.")
     if kind == "phrase" and value.keys() == {"length", "notes"}:
-        sequencer.set_phrase(name, value["length"], value["notes"], revision=revision)
-    elif kind == "pattern":
+        track = request.get("track")
+        if type(track) is not int or not 1 <= track <= NUM_TRACKS:
+            raise ValueError(f"Track must be 1–{NUM_TRACKS}.")
+        sequencer.set_phrase(track, name, value["length"], value["notes"], revision=revision)
+    elif kind == "pattern" and "track" not in request:
         if not value.keys() <= _TRACK_NUMBERS.keys():
             raise ValueError("Invalid pattern tracks.")
         sequencer.set_pattern(name, ((_TRACK_NUMBERS[t], phrase) for t, phrase in value.items()), revision=revision)
@@ -30,6 +33,7 @@ def _edit_library(sequencer: "Sequencer", request):
 def _record_phrase(host: "VcpiCore", request, client_id: str) -> dict[str, object]:
     recorder = host.midi.phrase_recorder
     action = request["record"]
+    host.sequencer.poll_recording()
     if request.keys() == {"record", "track", "length", "source"} and action == "arm":
         track, source = request["track"], request["source"]
         if type(track) is not int or not 1 <= track <= NUM_TRACKS:
@@ -43,11 +47,12 @@ def _record_phrase(host: "VcpiCore", request, client_id: str) -> dict[str, objec
         if action == "cancel":
             recorder.cancel(client_id)
             return {"recording": {"state": "idle"}}
-        if action == "use":
-            return {"recording": recorder.use(client_id)}
         if action == "read":
             result = host.sequencer.playback_view()
-            result["recording"] = recorder.read(client_id)
+            recording = recorder.read(client_id)
+            result["recording"] = recording
+            if recording["state"] == "saved":
+                result["editor"] = host.sequencer.launcher_editor_view()
             return result
     raise ValueError("Invalid phrase recording request.")
 
@@ -60,7 +65,8 @@ def sequencer_panel_request(host: "VcpiCore", payload: str, client_id: str) -> d
     if "record" in request:
         return _record_phrase(host, request, client_id)
     if "editor" in request:
-        if request.keys() == {"editor", "name", "revision", "value"}:
+        fields = {"editor", "name", "revision", "value"}
+        if request.keys() == fields or request.keys() == fields | {"track"}:
             _edit_library(sequencer, request)
         elif request != {"editor": "read"}:
             raise ValueError("Invalid pattern library request.")

@@ -81,7 +81,7 @@ parameters.
 | `set <track> .in` | `off`, cached input selectors, then device-local left and right channels (repeat a channel for mono) |
 | `set <target> .out` | `off`, cached output selectors, then distinct device-local left and right channels |
 | `midi` | Directions, controllers, `input` and `leds` branches, directional port names, and open generic inputs for `stop` |
-| `seq` | Performance actions, phrase names, pattern names, and tracks to cut |
+| `seq` | Performance actions, track numbers, that track's phrase names, pattern names, and assignments after `track=` |
 | `ableton` / `debug` | Link actions and debug on/off |
 | `clock` / `clock source` | Transport actions and timing sources |
 | `note` | Track targets and note option flags |
@@ -99,6 +99,22 @@ without duplicating words already typed. Session names containing spaces are
 quoted on insertion. Arbitrary gain, EQ, tempo, note, velocity, and duration values are not
 guessed. Commands without arguments have no additional suggestions; unavailable
 hardware or empty plugin/effect lists may also yield no choices.
+
+## Sequencer phrases and patterns
+
+| Command | Description |
+|---|---|
+| `seq phrase` | List saved phrase names by track slot |
+| `seq phrase 2` | List names on track 2 |
+| `seq phrase 2 bass` | Show the length and notes of track 2's `bass` |
+| `seq phrase 2 bass 4 0:C3:1 2:G3:1` | Create or replace `bass` on track 2 with a four-beat loop |
+| `seq pattern verse 2=bass 3=off` | Save a set-wide pattern using track 2's `bass` and stopping sequencing on track 3 |
+| `seq launch verse` | Queue `verse` for the next shared bar |
+
+Slots 1–16 can reuse the same phrase name independently. A pattern can assign
+only a phrase saved on that track. Omitted tracks keep playing. See
+[Sequencer Commands](midi-and-timing.md#sequencer-commands) for note syntax
+and recording new phrases in **F6**.
 
 ## Track Focus
 

@@ -140,6 +140,8 @@ _HINTS: dict[tuple[str, ...], str] = {
     ("load",): "Enter a session name or path · Tab lists saved sessions",
     ("note",): f"Choose a target: {_TRACK}",
     ("seq",): "Edit phrases, launch patterns, or check playback · Tab lists choices",
+    ("seq", "phrase"): f"Choose a {_TRACK} to list or edit its phrases",
+    ("seq", "pattern"): "Choose a pattern or enter a new name",
     ("help",): "Enter a command or topic · Tab lists choices",
     ("debug",): "Set debug logging: on or off",
     ("screen",): "Choose a dashboard page or mode · Tab lists choices",
@@ -163,4 +165,14 @@ def command_hint(before: str) -> str:
         return _track_hint(args)
     if command == "note" and len(args) == 1 and args[0] in _TRACKS:
         return "Enter a MIDI note number (0–127)"
+    if command == "seq" and args:
+        args[0] = args[0].lower()
+        if len(args) >= 2 and args[0] == "pattern":
+            return "Enter track=phrase or track=off · Tab after = lists choices"
+        if len(args) >= 2 and args[0] == "phrase" and args[1] in _TRACKS:
+            if len(args) == 2:
+                return "Enter a phrase name · Tab lists this track's phrases"
+            if len(args) == 3:
+                return "Enter the loop length in beats to write this phrase"
+            return "Enter beat:note:length[:velocity] · Use + for chords"
     return _HINTS.get((command, *args), "")

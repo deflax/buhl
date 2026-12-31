@@ -289,11 +289,16 @@ Press **F6** to open **Patterns**. Choose a pattern in the launcher and
 **Queue** it for the next shared bar. The panel shows active phrases and the
 queued launch. Saving an edit doesn't launch it.
 
-Open **Phrases** to edit notes or record one pass from a generic MIDI input
-or a dedicated BeatStep lane routed to VCV or Pd. **Use take** replaces the
-draft notes; **Save** publishes them. **Ctrl+R** reloads saved definitions
-and discards an editor draft. Use **F2 Clock & Transport** to start or stop
-the shared transport.
+Open **Phrases** and choose a track slot to edit its notes. Each track has
+its own phrase names; patterns are shared across the set. **Save** publishes
+a manual edit. **Ctrl+R** reloads saved definitions and discards an editor draft.
+
+In **Record MIDI**, choose a generic input or a dedicated BeatStep lane routed
+to VCV or Pd. Set the recording length independently of the editor's loop
+length and arm for one pass. Each completed, nonempty pass saves a new phrase
+on the destination track (`take-01`, `take-02`, …) without overwriting or
+overdubbing a phrase, changing a pattern, or launching anything. Use **F2 Clock
+& Transport** to start or stop the shared transport.
 
 ### Signal Check
 

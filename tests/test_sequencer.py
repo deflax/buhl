@@ -48,8 +48,8 @@ class PatternLaunchTests(_SequencerFixture):
         self.tracks[3].source_type = "loop"
         self.tracks[4] = None
 
-    def phrase(self, name, beats, *notes):
-        self.seq.set_phrase(name, beats * PPQ, [
+    def phrase(self, name, beats, *notes, track=1):
+        self.seq.set_phrase(track, name, beats * PPQ, [
             (int(start * PPQ), pitch, int(length * PPQ), velocity)
             for start, pitch, length, velocity in notes
         ])
@@ -60,7 +60,7 @@ class PatternLaunchTests(_SequencerFixture):
 
     def test_partial_launch_keeps_three_bar_phrase_phase_and_releases_chord(self):
         self.phrase("chord", 8, (0, 60, 6, 90), (0, 64, 6, 80))
-        self.phrase("bass", 12, (0, 48, 1, 100), (4, 50, 1, 100), (8, 52, 1, 100))
+        self.phrase("bass", 12, (0, 48, 1, 100), (4, 50, 1, 100), (8, 52, 1, 100), track=2)
         self.seq.set_pattern("groove", [(1, "chord"), (2, "bass")])
         self.seq.set_pattern("break", [(1, None)])
         self.now = 0.25
@@ -84,6 +84,9 @@ class PatternLaunchTests(_SequencerFixture):
 
     def test_rejects_non_instrument_targets_and_rejects_entire_changed_launch(self):
         self.phrase("note", 4, (0, 60, 1, 100))
+        with self.assertRaisesRegex(ValueError, "Unknown phrase: note on track 2"):
+            self.seq.set_pattern("wrong-track", [(2, "note")])
+        self.phrase("note", 4, (0, 48, 1, 100), track=2)
         self.seq.set_pattern("good", [(1, "note"), (2, "note")])
         self.launch("good")
         for track in (3, 4, 5):
@@ -128,8 +131,8 @@ class PatternLaunchTests(_SequencerFixture):
 
     def test_edit_publishes_next_bar_and_leaves_other_phase_intact(self):
         self.phrase("a", 8, (0, 60, 8, 100))
-        self.phrase("b", 12, (2, 48, 1, 100), (6, 50, 1, 100))
-        self.seq.set_pattern("set", [(1, "a"), (2, "b")])
+        self.phrase("a", 12, (2, 48, 1, 100), (6, 50, 1, 100), track=2)
+        self.seq.set_pattern("set", [(1, "a"), (2, "a")])
         self.launch("set")
         self.tick(2)
         self.tick(3)
@@ -168,7 +171,7 @@ class PatternLaunchTests(_SequencerFixture):
 
     def test_cut_releases_only_the_selected_phrase_and_keeps_clock_running(self):
         self.phrase("chord", 4, (0, 60, 4, 100), (0, 64, 4, 100))
-        self.phrase("bass", 4, (0, 48, 4, 100))
+        self.phrase("bass", 4, (0, 48, 4, 100), track=2)
         self.seq.set_pattern("groove", [(1, "chord"), (2, "bass")])
         self.launch("groove")
         self.tick(2)

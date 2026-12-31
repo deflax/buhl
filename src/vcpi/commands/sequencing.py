@@ -19,6 +19,41 @@ def _notes(tokens):
     return events
 
 
+def _phrase(ctx, args):
+    sequencer = ctx.host.sequencer
+    if not args:
+        library = sequencer.listed_phrases()
+        if not library:
+            ctx.emit("No phrases defined.")
+        for track in sorted(library):
+            ctx.emit(f"Track {track}: {', '.join(sorted(library[track]))}")
+        return
+
+    try:
+        track = int(args[0])
+    except ValueError:
+        raise ValueError("Expected a track number after seq phrase. See help seq phrase.") from None
+    track_index(track)
+    if len(args) >= 3:
+        _, name, length, *notes = args
+        sequencer.set_phrase(track, name, beat_ticks(length), _notes(notes))
+        ctx.emit(f"Track {track}: Phrase {name} saved.")
+        return
+
+    entries = sequencer.phrase_definitions(track)
+    if len(args) == 1:
+        ctx.emit(f"Track {track}: {', '.join(sorted(entries)) or 'No phrases defined.'}")
+        return
+    name = args[1]
+    if name not in entries:
+        raise ValueError(f"Unknown phrase on track {track}: {name}.")
+    entry = entries[name]
+    events = " ".join(
+        f"{beat_text(n.start)}:{midi_to_note_name(n.pitch)}:{beat_text(n.length)}:{n.velocity}"
+        for n in entry.notes)
+    ctx.emit(f"  {track} {name} {beat_text(entry.length)} {events}".rstrip())
+
+
 def seq(ctx, arg):
     """Edit or launch phrases and patterns, or inspect live sequencing."""
     parts = ctx.tokens(arg, "seq [phrase | pattern | launch | cancel | cut | playing]")
@@ -27,9 +62,8 @@ def seq(ctx, arg):
     action, args = (parts[0].lower(), parts[1:]) if parts else ("playing", [])
     try:
         match action, args:
-            case ("phrase", [name, length, *notes]):
-                ctx.host.sequencer.set_phrase(name, beat_ticks(length), _notes(notes))
-                ctx.emit(f"Phrase {name} saved.")
+            case ("phrase", _):
+                _phrase(ctx, args)
             case ("pattern", [name, assignment, *rest]):
                 tracks = []
                 for token in (assignment, *rest):
@@ -39,24 +73,16 @@ def seq(ctx, arg):
                     tracks.append((int(track), None if phrase == "off" else phrase))
                 ctx.host.sequencer.set_pattern(name, tracks)
                 ctx.emit(f"Pattern {name} saved.")
-            case (("phrase" | "pattern") as kind, names) if len(names) <= 1:
-                entries = ctx.host.sequencer.launcher_snapshot()[kind + "s"]
+            case ("pattern", names):
+                entries = ctx.host.sequencer.pattern_definitions()
                 if names and names[0] not in entries:
-                    raise ValueError(f"Unknown {kind}: {names[0]}.")
+                    raise ValueError(f"Unknown pattern: {names[0]}.")
                 if not entries:
-                    ctx.emit(f"No {kind}s defined.")
+                    ctx.emit("No patterns defined.")
                 for name in names or sorted(entries):
                     entry = entries[name]
-                    if kind == "phrase":
-                        length = beat_text(entry["length"])
-                        events = " ".join(
-                            f"{beat_text(start)}:{midi_to_note_name(pitch)}:"
-                            f"{beat_text(duration)}:{velocity}"
-                            for start, pitch, duration, velocity in entry["notes"])
-                        ctx.emit(f"  {name} {length} {events}".rstrip())
-                    else:
-                        tracks = " ".join(f"{track}={phrase or 'off'}" for track, phrase in entry.items())
-                        ctx.emit(f"  {name} {tracks}")
+                    tracks = " ".join(f"{track}={phrase or 'off'}" for track, phrase in entry)
+                    ctx.emit(f"  {name} {tracks}")
             case ("launch", [name]):
                 ctx.host.sequencer.queue_pattern(name)
                 ctx.emit(f"Requested {name} for the next bar.")

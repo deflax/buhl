@@ -9,6 +9,7 @@ from vcpi.deck_bank import validate_loop_bpm
 from vcpi.link import validate_bpm
 from vcpi.models import MAX_DELAY_MS, NUM_TRACKS
 
+from .phrase_takes import take_set_id
 from .snapshot import SESSION_VERSION
 from vcpi.patterns import LaunchLibrary
 
@@ -127,6 +128,8 @@ def parse_session(data, skip_settings=()) -> RestorePlan:
     master_effects = _array(data.get("master_effects", []), "master_effects", entries=dict)
     launcher = (LaunchLibrary.from_saved(data["launcher"]) if "launcher" in data
                 else LaunchLibrary())
+    if "phrase_set" in data:
+        launcher.take_set = take_set_id(data["phrase_set"])
 
     channels = {str(n) for n in range(1, 17)}
     routing = {}

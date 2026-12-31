@@ -837,7 +837,7 @@ class StartupTests(unittest.TestCase):
         host = self.boot("--no-restore")
         host.outputs.start_master("Built-in")
         host.engine.tracks[0] = InstrumentTrack("Outgoing", "", None, source_type="pd", generation=8)
-        host.sequencer.set_phrase("lead", 3840, [(0, 60, 960, 100)])
+        host.sequencer.set_phrase(1, "lead", 3840, [(0, 60, 960, 100)])
         host.sequencer.set_pattern("opening", [(1, "lead")])
         deliveries = []
 

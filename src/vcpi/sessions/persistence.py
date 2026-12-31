@@ -28,13 +28,15 @@ import json
 import logging
 import os
 import stat
-import tempfile
 from pathlib import Path
 from types import EllipsisType
 from typing import Optional, TYPE_CHECKING
+from uuid import uuid4
 
 from vcpi.paths import config_dir
 
+from .atomic import write_json
+from .phrase_takes import PhraseTakeStore
 from .plan import RestorePlan, parse_session
 from .restore import RestoreResult, apply_session
 from .snapshot import snapshot as _snapshot
@@ -104,21 +106,6 @@ def inspect_session(path: Path) -> tuple[SessionRevision, RestorePlan | str]:
         return revision, str(exc)
 
 
-def _sync_directory(path: Path):
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
-def _make_directory(path: Path):
-    if not path.is_dir():
-        _make_directory(path.parent)
-        path.mkdir(exist_ok=True)
-        _sync_directory(path.parent)
-
-
 def save(host: VcpiCore, path: Optional[Path] = None, *,
          expected_revision: SessionRevision | EllipsisType | None = _UNCHECKED):
     """Capture and durably publish a session; None requires a new file."""
@@ -133,48 +120,43 @@ def save(host: VcpiCore, path: Optional[Path] = None, *,
         # A failed snapshot can leave unconsumed chunks in its traceback.
         if native_states is not None:
             native_states.clear()
-    _make_directory(destination.parent)
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=destination.parent,
-            prefix=".vcpi-session-", delete=False,
-        ) as output:
-            temporary = Path(output.name)
-            json.dump(data, output, indent=2)
-            output.write("\n")
-            output.flush()
-            os.fsync(output.fileno())
+
+    def publish(temporary: Path) -> None:
         if expected_revision is None:
             try:
                 # Publish without replacing a file that appeared during native capture.
                 os.link(temporary, destination)
             except FileExistsError as exc:
                 raise ValueError("The session name is now in use. Choose Overwrite to replace it.") from exc
-            temporary.unlink()
         else:
             if expected_revision is not _UNCHECKED:
                 _check_revision(destination, expected_revision)
             temporary.replace(destination)
-        temporary = None
-        _sync_directory(destination.parent)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+
+    write_json(destination, data, publish=publish)
     logger.debug("[Session] Saved to %s", path)
 
 
 def restore(host: VcpiCore, path: Optional[Path] = None, *,
             start_audio: bool = True, skip_settings=(),
-            expected_revision: SessionRevision | EllipsisType = _UNCHECKED) -> RestoreResult | None:
+            expected_revision: SessionRevision | EllipsisType | None = _UNCHECKED,
+            recover_takes: bool = False) -> RestoreResult | None:
     """Read, validate, and apply a session; a missing file is not a restore."""
     path = Path(path) if path else DEFAULT_SESSION_PATH
     try:
         plan = _read_plan(path, skip_settings, expected_revision=expected_revision)
     except FileNotFoundError:
+        if recover_takes and (library := PhraseTakeStore(path).recover_without_checkpoint()) is not None:
+            host.sequencer.restore(library)
+            logger.info("[Session] Recovered MIDI takes without a session checkpoint")
         logger.info("[Session] No session file at %s", path)
         return None
 
+    if recover_takes:
+        PhraseTakeStore(path).recover(plan.launcher)
+    else:
+        # Opening a named snapshot starts an independent working copy.
+        plan.launcher.take_set = uuid4().hex
     result = apply_session(host, plan, start_audio=start_audio)
     if issues := (*result.errors, *result.warnings):
         logger.warning("[Session] Restored with %d issue(s):", len(issues))

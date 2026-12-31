@@ -128,7 +128,7 @@ class CompletionTests(unittest.TestCase):
         for before, names in (("show ", ["all", "audio", "master", "midi"]),
                               ("track ", ["master"]), ("focus ", []), ("note ", []),
                               ("get ", ["cue", "master"]), ("set ", ["cue", "master"]),
-                              ("seq cut ", [])):
+                              ("seq cut ", []), ("seq phrase ", [])):
             with self.subTest(before=before):
                 self.assertEqual(self.matches(before), [*names, *tracks])
                 self.assertEqual(self.matches(before + "1"),
@@ -136,6 +136,20 @@ class CompletionTests(unittest.TestCase):
 
     def test_completion_offers_only_live_sequencer_actions(self):
         self.assertEqual(self.matches("seq "), ["cancel", "cut", "launch", "pattern", "phrase", "playing"])
+
+    def test_phrase_and_pattern_assignments_complete_only_the_target_track(self):
+        phrases = {1: {"bass": {}, "take-01": {}}, 2: {"bells": {}}}
+        self.host.sequencer = SimpleNamespace(
+            phrase_definitions=lambda track: phrases.get(track, {}),
+            pattern_definitions=lambda: {"verse": ()},
+        )
+        self.assertEqual(self.matches("seq phrase 1 "), ["bass", "take-01"])
+        self.assertEqual(self.matches("seq phrase 2 b"), ["bells"])
+        self.assertEqual(self.matches("seq phrase 3 "), [])
+        self.assertEqual(self.matches("seq launch "), ["verse"])
+        self.assertEqual(self.matches("seq pattern verse 1=bass 2="), ["2=bells", "2=off"])
+        self.assertEqual(self.matches("seq pattern verse 1=bass 1="), [])
+        self.assertEqual(self.matches("seq pattern verse 3="), ["3=off"])
 
     def test_finite_command_branches(self):
         for before, expected in (

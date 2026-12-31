@@ -58,7 +58,7 @@ Saved/restored session state includes:
 - MIDI connections, including the BeatStep Pro target or explicit disabled state
   and Xone:K2 control and LED ports
 
-Sessions use only format **9**: each Cardinal/VCV or plugdata/Pd instrument, track
+Sessions use only format **10**: each Cardinal/VCV or plugdata/Pd instrument, track
 insert, and master effect stores a base64-encoded native state chunk. This preserves plugin-owned
 settings, including settings not exposed as parameters, without replaying MIDI
 helpers or action controls.
@@ -102,11 +102,18 @@ Audio routes store an endpoint name, host API and ordered left/right channels.
 numbers (`"1"` through `"16"`) to preferred routes, even for empty tracks or
 disconnected devices. Unassigned tracks are omitted from each map. An input
 assignment stays saved even if the current source cannot accept it.
-Mixer instruments are under `tracks`. Named phrases and patterns are saved
-under `launcher`; live takes and launches are not restored. Format 8 and
-older sessions are rejected before changing live state. Keep a copy and use
-the earlier buhl version to read any bank material you want to recreate as
-phrases.
+Mixer instruments are under `tracks`. The `launcher` stores phrases by track
+slot and patterns for the whole set. Queued launches, sounding phrases and
+unfinished MIDI recordings are not restored. Format 9 and older sessions
+are rejected before changing live state; keep a copy for use with the
+earlier buhl version.
+
+Completed MIDI takes are saved immediately in the `.phrase-takes` directory
+next to the automatic checkpoint (for example `session.json.phrase-takes`),
+without saving plugin state. Normal startup recovers any takes newer than
+the working set's checkpoint. A named session save includes its current
+phrases in the JSON file; opening a named session starts a separate working
+copy and does not add takes from a previous working copy.
 
 Saving waits for prior controls and captures each track between render jobs.
 While audio is running, it also waits for each track to process previously

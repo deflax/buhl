@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+import logging
 import math
 from threading import Lock
 from typing import TYPE_CHECKING
@@ -15,6 +16,8 @@ if TYPE_CHECKING:
     from vcpi.controllers.beatstep_pro import BeatStepProController
     from vcpi.controllers.midi_input import MidiInputController
     from vcpi.timeline import MusicalTimeline
+
+logger = logging.getLogger(__name__)
 
 # A complete take must fit back through the command socket as one phrase edit.
 _MAX_NOTES = 2048
@@ -36,6 +39,7 @@ class _Take:
     stop_revision: int
     state: str = "armed"
     reason: str | None = None
+    name: str | None = None
     notes: list[_Note] = field(default_factory=list)
     held: dict[int, tuple[object, int, int, int]] = field(default_factory=dict)
     last_end: dict[int, int] = field(default_factory=dict)
@@ -63,8 +67,8 @@ class PhraseRecorder:
         if type(length) is not int or not 1 <= length <= MAX_PHRASE_TICKS:
             raise ValueError(f"Phrase length must be positive and no longer than {MAX_PHRASE_TICKS // TICKS_PER_BEAT} beats.")
         with self._lock:
-            if self._take is not None:
-                raise ValueError("A MIDI take is already open. Finish or discard it before arming another.")
+            if self._take is not None and self._take.state in ("armed", "recording", "ready"):
+                raise ValueError("A MIDI take is already open. Finish or cancel it before arming another.")
             tracks = self._engine.tracks
             track = tracks[index] if type(index) is int and 0 <= index < len(tracks) else None
             channels = self._channels(routes, index)
@@ -123,7 +127,9 @@ class PhraseRecorder:
             self._abort(take, "The target track changed.")
             return
         sample = self._timeline.snapshot()
-        if sample.stop_revision != take.stop_revision:
+        stopped = sample.stop_revision != take.stop_revision
+        if stopped and (sample.running or sample.stop_revision != take.stop_revision + 1
+                        or sample.revision != take.revision):
             self._abort(take, "Transport stopped.")
             return
         if sample.revision != take.revision:
@@ -133,7 +139,10 @@ class PhraseRecorder:
             take.start = self._next_bar(sample.revision_beat)
             take.revision = sample.revision
         position = math.floor((sample.beat - take.start) * TICKS_PER_BEAT + _EPSILON)
-        if not sample.running or position < 0:
+        if stopped and position < take.length:
+            self._abort(take, "Transport stopped.")
+            return
+        if position < 0 or (not sample.running and not stopped):
             return
         if position >= take.length:
             for pitch in tuple(take.held):
@@ -146,7 +155,8 @@ class PhraseRecorder:
     def note(self, source: object, index: int, generation: int, channel: int, pitch: int, velocity: int) -> None:
         # Idle input does not sample the timeline or contend with editor reads.
         take = self._take
-        if (take is None or index != take.track or generation != take.generation
+        if (take is None or take.state not in ("armed", "recording")
+                or index != take.track or generation != take.generation
                 or channel not in take.channels or source not in take.inputs):
             return
         with self._lock:
@@ -173,7 +183,7 @@ class PhraseRecorder:
                 take.held[pitch] = (source, channel, position, velocity)
 
     def _view(self, take: _Take) -> dict[str, object]:
-        return {"state": take.state, "track": take.track + 1, "reason": take.reason,
+        return {"state": take.state, "track": take.track + 1, "reason": take.reason, "name": take.name,
                 "bar": round(take.start / self._timeline.BAR) + 1,
                 "count": len(take.notes), "position": take.position, "length": take.length}
 
@@ -182,13 +192,30 @@ class PhraseRecorder:
             take = self._take
             if take is None or take.owner != owner:
                 return {"state": "idle"}
-            self._advance(take)
             return self._view(take)
 
-    def use(self, owner: str) -> dict[str, object]:
+    def poll(self, publish: Callable[[int, int, list[_Note]], str]) -> None:
+        """Finalize one pass on the daemon thread, never in the MIDI callback."""
+        if self._take is None:
+            return
         with self._lock:
             take = self._take
-            if take is None or take.owner != owner or take.state != "ready" or not take.notes:
-                raise ValueError("There is no recorded take to use.")
-            self._take = None
-            return {"state": "used", "length": take.length, "notes": sorted(take.notes)}
+            if take is None:
+                return
+            self._advance(take)
+            if take.state != "ready":
+                return
+            if not take.notes:
+                take.state = "empty"
+                return
+        try:
+            name = publish(take.track + 1, take.length, take.notes)
+        except (OSError, ValueError) as error:
+            logger.warning("[SEQ] Could not save MIDI take on track %d: %s", take.track + 1, error)
+            with self._lock:
+                take.state = "failed"
+                take.reason = f"Could not save MIDI take: {error}"
+        else:
+            with self._lock:
+                take.state = "saved"
+                take.name = name

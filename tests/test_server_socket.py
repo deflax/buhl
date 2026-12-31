@@ -473,6 +473,7 @@ class SessionsPanelSocketTests(unittest.TestCase):
             engine=SimpleNamespace(sync_state=Mock(return_value=None), master_effects=[], state_lock=threading.Lock()),
             outputs=SimpleNamespace(transaction=nullcontext()),
             midi=SimpleNamespace(midimix=SimpleNamespace(refresh_leds=Mock())),
+            sequencer=Mock(),
             loaded_session_name=None, loaded_session_path=None, session_path=root / "automatic.json",
             _checkpoint_blocked=False,
             failed_playlists={},
@@ -695,10 +696,10 @@ class SequencerPanelSocketTests(unittest.TestCase):
             output, _ = self.server._run_command(line, "sequencer")
             return output
 
-        self.assertIn("saved", command("seq phrase harmony 8 0:C4+E4:1/3:82 4:G4:2"))
+        self.assertIn("saved", command("seq phrase 1 harmony 8 0:C4+E4:1/3:82 4:G4:2"))
         self.assertIn("saved", command("seq pattern verse 1=harmony"))
-        self.assertIn("0:E4:1/3:82", command("seq phrase harmony"))
-        self.assertIn("Error:", command("seq phrase harmony 8 0:C4:1/7"))
+        self.assertIn("0:E4:1/3:82", command("seq phrase 1 harmony"))
+        self.assertIn("Error:", command("seq phrase 1 harmony 8 0:C4:1/7"))
         self.assertIn("Error:", command("seq pattern verse 1=harmony 1=off"))
         self.assertIn("next bar", command("seq launch verse"))
         self.assertEqual(self.request()["launcher"]["queued"], {"name": "verse", "bar": 2})
@@ -711,7 +712,7 @@ class SequencerPanelSocketTests(unittest.TestCase):
         self.assertEqual([(note.note, note.velocity) for note in notes], [(60, 82), (64, 82)])
 
     def test_library_edits_guard_revision_and_do_not_change_a_queued_pattern(self):
-        self.seq.set_phrase("stab", 3840, [(0, 60, 960, 100)])
+        self.seq.set_phrase(1, "stab", 3840, [(0, 60, 960, 100)])
         self.seq.set_pattern("break", [(1, "stab")])
         self.request(action="launch", value="break")
         before = self.request(editor="read")
@@ -719,7 +720,7 @@ class SequencerPanelSocketTests(unittest.TestCase):
         saved = self.request(editor="pattern", name="break", revision=revision, value={"1": None})
         self.assertEqual(saved["library"]["patterns"]["break"], {"1": None})
         with self.assertRaisesRegex(ValueError, "library changed"):
-            self.request(editor="phrase", name="stab", revision=revision,
+            self.request(editor="phrase", track=1, name="stab", revision=revision,
                          value={"length": 3840, "notes": [[0, 64, 960, 100]]})
         self.assertEqual(self.request(editor="read"), saved)
         self.tick(2)
@@ -729,7 +730,7 @@ class SequencerPanelSocketTests(unittest.TestCase):
         self.assertEqual(self.request()["launcher"]["active"], {})
 
     def test_live_view_shows_stopped_transport_without_advancing_the_launch(self):
-        self.seq.set_phrase("stab", 3840, [(0, 60, 960, 100)])
+        self.seq.set_phrase(1, "stab", 3840, [(0, 60, 960, 100)])
         self.seq.set_pattern("break", [(1, "stab")])
         self.timeline.stop()
         self.request(action="launch", value="break")

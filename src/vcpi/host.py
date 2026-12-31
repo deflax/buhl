@@ -438,8 +438,9 @@ class VcpiCore:
         p = Path(path) if path else self.session_path
         with self.outputs.transaction:
             try:
+                self.sequencer.poll_recording()
                 result = session_module.restore(self, p, start_audio=start_audio, skip_settings=skip_settings,
-                                                expected_revision=expected_revision)
+                                                expected_revision=expected_revision, recover_takes=path is None)
             except BaseException as exc:
                 if path is None or isinstance(exc, RestoreApplyError) or not isinstance(exc, Exception):
                     self._block_checkpoint()
@@ -524,19 +525,20 @@ class VcpiCore:
                 self._shutdown = True
                 self.outputs.begin_shutdown()
             save_error = None
-            if save:
-                try:
+            try:
+                self.sequencer.poll_recording()
+                if save:
                     self.save_session()
-                except AudioProcessError as exc:
-                    if self.engine.failure is None:
-                        save_error = exc
-                    else:
-                        logger.warning(
-                            "[Host] Skipping shutdown session save; preserving %s: %s",
-                            self.session_path, exc,
-                        )
-                except BaseException as exc:
+            except AudioProcessError as exc:
+                if self.engine.failure is None:
                     save_error = exc
+                else:
+                    logger.warning(
+                        "[Host] Skipping shutdown session save; preserving %s: %s",
+                        self.session_path, exc,
+                    )
+            except BaseException as exc:
+                save_error = exc
             cleanup_error = self._close_resources()
             logger.info("[Host] Shutdown complete")
             if save_error is not None:

@@ -160,6 +160,9 @@ class VcpiServer:
                 except OSError:
                     break
 
+                # Finalize any completed take before a command swaps tracks or sets.
+                if self._running and self._benchmark_owner is None:
+                    self.host.sequencer.poll_recording()
                 # 2. Execute one batch, even if clients keep refilling the queue.
                 self._drain_commands()
                 if self._running and self._benchmark_owner is None:
@@ -218,6 +221,7 @@ class VcpiServer:
                     if (monitor := getattr(getattr(self.host, "midi", None), "monitor", None)) is not None:
                         monitor.close(req.client_id)
                     if (recorder := getattr(getattr(self.host, "midi", None), "phrase_recorder", None)) is not None:
+                        self.host.sequencer.poll_recording()
                         recorder.cancel(req.client_id)
                     self._release_benchmark(req.client_id)
                     req.result_box[:] = [None, False]
